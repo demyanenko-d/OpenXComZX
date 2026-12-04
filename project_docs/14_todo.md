@@ -288,7 +288,7 @@ AVAILABLE» y 24 h 9 стирала верх заголовка на 32), каж
   (STR_ALIEN_BASE_ASSAULT 16 -> 17 у TFTD), разбор — «Alien Base Destroyed / Still Intact», победа
   удаляет базу, её миссии снабжения — без базы (DebriefingState.cpp:1104-1137). [x] Цели миссий
   (2026-12-04): objectiveType / objectivesRequired / objectiveComplete / objectiveFailed /
-  objectivePopup развёртывания (конвертер — alienDeployments, запись 52 байта); после сборки карты
+  objectivePopup развёртывания (конвертер — alienDeployments); после сборки карты
   части с таким targetType считаются (setupObjectives, bexpl.c `ex_obj_setup`), снесённая взрывом —
   addDestroyedObjective (раз на detonate клетки, как TileEngine.cpp:1468-1471, 1566); все снесены —
   у MUST_DESTROY (14) бой кончается в конце хода победой (BattlescapeGame.cpp:483), у прочих —

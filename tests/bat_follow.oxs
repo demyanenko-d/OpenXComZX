@@ -33,7 +33,8 @@ pokew _cursor_y 150
 click L
 wait 60
 click L
-wait 25
+# камера уходит на пришельца через 20–30 кадров после окна хода (2026-12-04: было 25 — кадры сдвинулись)
+wait 35
 shot tmp/shots/bat_follow/01_follow.png
 expectw bview$cam_x 656
 expectw bview$cam_y 65328
