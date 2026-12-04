@@ -893,6 +893,11 @@ uint8_t bv_level(void) __banked
 	return level;
 }
 
+int16_t bv_cam(uint8_t y) __banked
+{
+	return y ? cam_y : cam_x;
+}
+
 void bv_set_level(uint8_t l, uint8_t recenter) __banked
 {
 	level = l;

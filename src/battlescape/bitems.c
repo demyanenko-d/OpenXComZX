@@ -42,7 +42,8 @@ static uint8_t sec_named(uint16_t name)
 	return 0xFF;
 }
 
-uint8_t bi_dbg;                          // сценарии: тип предмета (BT_*) отладочному бою вместо оружия
+uint8_t bi_dbg;                          // сценарии: тип предмета (BT_*) отладочному бою вместо оружия;
+                                         // 2 — оружие с обоймой со взрывчаткой, 10 — ракетомёт (waypoints)
 
 // Отладочное оружие: первое ручное огнестрельное без исследований, что продаётся, и его обойма
 
@@ -50,19 +51,24 @@ static uint8_t debug_gun(uint16_t *gun, uint16_t *clip, uint8_t *rounds)
 {
 	rtab_t t;
 	r_items_t it;
+	uint8_t d = bi_dbg;
 	if (!rtab_open(RES_RULE_ITEMS, &t)) return 0;
 	for (uint16_t i = 0; i < t.n; i++) {
 		rtab_get(&t, i, &it);
-		if (bi_dbg) {
+		if (d && d != BT_AMMO && d != 10) {
 			// аптечка и пси-оружие пришельцев не продаются (costBuy нет) — их берём без этого условия
-			if (it.battle_type != bi_dbg || it.requires.n || (!it.cost_buy && bi_dbg != BT_MEDIKIT && bi_dbg != 9)) continue;
+			if (it.battle_type != d || it.requires.n || (!it.cost_buy && d != BT_MEDIKIT && d != 9)) continue;
 			*gun = i; *clip = 0xFFFF; *rounds = 0;
 			return 1;
 		}
-		if (it.battle_type != BT_FIREARM || it.requires.n || !it.cost_buy || !it.compatible_ammo.n
+		if (it.battle_type != BT_FIREARM || !it.compatible_ammo.n
 		    || (it.flags & ITEMS_F_FIXED_WEAPON)) continue;   // не оружие танка
+		if (d == 10 ? !it.waypoints : it.requires.n || !it.cost_buy) continue;   // ракетомёт — и с исследованием
 		uint16_t a;
-		rtab_tail(&t, it.compatible_ammo.off, &a, 2);
+		uint8_t k = 0;
+		do rtab_tail(&t, it.compatible_ammo.off + k * 2, &a, 2);   // 2: обойма DT_HE (Heavy Cannon HE, GC-HE)
+		while (d == BT_AMMO && (uint8_t)rtab_word(&t, a, offsetof(r_items_t, damage_type)) != 3 && ++k < it.compatible_ammo.n);
+		if (k == it.compatible_ammo.n) continue;
 		*gun = i; *clip = a;
 		rtab_get(&t, a, &it);
 		*rounds = it.clip_size > 0 ? (uint8_t)it.clip_size : 0;
