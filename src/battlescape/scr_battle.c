@@ -679,7 +679,7 @@ static void next_turn_close(void)
 // TAC00.SCR, крупно по центру, пока ходит невидимый пришелец (bai.c AI_HIDDEN). Не окно
 // интерфейса: рисуется в основной холст, а вид просто перестаёт показывать карту — её холсты
 // целы, и вернуть её — без пересборки (окна интерфейса в бою закрываются полной перерисовкой)
-static uint8_t hid_on;
+uint8_t hid_on;                          // в Win1: читает и падение бойца (bdie.c, Map::setUnitDying)
 static void hidden_show(uint8_t on)
 {
 	hid_on = on;

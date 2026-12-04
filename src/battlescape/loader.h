@@ -26,13 +26,22 @@
 #define TL_RUNITS 6848         // юниты для вида: runit_t (bview.h), MAX_BUNITS по 8 байт (до #1C00)
 // Собранные кадры юнитов по броне (UNITS.PAK ASHEET_*, конвертер собирает их как UnitSprite):
 // лист s (1..ASH_MAX) — ASH_N записей с (s - 1) * ASH_N. Броня 1x1: 0..7 стоя по направлению,
-// 8 + d*8 + фаза — ходьба, 72 + d — на колене; 2x2: d*4 + четверть (стоя; ходьбы пока нет).
+// 8 + d*8 + фаза — ходьба, 72 + d — на колене, ASH_FALL + фаза — падение (UnitDieBState, первые
+// ASH_DIE из deathFrames); 2x2: d*4 + четверть (стоя; ходьбы пока нет).
 #define TL_ASH    7168
-#define ASH_N     80
-#define ASH_MAX   6            // до #2B00
+#define ASH_N     83
+#define ASH_FALL  80
+#define ASH_DIE   3
+#define ASH_MAX   6            // до #2B90
+// Кадр падающего юнита (bdie.c): одна запись за листами — «лист» ASH_MAX + 1, направление 0; вид
+// рисует падающего как юнит с собранным листом, кадр туда кладёт bdie.c (до #2B98)
+#define TL_ADIE   (TL_ASH + ASH_MAX * ASH_N * TE_SIZE)
+#define ASH_VFALL (ASH_MAX + 1)
 #define TL_BIGW   11264        // 256 байт: MCD.Big_Wall части по номеру (Pathfinding::bigWallTypes)
 #define TL_BITEMS 11520        // предметы боя: bitem_t (bitems.h), BI_MAX по 10 байт (до #3700)
-                               // 14080..15423 свободно (были пришельцы — теперь TV_AUNITS)
+#define TL_XDIE   14080        // 3 кадра падения бойца X-COM (лист по частям, кадры 264..266 ресурса:
+                               //   UnitSprite::drawRoutine0 die; конвертер BattleData.cs)
+                               // 14104..15423 свободно (были пришельцы — теперь TV_AUNITS)
 // Оружие в руках бойцов X-COM (UnitSprite::drawRoutine0): кадры листа 232..263 — руки, держащие
 // предмет; у бойца i — два байта слотов кадров предмета (правая, левая): 0 — пусто, иначе
 // номер слота + 1, бит 7 — двуручное; кадры предметов HANDOB по слотам — по 8 направлений,

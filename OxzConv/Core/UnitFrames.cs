@@ -11,7 +11,7 @@
 // Чего нет: предметы в руках (HANDOB, руки «с оружием» — состояние «без предмета»), башни
 // танков (тип башни задаёт оружие юнита, не броня: turretType предмета; кадры 64+turret*8 у
 // drawRoutine2 и 256+turret*8 у drawRoutine11), женский торс по полу бойца (только
-// forcedTorso брони), смерть, падение, прицеливание, парение стоя (legsFloat), перекраска
+// forcedTorso брони), прицеливание, парение стоя (legsFloat), перекраска
 // волос (battleHairBleach).
 //
 // Холст как у UnitSprite: 64x40 (кадр «двойной ширины», Map::cacheUnit), части кладутся с
@@ -20,7 +20,9 @@
 //
 // Раскладка кадров (ресурс ASHEET_*, BattleData.cs):
 //   size 1 (80 кадров): 0..7 — стоя по направлению d (0 — север, по часовой);
-//     8 + d*8 + фаза — ходьба (фазы 0..7); 72 + d — на колене (нет колена — как стоя).
+//     8 + d*8 + фаза — ходьба (фазы 0..7); 72 + d — на колене (нет колена — как стоя);
+//     80 + фаза — падение (STATUS_COLLAPSING: die + getFallingPhase, фазы 0..deathFrames-1;
+//     у процедур без кадров падения — стоя по направлению 3, как их рисует оригинал).
 //   size 2 (288 кадров, без ходьбы — 32): d*4 + part — стоя; 32 + (d*8 + фаза)*4 + part —
 //     ходьба. part = ox + oy*2, где ox, oy — смещение клетки от клетки юнита (Map::drawUnit):
 //     0 — сама клетка юнита (верх ромба), 1 — x+1 (правее и ниже на 16x8), 2 — y+1 (левее и
@@ -40,7 +42,7 @@ namespace OxzConv
 		public class Armor
 		{
 			public string Type, Sheet;          // Sheet — имя листа без .PCK
-			public int Routine, Size = 1, Movement, ForcedTorso;
+			public int Routine, Size = 1, Movement, ForcedTorso, DeathFrames = 3;
 		}
 
 		// Процедуры семейства drawRoutine0 (солдаты, сектоиды, мутоны, акванавты, наземные TFTD)
@@ -57,6 +59,7 @@ namespace OxzConv
 			string n = $"ASHEET_{a.Sheet}_{a.Routine}";
 			if (HumanoidRoutine(a.Routine) && (a.Routine == 0 || tftd) && a.ForcedTorso == 2) n += "_T2";
 			if ((a.Routine == 2 || a.Routine == 11) && Flying(a, tftd)) n += "_F";
+			if (a.Size <= 1 && a.DeathFrames != 3) n += $"_D{a.DeathFrames}";
 			return n;
 		}
 
@@ -118,6 +121,14 @@ namespace OxzConv
 				for (int d = 0; d < 8; d++)
 					for (int p = 0; p < 8; p++) o.Add(Draw(sheet, a, tftd, new State { Dir = d, Phase = p, Anim = p, Walking = true }));
 				for (int d = 0; d < 8; d++) o.Add(Draw(sheet, a, tftd, new State { Dir = d, Kneel = HumanoidRoutine(a.Routine) }));
+				int die = DieFrame(a, tftd);
+				for (int p = 0; p < a.DeathFrames; p++)
+				{
+					if (die < 0) { o.Add(Draw(sheet, a, tftd, new State { Dir = 3 })); continue; }
+					var c = new Canvas(sheet);
+					c.Put(die + p, OffX, 0);
+					o.Add(c.Window());
+				}
 				return o;
 			}
 			for (int d = 0; d < 8; d++)
@@ -128,6 +139,31 @@ namespace OxzConv
 					for (int part = 0; part < 4; part++)
 						o.Add(Draw(sheet, a, tftd, new State { Dir = d, Phase = p, Anim = p, Part = part, Walking = true }));
 			return o;
+		}
+
+		// Первый кадр падения (UnitSprite::drawRoutine*: const die, кадр die + getFallingPhase() с
+		// X = offXSprite): drawRoutine0 — UnitSprite.cpp:220-266 (у TFTD 13 — подводный, как торс
+		// выше: _helmet), 1 — :607, 4 — :863-882 (17 — 72, 18 — 148), 6 — :1034, 7 — :1230, 8 — :1304,
+		// 9 — :1337, 12 — только 16 (биодрон, :1408-1418), 19 — :1437. -1 — у процедуры кадров
+		// падения нет: пока юнит падает, он нарисован как стоит (направление уже 3, UnitDieBState)
+		static int DieFrame(Armor a, bool tftd)
+		{
+			switch (a.Routine)
+			{
+			case 0: case 10: return 264;
+			case 13: return tftd ? 259 : 256;
+			case 14: case 15: return 256;
+			case 1: return 64;
+			case 4: case 17: return 72;
+			case 18: return 148;
+			case 6: return 96;
+			case 7: return 224;
+			case 8: return 6;
+			case 9: return 25;
+			case 16: return 8;
+			case 19: return 16;
+			default: return -1;
+			}
 		}
 
 		// UnitSprite::draw: выбор процедуры по drawingRoutine (таблица routines[])

@@ -39,18 +39,24 @@
     <EmbeddedResource Include="Data\*.txt;Data\*.json" LogicalName="data/%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!-- REF — в корне проекта; в полосе (tmp\lanes\N, tools\lane.ps1) его нет — берём из основного дерева -->
+  <PropertyGroup>
+    <RefDir>$(MSBuildThisFileDirectory)..\REF</RefDir>
+    <RefDir Condition="!Exists('$(RefDir)')">$(MSBuildThisFileDirectory)..\..\..\..\REF</RefDir>
+  </PropertyGroup>
+
   <!-- Файлы OpenXcom (GPL): правила, строки, шрифты -->
   <ItemGroup>
-    <EmbeddedResource Include="..\REF\OpenXcom\bin\common\Language\Font.dat;..\REF\OpenXcom\bin\common\Language\FontBig.png;..\REF\OpenXcom\bin\common\Language\FontSmall.png;..\REF\OpenXcom\bin\common\Language\FontGeoBig.png;..\REF\OpenXcom\bin\common\Language\FontGeoSmall.png;..\REF\OpenXcom\bin\common\Language\en-US.yml" LogicalName="openxcom/common/Language/%(Filename)%(Extension)" />
-    <EmbeddedResource Include="..\REF\OpenXcom\bin\common\SoldierName\*.nam" LogicalName="openxcom/common/SoldierName/%(Filename)%(Extension)" />
-    <EmbeddedResource Include="..\REF\OpenXcom\bin\standard\xcom1\*.rul" LogicalName="openxcom/standard/xcom1/%(Filename)%(Extension)" />
-    <EmbeddedResource Include="..\REF\OpenXcom\bin\standard\xcom1\Language\en-US.yml" LogicalName="openxcom/standard/xcom1/Language/en-US.yml" />
-    <EmbeddedResource Include="..\REF\OpenXcom\bin\standard\xcom2\*.rul" LogicalName="openxcom/standard/xcom2/%(Filename)%(Extension)" />
-    <EmbeddedResource Include="..\REF\OpenXcom\bin\standard\xcom1\Resources\UI\globe_ufo.png" LogicalName="openxcom/standard/xcom1/Resources/UI/globe_ufo.png" />
-    <EmbeddedResource Include="..\REF\OpenXcom\bin\standard\xcom1\Resources\UI\reserve.png;..\REF\OpenXcom\bin\standard\xcom1\Resources\UI\kneelButton.png" LogicalName="openxcom/standard/xcom1/Resources/UI/%(Filename)%(Extension)" />
-    <EmbeddedResource Include="..\REF\OpenXcom\bin\standard\xcom1\Resources\BulletSprites\BulletSprites.png" LogicalName="openxcom/standard/xcom1/Resources/BulletSprites/BulletSprites.png" />
-    <EmbeddedResource Include="..\REF\OpenXcom\bin\standard\xcom2\Resources\BulletSprites\TFTD-LAND.png" LogicalName="openxcom/standard/xcom2/Resources/BulletSprites/TFTD-LAND.png" />
-    <EmbeddedResource Include="..\REF\OpenXcom\bin\standard\xcom2\Resources\UI\globe_tftd.png" LogicalName="openxcom/standard/xcom2/Resources/UI/globe_tftd.png" />    <EmbeddedResource Include="..\REF\OpenXcom\bin\standard\xcom2\Language\en-US.yml" LogicalName="openxcom/standard/xcom2/Language/en-US.yml" />
+    <EmbeddedResource Include="$(RefDir)\OpenXcom\bin\common\Language\Font.dat;$(RefDir)\OpenXcom\bin\common\Language\FontBig.png;$(RefDir)\OpenXcom\bin\common\Language\FontSmall.png;$(RefDir)\OpenXcom\bin\common\Language\FontGeoBig.png;$(RefDir)\OpenXcom\bin\common\Language\FontGeoSmall.png;$(RefDir)\OpenXcom\bin\common\Language\en-US.yml" LogicalName="openxcom/common/Language/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(RefDir)\OpenXcom\bin\common\SoldierName\*.nam" LogicalName="openxcom/common/SoldierName/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(RefDir)\OpenXcom\bin\standard\xcom1\*.rul" LogicalName="openxcom/standard/xcom1/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(RefDir)\OpenXcom\bin\standard\xcom1\Language\en-US.yml" LogicalName="openxcom/standard/xcom1/Language/en-US.yml" />
+    <EmbeddedResource Include="$(RefDir)\OpenXcom\bin\standard\xcom2\*.rul" LogicalName="openxcom/standard/xcom2/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(RefDir)\OpenXcom\bin\standard\xcom1\Resources\UI\globe_ufo.png" LogicalName="openxcom/standard/xcom1/Resources/UI/globe_ufo.png" />
+    <EmbeddedResource Include="$(RefDir)\OpenXcom\bin\standard\xcom1\Resources\UI\reserve.png;$(RefDir)\OpenXcom\bin\standard\xcom1\Resources\UI\kneelButton.png" LogicalName="openxcom/standard/xcom1/Resources/UI/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(RefDir)\OpenXcom\bin\standard\xcom1\Resources\BulletSprites\BulletSprites.png" LogicalName="openxcom/standard/xcom1/Resources/BulletSprites/BulletSprites.png" />
+    <EmbeddedResource Include="$(RefDir)\OpenXcom\bin\standard\xcom2\Resources\BulletSprites\TFTD-LAND.png" LogicalName="openxcom/standard/xcom2/Resources/BulletSprites/TFTD-LAND.png" />
+    <EmbeddedResource Include="$(RefDir)\OpenXcom\bin\standard\xcom2\Resources\UI\globe_tftd.png" LogicalName="openxcom/standard/xcom2/Resources/UI/globe_tftd.png" />    <EmbeddedResource Include="$(RefDir)\OpenXcom\bin\standard\xcom2\Language\en-US.yml" LogicalName="openxcom/standard/xcom2/Language/en-US.yml" />
   </ItemGroup>
 
 </Project>

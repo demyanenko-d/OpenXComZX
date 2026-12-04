@@ -33,7 +33,7 @@
 // TILESET_<набор> (Sprset) — кадры набора, 32x40.
 //
 // ASHEET_<лист>_<процедура>[_T2][_F] (Sprset, UNITS.PAK) — готовые кадры юнита по броне, 32x40:
-//   size 1 — 80 кадров (стоя, ходьба, на колене), size 2 — 288 (или 32 без ходьбы), раскладка и
+//   size 1 — 80 кадров (стоя, ходьба, на колене) и кадры падения, size 2 — 288 (или 32 без ходьбы), раскладка и
 //   ключ — UnitFrames.cs. Таблица armors ссылается на ресурс полем sheet.
 using System;
 using System.Collections.Generic;
@@ -368,6 +368,7 @@ namespace OxzConv
 					Size = Y.Int(Y.Get(o, "size"), 1),
 					Movement = Y.Int(Y.Get(o, "movementType"), 0),
 					ForcedTorso = Y.Int(Y.Get(o, "forcedTorso"), 0),
+					DeathFrames = Y.Int(Y.Get(o, "deathFrames"), 3),
 				};
 				if (a.Type == null || a.Sheet == null) continue;
 				if (a.Sheet.EndsWith(".PCK", StringComparison.OrdinalIgnoreCase)) a.Sheet = a.Sheet.Substring(0, a.Sheet.Length - 4);
@@ -558,7 +559,7 @@ namespace OxzConv
 				//   0-7 левая рука, 8-15 правая, 16-23 ноги стоя, 24-31 торс, 32-39 ноги на колене,
 				//   40-231 ходьба, 232-263 руки с оружием — кадры оригинала с теми же номерами: для направления d левая рука
 				//   40+24d, правая 48+24d, ноги 56+24d, по восемь фаз (larmWalk, rarmWalk, legsWalk).
-				// Остальные позы (оружие в руках, смерть, полёт) — когда дойдёт до них.
+				// Остальные позы (стрельба, полёт) — когда дойдёт до них.
 				int torso = game == "TFTD" && all.Count > 277 ? 270 : 32;
 				var idx = new List<int>();
 				for (int i = 0; i < 24; i++) idx.Add(i);
@@ -569,8 +570,15 @@ namespace OxzConv
 				// 232-263 — руки с оружием, кадры оригинала с теми же номерами: у UFO rarm1H 232,
 				// larm2H 240, rarm2H 248, rarmShoot 256; у TFTD (правило 13) larm2H 232,
 				// rarm2H = rarmShoot 240, rarm1H 248 (UnitSprite::drawRoutine0)
+				// 264-266 — падение (STATUS_COLLAPSING, die + getFallingPhase, deathFrames 3): у UFO
+				// кадры 264.., у TFTD — 256.. наземного акванавта (торс 270) или 259.. подводного
+				// (торс 32) — UnitSprite.cpp:223, 236, 254, 303-308
 				if (name.StartsWith("XCOM_") || name.StartsWith("TDXCOM_"))
+				{
 					for (int i = 40; i < 264; i++) idx.Add(i);
+					int die = game != "TFTD" ? 264 : torso == 270 ? 256 : 259;
+					for (int i = 0; i < 3; i++) idx.Add(die + i);
+				}
 				var frames = new List<Img>();
 				foreach (var i in idx) frames.Add(i < all.Count ? all[i] : all[0]);
 				var sprset = Sprites.EncodeSprset(frames);
