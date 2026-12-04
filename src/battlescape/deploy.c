@@ -23,6 +23,7 @@
 #include "doors.h"
 #include "loader.h"
 #include "deploy.h"
+#include "bsprite.h"
 
 // Node::nodeRank (REF/OpenXcom/src/Savegame/Node.cpp:57): в каком порядке ранг пришельца ищет ранги
 // узлов; 0 — разведчик (снаружи НЛО) — запасной у всех
@@ -89,17 +90,17 @@ static int16_t spawn_node(const unit_t *u, uint8_t n, uint8_t rank, uint8_t size
 	return -1;
 }
 
-// Лист собранных кадров брони: уже загружен — его номер, иначе загрузить (до ASH_MAX)
-static uint8_t sheet_of(adep_t *q, uint16_t res, uint8_t size)
+// Лист брони: уже загружен — его номер, иначе загрузить (до ASH_MAX): собранные кадры или лист
+// частей для юнита с оружием в руках (bsprite.c us_sheet)
+static uint8_t sheet_of(adep_t *q, uint16_t res, const unit_t *a)
 {
 	for (uint8_t s = 0; s < q->nsh; s++)
 		if (q->shres[s] == res) return (uint8_t)(s + 1);
 	if (!res || q->nsh >= ASH_MAX) return 0;
 	uint8_t s = q->nsh;
-	// страницы — через стек: память банка 31 (q) на время вызова банка 30 не видна
+	// страницы — через стек: память банка 34 (q) на время вызова банка 16 не видна
 	uint8_t pg = PG_NONE, np = 0;
-	uint8_t ok = sheet_load(res, &pg, &np, size > 1 ? 32 : ASH_N, 0,
-				FAR(q->page + 1, TL_ASH) + (uint16_t)s * ASH_N * TE_SIZE);
+	uint8_t ok = us_sheet(q->page, (uint8_t)(s + 1), res, a->armor_rule, a->size, &pg, &np);
 	q->shp[s] = pg; q->shn[s] = np;
 	if (!ok) { if (pg != PG_NONE) pg_free(pg, np); return 0; }
 	q->shres[s] = res;
@@ -131,6 +132,7 @@ static uint16_t alien_make(unit_t *a, uint16_t type, uint8_t rank, uint8_t diff,
 	a->type = type; a->rank = rank; a->faction = FACTION_HOSTILE;
 	a->node = 0xFFFF;
 	a->sol = 0xFF;
+	a->hand = 1;                             // активная рука — правая (BattleUnit: STR_RIGHT_HAND)
 	a->alive = 1; a->size = 1;
 	uint16_t sheet = 0;
 	if (!rtab_open(RES_RULE_UNITS, &t) || type >= t.n) return 0;
@@ -277,8 +279,8 @@ uint8_t aliens_deploy(const adreq_t *r, uint8_t nsold, uint8_t sx, uint8_t sy) _
 			int16_t cx = (int16_t)u[0].x - a->x, cy = (int16_t)u[0].y - a->y;
 			if (n0 && cx * cx + cy * cy <= 400 && rng_percent((uint8_t)(20 * coef))) a->dir = dir_to(cx, cy);
 			else a->dir = (uint8_t)(rng_next() & 7);
-			a->sheet = sheet_of(q, res, a->size);
-			a->dset = e;                         // предметы — itemSets этой записи (bequip.c)
+			a->sheet = sheet_of(q, res, a);
+			a->dset = e;                        // предметы — itemSets этой записи (bequip.c)
 			a->ilevel = nil ? far_byte(il.phys + 1 + mon * 10 + rng_range(0, 9)) : 0;
 			a->seen = 0;                         // виден, когда его заметит отряд (vision.c)
 			n++;
@@ -307,7 +309,7 @@ uint8_t aliens_deploy(const adreq_t *r, uint8_t nsold, uint8_t sx, uint8_t sy) _
 			const snode_t *p = &sn[s];
 			a->x = p->x; a->y = p->y; a->z = p->z; a->node = p->idx;
 			a->dir = (uint8_t)rng_range(0, 7);
-			a->sheet = sheet_of(q, res, a->size);
+			a->sheet = sheet_of(q, res, a);
 			a->dset = 0xFF;
 			a->ilevel = nil ? far_byte(il.phys + 1 + mon * 10 + rng_range(0, 9)) : 0;
 			a->seen = 0;

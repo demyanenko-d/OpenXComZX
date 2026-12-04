@@ -580,6 +580,7 @@ static uint8_t load_gen(uint16_t terrain)
 		ba_exp_reset();                  // опыт бойцов за бой (bact2.c), очки разбора — с нуля
 		stats_crew(nsold);               // боевые показатели, рост и броня отряда (bstats.c)
 	}
+	bv_sync(nunits);                     // рост и активная рука — в спрайтах (bsprite.c: предмет в руке)
 	{                                    // пришельцы ещё никого не видели; бойцы — кого видят сейчас
 		aictx_t c;
 		ai_ctx(&c);

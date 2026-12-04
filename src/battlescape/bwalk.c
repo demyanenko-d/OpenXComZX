@@ -7,6 +7,7 @@
 #include "pages.h"
 #include "bview.h"
 #include "bwalk.h"
+#include "bsprite.h"
 
 // Снимок окна карты в экран (bview.c bv_snapshot; вынесено из банка 28): строки окна VIEW_H из
 // холста pg кольца 512x512 с позиции (gx, gy), по X — с заворотом
@@ -45,8 +46,10 @@ static const int8_t wo_y[8] = { 1, 0, -1, -1, -1, 0, 1, 1 };
 
 // Перерисовать прямоугольник обеих клеток шага (и строку-другую на качание торса); сверху — ещё
 // стрелка над выбранным (y клетки − 7 со смещением шага: всегда между двумя клетками)
+static uint8_t wk_last;                  // кто шёл последним: после шага его спрайт — стоя
 static void walk_paint(void)
 {
+	us_one(wk_u != 0xFF ? wk_u : wk_last);   // спрайт по фазе (bsprite.c): ноги, руки, качание
 	if (wk_u != 0xFF) {
 		int8_t k = (int8_t)(wk_ph < wk_mid ? wk_ph : wk_ph - wk_end);
 		wk_ox = k * 2 * wo_x[wk_d];
@@ -62,6 +65,7 @@ static void walk_paint(void)
 void bv_walk(uint8_t i, uint8_t lx, uint8_t ly, uint8_t dx, uint8_t dy, uint8_t z, uint8_t d) __banked
 {
 	wk_u = i;
+	wk_last = i;
 	wk_z = z;
 	wk_d = d & 7;
 	wk_mid = 4 + 4 * (d & 1);
