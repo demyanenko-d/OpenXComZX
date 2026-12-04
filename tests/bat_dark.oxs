@@ -1,0 +1,87 @@
+# Тьма в видимости (25 §4 Ф1; vision.c dark, blight.c): TileEngine::visible (TileEngine.cpp:400-406) —
+# свой не видит юнита дальше 9 клеток (dx² + dy² > 81), если клетка темнее 9 (свет < 6). Свет — солнце
+# 15 − тень миссии, местность, личный свет бойцов 15 − Round(d) (клавиша L). Тень отладочного боя —
+# poke _lt_world (blight_s.s), в бою — 0D:3F00 (blight.c lt_g, память банка 41).
+# Сцена bat_known: боец 0 (6,34) лицом на запад к пришельцу (3,34) — units[6], видимость — #39C2
+# страницы #4E. Обоих поднимаем на верхний этаж (z 3 — пустая вода над кораллами, линия взгляда
+# свободна), бойца переносим по ряду 34 и перепроверяем обзор приседанием (see_update), время — с
+# запасом (#3886). Пересчёт тумана сдвинутых бойцов на верхнем этаже идёт десятки кадров — ждём 200.
+# Пришельцы не ходят (_alien_off).
+# Запуск: powershell -File tools\run.ps1 -Script tests\bat_dark.oxs -Headless
+waitmark 1 600
+poke _alien_off 1
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _bat_still 1
+poke _lt_world 15
+poke _ui_request 248
+waitmark 248 900
+wait 150
+expect 0D:3F00 15
+peek 0D:3F04 4
+key j
+wait 60
+key x
+wait 10
+key CS+J
+wait 60
+expect 4E:3880 6
+expect 4E:3881 34
+expect 4E:39A0 3
+expect 4E:39A1 34
+expect 4E:39C2 1
+# ночь, 12 клеток — не виден
+poke 4E:3882 3
+poke 4E:39A2 3
+poke 4E:3880 15
+poke 4E:39C2 0
+poke 4E:3886 80
+key k
+wait 200
+shot tmp/shots/bat_dark/00_night12.png
+expect 4E:39C2 0
+# ночь, 8 клеток — виден
+poke 4E:3880 11
+poke 4E:3886 80
+key k
+wait 200
+expect 4E:39C2 1
+# ночь, 12 клеток, рядом с пришельцем — боец 1 в стороне (3,30; лицом на восток — пришелец не в его секторе): его свет — виден
+poke 4E:3880 15
+poke 4E:39C2 0
+poke 4E:38B0 3
+poke 4E:38B1 30
+poke 4E:38B2 3
+poke 4E:38B3 2
+poke 4E:3886 80
+key k
+wait 200
+expect 4E:39C2 1
+# личный свет выключен (L) — снова не виден
+key l
+poke 4E:39C2 0
+poke 4E:3886 80
+key k
+wait 200
+expect 4E:39C2 0
+# сумерки: тень 10 — темно, 9 — солнце 6, виден
+poke 0D:3F00 10
+poke 4E:3886 80
+key k
+wait 200
+expect 4E:39C2 0
+poke 0D:3F00 9
+poke 4E:3886 80
+key k
+wait 200
+expect 4E:39C2 1
+# день, свет бойцов снова включён
+key l
+poke 0D:3F00 0
+poke 4E:39C2 0
+poke 4E:3886 80
+key k
+wait 200
+expect 4E:39C2 1
+echo battle dark OK
+exit 0

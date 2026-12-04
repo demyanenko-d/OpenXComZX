@@ -108,7 +108,7 @@ static void spot_by(const aictx_t *c, vu_t *v, uint8_t a)
 {
 	if (!(v[a].flags & VU_ALIVE) || !hostile(a)) return;
 	for (uint8_t i = 0; i < c->n; i++)
-		if ((v[i].flags & VU_ALIVE) && ai_tss[i] && !hostile(i) && vis_pair(v, a, i, 1)) ai_tss[i] = 0;
+		if ((v[i].flags & VU_ALIVE) && ai_tss[i] && !hostile(i) && vis_pair(v, c->n, a, i, 1)) ai_tss[i] = 0;
 }
 
 static void spot_all(const aictx_t *c)
@@ -188,7 +188,7 @@ void ai_spot(const aictx_t *c, uint8_t m) __banked
 	if (!ai_tss[m]) return;
 	fill_vu(c, v);
 	for (uint8_t a = c->nsold; a < c->n && ai_tss[m]; a++)
-		if ((v[a].flags & VU_ALIVE) && hostile(a) && vis_pair(v, a, m, 1)) ai_tss[m] = 0;
+		if ((v[a].flags & VU_ALIVE) && hostile(a) && vis_pair(v, c->n, a, m, 1)) ai_tss[m] = 0;
 }
 
 void ai_start(const aictx_t *c) __banked
@@ -391,7 +391,7 @@ static uint8_t attack(const aictx_t *c, unit_t *u)
 		if (!(v[i].flags & VU_ALIVE) || ai_tss[i] > intel || hostile(i)) continue;
 		int16_t dx = (int16_t)v[i].x - u->x, dy = (int16_t)v[i].y - u->y;
 		uint16_t d2 = (uint16_t)(dx * dx + dy * dy);
-		if (d2 < best && vis_pair(v, ai_a, i, 0)) { best = d2; tg = i; }
+		if (d2 < best && vis_pair(v, c->n, ai_a, i, 0)) { best = d2; tg = i; }
 	}
 	if (tg == 0xFF) return 0;
 	if (hit) return melee_ai(c, u, &v[tg], right, &w);
@@ -461,7 +461,7 @@ uint8_t ai_react(const aictx_t *c, uint8_t m) __banked
 			// видит ли i юнита m: в секторе, а если в i попали (gotHit) — и без сектора
 			// видит ли i юнита m: в секторе, а если в i попали (gotHit) — и без сектора
 			uint8_t hit = i < c->nsold ? ai_hitby[i] != 0 : m < 16 && (ai_hitby[i] >> m) & 1;
-			if (!vis_pair(v, i, m, !hit)) continue;
+			if (!vis_pair(v, c->n, i, m, !hit)) continue;
 			int16_t sc = r.tu_max ? (int16_t)((uint16_t)r.reactions * r.tu / r.tu_max) : 0;
 			if (sc > bs) { bs = sc; br = i; bright = right; bcost = cost; bb = b; bw = w; }
 		}

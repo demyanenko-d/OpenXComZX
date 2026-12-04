@@ -46,6 +46,7 @@
 #include "bstage.h"
 #include "bmedi.h"
 #include "bpsi.h"
+#include "blight.h"
 
 #define VIEW_H     144               // окно карты; ниже — панель ICONS (56 строк)
 
@@ -542,6 +543,7 @@ static uint8_t load_gen(uint16_t terrain)
 		nunits = nsold + na;
 	}
 	vis_build(q.cells, q.sx, q.sy, q.sz, pf_page);   // маска обзора (vision.c)
+	lt_build(pf_page, bt_dep, bt_stage);            // тень миссии и свет местности (blight.c)
 	vis_blocks();                                    // revealedFloors блоков — открыты сразу
 	// Снаряжение отряда (bitems.c): раскладка из кампании — до записей вида (им нужно
 	// оружие в руках), но после листов пришельцев и маски обзора: HANDOB берёт слот кэша SD
@@ -1289,6 +1291,7 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 			dbg_al++;
 			break;
 		}
+		case 'l': case 'L': lt_toggle(); break;   // личный свет бойцов (togglePersonalLighting)
 		case 'n': sel_next(); break;         // следующий боец (в оригинале TAB)
 		case 'N': sel_prev(); break;         // предыдущий (в оригинале SHIFT)
 		case 'g': case 'G': {
