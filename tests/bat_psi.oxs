@@ -26,6 +26,9 @@ poke 4E:39A1 34
 poke 4E:39A3 2
 poke 4E:39BC 100
 poke 4E:39BD 100
+# после пси — бегство (3D:3F28 = TH_ESCAPE + 1, bthink.c): иначе пришелец выбирает режим по весам
+# и может застрелить бойца — тест о пси
+poke 3D:3F28 4
 poke scr_battle$bt_turn 3
 pokew _cursor_x 250
 pokew _cursor_y 150
@@ -33,6 +36,8 @@ click L
 wait 60
 click L
 wait 660
-expect 4E:388B 40
+# 100 -> 40; в начале хода X-COM боец паникует (бросок — ГСЧ, расход сдвинуло бегство) и паника
+# возвращает +15 (handlePanickingUnit) — 55
+expect 4E:388B 55
 expect 4E:38BB 100
 exit 0

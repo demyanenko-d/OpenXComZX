@@ -64,6 +64,10 @@ static uint8_t __at(0xBF0A) pf_ox;           // угол окна на ней
 static uint8_t __at(0xBF0B) pf_oy;
 static uint8_t __at(0xBF0C) pf_near;         // #A5 — следующий поиск только в малом окне (pf_near_once)
 static uint8_t __at(0xBF0D) pf_part;         // #A5 — не дошли: путь к ближайшей к цели клетке
+static uint8_t __at(0xBF0E) pf_mg;           // запас окна на следующий поиск (pf_margin_once), 0 — PF_MARGIN
+static uint8_t __at(0xBF0F) pf_pg;           // последняя волна: рабочая страница,
+static uint8_t __at(0xBF10) pf_fx;           //   начало в окне (pf_reach_cost, pf_back)
+static uint8_t __at(0xBF11) pf_fy;
 
 void pf_near_once(void) __banked
 {
@@ -73,6 +77,65 @@ void pf_near_once(void) __banked
 void pf_partial_once(void) __banked
 {
 	pf_part = 0xA5;
+}
+
+void pf_margin_once(uint8_t m) __banked
+{
+	pf_mg = m;
+}
+
+// Путь по таблице «откуда пришли» от (fx, fy) до (tx, ty) окна: первые maxlen шагов (длиннее —
+// обрезается: ИИ идёт, пока хватает времени, как по полному пути Pathfinding::calculate)
+static uint8_t trace(const uint8_t *pf, uint8_t fx, uint8_t fy, uint8_t tx, uint8_t ty, uint8_t *path, uint8_t maxlen)
+{
+	if (PF_COST(tx, ty) == 0xFF) return 0;
+	uint8_t x = tx, y = ty, len = 0;
+	while ((x != fx || y != fy) && len < 255) {
+		uint8_t d = PF_FROM(x, y) & 7;
+		x = (uint8_t)((int16_t)x - pf_dx[d]);
+		y = (uint8_t)((int16_t)y - pf_dy[d]);
+		len++;
+	}
+	if (x != fx || y != fy) return 0;
+	uint8_t n = len < maxlen ? len : maxlen;
+	x = tx; y = ty;
+	for (uint8_t i = len; i; i--) {
+		uint8_t d = PF_FROM(x, y) & 7;
+		if (i <= n) path[i - 1] = d;
+		x = (uint8_t)((int16_t)x - pf_dx[d]);
+		y = (uint8_t)((int16_t)y - pf_dy[d]);
+	}
+	return n;
+}
+
+// Клетка карты -> окно последней волны; 0 — вне окна
+static uint8_t in_win(uint8_t *x, uint8_t *y)
+{
+	uint8_t wx = (uint8_t)(*x - pf_ox), wy = (uint8_t)(*y - pf_oy);
+	if (wx >= pf_sx || wy >= pf_sy) return 0;
+	*x = wx; *y = wy;
+	return 1;
+}
+
+uint8_t pf_reach_cost(uint8_t x, uint8_t y, uint8_t z) __banked
+{
+	uint8_t r = 0xFF, pg = pf_pg;
+	if (pg == PG_NONE || !in_win(&x, &y)) return r;
+	uint8_t old = pg_map3(pg);
+	const uint8_t *pf = (const uint8_t *)0xC000;
+	if ((uint8_t)(PF_FROM(x, y) >> 3) == z) r = PF_COST(x, y);
+	pg_map3(old);
+	return r;
+}
+
+uint8_t pf_back(uint8_t x, uint8_t y, uint8_t *path, uint8_t maxlen) __banked
+{
+	uint8_t pg = pf_pg;
+	if (pg == PG_NONE || !in_win(&x, &y)) return 0;
+	uint8_t old = pg_map3(pg);
+	uint8_t n = trace((const uint8_t *)0xC000, pf_fx, pf_fy, x, y, path, maxlen);
+	pg_map3(old);
+	return n;
 }
 
 // Клетка карты (координаты окна): номер считается в 16 битах и умножается на 4 сдвигом —
@@ -162,8 +225,10 @@ static uint8_t wall_blocked(const uint8_t *pf, uint8_t cx, uint8_t cy, uint8_t c
 uint8_t pf_find(const pf_req_t *q, uint8_t *path, uint8_t maxlen) __banked
 {
 	uint8_t near = pf_near == 0xA5, part = pf_part == 0xA5;   // просьбы — на один поиск
-	uint8_t pbd = 0xFF, pbx = 0, pby = 0;
-	pf_near = pf_part = 0;
+	uint8_t pbd = 0xFF, pbx = 0, pby = 0, mg = pf_mg;
+	if (!mg || mg > 16) mg = PF_MARGIN;          // память банка при старте — не обнулена
+	pf_near = pf_part = pf_mg = 0;
+	pf_pg = PG_NONE;                             // волны нет, пока не начата
 	if (q->page == PG_NONE || q->tx >= q->sx || q->ty >= q->sy) return 0;
 	// Окно волны на карте: вся карта, если влезает, иначе 64 клетки вокруг середины пути
 	pf_mx = q->sx; pf_my = q->sy;
@@ -181,6 +246,7 @@ uint8_t pf_find(const pf_req_t *q, uint8_t *path, uint8_t maxlen) __banked
 	uint8_t fx = (uint8_t)(q->fx - pf_ox), fy = (uint8_t)(q->fy - pf_oy);   // в окне
 	uint8_t tx = (uint8_t)(q->tx - pf_ox), ty = (uint8_t)(q->ty - pf_oy);
 	if (fx >= PF_W || fy >= PF_W || tx >= PF_W || ty >= PF_W) return 0;   // дальше 63 — не дойти
+	pf_fx = fx; pf_fy = fy; pf_pg = q->page;
 	pf_cells = q->cells; pf_z = q->z;
 	pf_sx = q->sx > PF_W ? PF_W : q->sx; pf_sy = q->sy > PF_W ? PF_W : q->sy;
 	pf_step = q->step;
@@ -190,10 +256,10 @@ uint8_t pf_find(const pf_req_t *q, uint8_t *path, uint8_t maxlen) __banked
 	// Окно поиска: вокруг начала и цели с запасом. Не дошли — второй заход по всей карте.
 	uint8_t bx0 = fx < tx ? fx : tx, bx1 = fx > tx ? fx : tx;
 	uint8_t by0 = fy < ty ? fy : ty, by1 = fy > ty ? fy : ty;
-	bx0 = bx0 > PF_MARGIN ? (uint8_t)(bx0 - PF_MARGIN) : 0;
-	by0 = by0 > PF_MARGIN ? (uint8_t)(by0 - PF_MARGIN) : 0;
-	bx1 = (uint8_t)(bx1 + PF_MARGIN);
-	by1 = (uint8_t)(by1 + PF_MARGIN);
+	bx0 = bx0 > mg ? (uint8_t)(bx0 - mg) : 0;
+	by0 = by0 > mg ? (uint8_t)(by0 - mg) : 0;
+	bx1 = (uint8_t)(bx1 + mg);
+	by1 = (uint8_t)(by1 + mg);
 	if (bx1 >= pf_sx) bx1 = (uint8_t)(pf_sx - 1);
 	if (by1 >= pf_sy) by1 = (uint8_t)(pf_sy - 1);
 	for (uint8_t pass = 0; pass < 2; pass++) {
@@ -274,28 +340,7 @@ uint8_t pf_find(const pf_req_t *q, uint8_t *path, uint8_t maxlen) __banked
 		if (near) break;                              // просили без второго захода (бегство, патруль)
 	}
 	if (part && PF_COST(tx, ty) == 0xFF) { tx = pbx; ty = pby; }   // не дошли: к ближайшей к цели
-	// Путь — от цели назад: длина, затем первые maxlen шагов (длиннее — обрезается: ИИ идёт,
-	// пока хватает времени, как по полному пути Pathfinding::calculate)
-	uint8_t n = 0;
-	if (PF_COST(tx, ty) != 0xFF) {
-		uint8_t x = tx, y = ty, len = 0;
-		while ((x != fx || y != fy) && len < 255) {
-			uint8_t d = PF_FROM(x, y) & 7;
-			x = (uint8_t)((int16_t)x - pf_dx[d]);
-			y = (uint8_t)((int16_t)y - pf_dy[d]);
-			len++;
-		}
-		if (x == fx && y == fy) {
-			n = len < maxlen ? len : maxlen;
-			x = tx; y = ty;
-			for (uint8_t i = len; i; i--) {
-				uint8_t d = PF_FROM(x, y) & 7;
-				if (i <= n) path[i - 1] = d;
-				x = (uint8_t)((int16_t)x - pf_dx[d]);
-				y = (uint8_t)((int16_t)y - pf_dy[d]);
-			}
-		}
-	}
+	uint8_t n = trace(pf, fx, fy, tx, ty, path, maxlen);   // путь — от цели назад
 	pg_map3(old);
 	return n;
 }
