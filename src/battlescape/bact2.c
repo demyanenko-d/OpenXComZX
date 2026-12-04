@@ -218,11 +218,7 @@ uint8_t ba_berserk(bafire_t *q) __banked
 	if (u.tu < cost) return 0;
 	vu_t v[MAX_BUNITS];
 	uint8_t n = a->n > MAX_BUNITS ? MAX_BUNITS : a->n, tg = 0xFF;
-	for (uint8_t k = 0; k < n; k++) {
-		u_get(k, &x);
-		v[k].x = x.x; v[k].y = x.y; v[k].z = x.z; v[k].dir = x.dir;
-		v[k].flags = (x.alive ? VU_ALIVE : 0) | (x.size > 1 ? VU_BIG : 0) | VU_H(UNIT_H(&x));
-	}
+	vis_fill(v, n, 0);                               // свои — VU_XD: тьма (vision.c)
 	uint16_t best = 0xFFFF;
 	for (uint8_t k = 0; k < n; k++) {                // ближайший видимый враг
 		u_get(k, &x);
@@ -230,7 +226,7 @@ uint8_t ba_berserk(bafire_t *q) __banked
 		if (k == i || f == uf || (uf == FACTION_PLAYER && f == FACTION_NEUTRAL)) continue;
 		int16_t dx = (int16_t)x.x - u.x, dy = (int16_t)x.y - u.y;
 		uint16_t d2 = (uint16_t)(dx * dx + dy * dy);
-		if (d2 < best && vis_pair(v, i, k, 1)) { best = d2; tg = k; }
+		if (d2 < best && vis_pair(v, n, i, k, 1)) { best = d2; tg = k; }
 	}
 	if (tg != 0xFF) { a->tx = v[tg].x; a->ty = v[tg].y; a->tz = v[tg].z; }
 	else {                                           // наугад ±6
@@ -288,7 +284,7 @@ uint16_t ba_fire(bafire_t *q) __banked
 			if (!bi_hand(a->page, i, q->hand, &c) || !c.rounds) break;
 			bi_spend(a->page, i, q->hand);
 		}
-		if (a->action == BA_LAUNCH) bp_launch(a);   // ракета по путевым точкам (bproj.c, банк 16)
+		if (a->action == BA_LAUNCH) bp_launch(a);   // ракета по путевым точкам (bproj.c, банк 42)
 		else ba_shot(a);
 	}
 	return 0;

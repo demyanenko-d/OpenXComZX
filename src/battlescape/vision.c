@@ -3,7 +3,7 @@
 // взгляда TileEngine::calculateLine (без вокселей) с horizontalBlockage / verticalBlockage /
 // blockage для DT_NONE (REF/OpenXcom/src/Battlescape/TileEngine.cpp:228, :393, :1631, :1691,
 // :1860, :2225). Юнит оригинал проверяет воксельными лучами (canTargetUnit) — у нас та же тайловая
-// линия, что и для тумана войны; тьмы и дыма пока нет (день, 16 §5.1–5.2).
+// линия, что и для тумана войны; тьма — dark (свет: blight.c, 25 §4.1), дыма пока нет (16 §5.2).
 //
 // Чтобы линия не разбирала на каждом шаге четыре части клеток по дальней памяти, при загрузке
 // карты строится маска обзора — байт на клетку (vm_*): стены W и N, объект и его «большая
@@ -25,6 +25,7 @@
 #include "units.h"
 #include "vision.h"
 #include "mapgen.h"
+#include "blight.h"
 
 #define VM_W   1               // западная стена держит обзор (MCD.Stop_LOS)
 #define VM_N   2               // северная стена
@@ -317,14 +318,71 @@ static uint8_t eye_bits(const vu_t *v)
 	return e >= 28 ? EYE_FOG | EYE_SEE : EYE_SEE;
 }
 
-// Видит ли v клетку (x, y, z) с юнитом: сектор (eye & EYE_CONE — calculateFOV), дальность и линия
-// взгляда (TileEngine::visible: сектора там нет); eye — глаза v (eye_bits): EYE_SEE — линия от
+// Смотрит ли юнит за отряд: живой и на стороне игрока
+#define XEYE(v) (((v)->flags & VU_ALIVE) && ((v)->dir & VU_XD))
+
+// ---------------------------------------------------------------- тьма
+// TileEngine::visible (TileEngine.cpp:400-406): свой (FACTION_PLAYER) не видит юнита дальше 9 клеток
+// (distance — ceil(sqrt), :2679-2684, то есть dx² + dy² > 81) в клетке темнее
+// MAX_DARKNESS_TO_SEE_UNITS = 9 (TileEngine.h:54); пришельцы и мирные видят в темноте. Тень клетки —
+// Tile::getShade = max(0, 15 − свет) (Tile.cpp:445-456), темнее 9 — свет меньше 6. Свет — наибольший
+// из солнца 15 − тень миссии (calculateSunShading :92; крыша даёт −2 только при тени ≤ 4, когда
+// солнца и так ≥ 9), местности (карта blight.c) и личного света бойцов 15 − Round(d)
+// (calculateUnitLighting :163-188 — живые FACTION_PLAYER, addLight :196-221): ≥ 6 при dx² + dy² ≤ 90.
+// Всё нужное берётся лениво: только когда свой смотрит дальше 9 клеток.
+static const vu_t *__at(0xB940) dk_u;    // юниты вызова vis_* (на стеке вызывающего) — личный свет
+static uint8_t __at(0xB942) dk_nu;
+static uint8_t __at(0xB943) dk_st;       // 0 — тень миссии не спрошена, 1 — светло, 2 — ночь
+static uint8_t __at(0xB944) dk_pg;       // страница карты света (blight.h), PG_NONE — нет
+static uint8_t __at(0xB945) dk_pers;     // личный свет бойцов включён (клавиша L)
+static uint8_t __at(0xB946) dk_cx;       // последняя проверенная клетка и ответ (цель та же
+static uint8_t __at(0xB947) dk_cy;       //   у всех смотрящих подряд)
+static uint8_t __at(0xB948) dk_cv;
+
+static void dk_prep(const vu_t *u, uint8_t n)
+{
+	dk_u = u; dk_nu = n; dk_st = 0; dk_cx = 0xFF;
+}
+
+static uint8_t dark(uint8_t x, uint8_t y)
+{
+	uint8_t st = dk_st;
+	if (!st) {
+		lt_info_t li;
+		lt_info(&li);
+		st = li.g >= 10 ? 2 : 1;         // солнце 15 − g < 6
+		dk_st = st; dk_pg = li.pg; dk_pers = li.pers;
+	}
+	if (st == 1) return 0;
+	uint8_t cx = dk_cx, cy = dk_cy;            // сравнения — с копиями (SDCC 4.5)
+	if (x == cx && y == cy) return dk_cv;
+	uint8_t r = 1, p = dk_pg;
+	if (p != PG_NONE) {
+		if (p != vm_cur) { pg_map3(p); vm_cur = p; }
+		if (vm[LT_LS + ytab[y] + x] >= 6) r = 0;
+	}
+	if (r && dk_pers) {
+		const vu_t *u = dk_u;
+		for (uint8_t k = dk_nu; k; k--, u++) {
+			if (!XEYE(u)) continue;
+			int8_t dx = (int8_t)(x - u->x), dy = (int8_t)(y - u->y);
+			if ((int16_t)dx * dx + (int16_t)dy * dy <= 90) { r = 0; break; }
+		}
+	}
+	dk_cx = x; dk_cy = y; dk_cv = r;
+	return r;
+}
+
+// Видит ли v клетку (x, y, z) с юнитом: сектор (eye & EYE_CONE — calculateFOV), дальность, тьма и
+// линия взгляда (TileEngine::visible: сектора там нет); eye — глаза v (eye_bits): EYE_SEE — линия от
 // клетки этажом выше
 static uint8_t sees(const vu_t *v, uint8_t eye, uint8_t x, uint8_t y, uint8_t z)
 {
 	int8_t dx = (int8_t)(x - v->x), dy = (int8_t)(y - v->y);
+	int16_t d2 = (int16_t)dx * dx + (int16_t)dy * dy;
 	if (eye & EYE_CONE) { if (!in_cone(v->dir & 7, dx, dy)) return 0; }
-	else if ((int16_t)dx * dx + (int16_t)dy * dy > MAX_VIEW * MAX_VIEW) return 0;
+	else if (d2 > MAX_VIEW * MAX_VIEW) return 0;
+	if ((v->dir & VU_XD) && d2 > 81 && dark(x, y)) return 0;
 	return los((int8_t)v->x, (int8_t)v->y, (int8_t)(v->z + ((eye & EYE_SEE) ? 1 : 0)), (int8_t)x, (int8_t)y, (int8_t)z);
 }
 
@@ -487,13 +545,11 @@ static uint8_t sees_u(const vu_t *v, uint8_t ey, const vu_t *a)
 	return 0;
 }
 
-// Смотрит ли юнит за отряд: живой и на стороне игрока
-#define XEYE(v) (((v)->flags & VU_ALIVE) && ((v)->dir & VU_XD))
-
 uint8_t vis_seen(vu_t *u, uint8_t n, uint8_t *list, uint8_t max) __banked
 {
 	uint8_t old = pg_win3(), cnt = 0;
 	vm_cur = old;
+	dk_prep(u, n);
 	if (vm_page == PG_NONE) {            // маски нет (не хватило страниц) — видны все
 		for (uint8_t i = 0; i < n; i++)
 			if ((u[i].flags & (VU_ALIVE | VU_SEEN)) == VU_ALIVE && !(u[i].dir & VU_XD)) { u[i].flags |= VU_SEEN; if (cnt < max) list[cnt++] = i; }
@@ -524,6 +580,7 @@ uint8_t vis_list(vu_t *u, uint8_t n, uint8_t sel, uint8_t *list, uint8_t max) __
 {
 	uint8_t old = pg_win3(), cnt = 0;
 	vm_cur = old;
+	dk_prep(u, n);
 	const vu_t *v = &u[sel];
 	if (vm_page == PG_NONE || !(v->flags & VU_ALIVE)) return 0;
 	uint8_t ey = eye_bits(v) | EYE_CONE;
@@ -539,6 +596,7 @@ uint8_t vis_by_xcom(vu_t *u, uint8_t n, uint8_t a) __banked
 {
 	uint8_t old = pg_win3(), seen = 0;
 	vm_cur = old;
+	dk_prep(u, n);
 	if (vm_page == PG_NONE) return 1;
 	for (uint8_t s = 0; s < n && !seen; s++)
 		if (XEYE(&u[s])) seen = sees_u(&u[s], eye_bits(&u[s]) | EYE_CONE, &u[a]);
@@ -547,11 +605,12 @@ uint8_t vis_by_xcom(vu_t *u, uint8_t n, uint8_t a) __banked
 }
 
 // Видит ли юнит s юнита t: cone — в секторе обзора (calculateFOV), иначе без сектора — дальность и
-// линия взгляда (TileEngine::visible, так ИИ выбирает цель)
-uint8_t vis_pair(vu_t *u, uint8_t s, uint8_t t, uint8_t cone) __banked
+// линия взгляда (TileEngine::visible, так ИИ выбирает цель); n — юнитов в u (личный свет бойцов)
+uint8_t vis_pair(vu_t *u, uint8_t n, uint8_t s, uint8_t t, uint8_t cone) __banked
 {
 	uint8_t old = pg_win3(), seen = 0;
 	vm_cur = old;
+	dk_prep(u, n);
 	if (vm_page == PG_NONE) return 1;
 	if ((u[s].flags & VU_ALIVE) && (u[t].flags & VU_ALIVE))
 		seen = sees_u(&u[s], eye_bits(&u[s]) | (cone ? EYE_CONE : 0), &u[t]);
@@ -581,6 +640,7 @@ void vis_free(void) __banked
 	}
 	vm_page = PG_NONE;
 	fog_pg = PG_NONE;
+	lt_free();                           // карта света (blight.c) — вместе с маской обзора
 }
 
 uint8_t vis_build(far_t cells, uint8_t sx, uint8_t sy, uint8_t sz, uint8_t page) __banked

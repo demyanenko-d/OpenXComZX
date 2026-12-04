@@ -1,4 +1,4 @@
-// Снаряды и мины боя (банк 16: в банках боя места нет): снаряд со взрывчаткой (ProjectileFlyBState::think
+// Снаряды и мины боя (банк 42: в банках боя места нет): снаряд со взрывчаткой (ProjectileFlyBState::think
 // REF/OpenXcom/src/Battlescape/ProjectileFlyBState.cpp:564-577 -> ExplosionBState с обоймой) и бесконтактная
 // граната (BattlescapeGame::checkForProximityGrenades, BattlescapeGame.cpp:2134-2169), ракета по путевым
 // точкам (BA_LAUNCH, ниже). Сам площадной взрыв — bexpl.c (банк 39, ex_item).
@@ -115,7 +115,7 @@ uint8_t bp_prox(const exreq_t *q, uint8_t u) __banked
 #define WP_CAP 9
 #define IMG_PAGE (BAT_SCRATCH_PAGE + BAT_SCRATCH_N - 1)   // кадры номеров и кнопки (переписываются при показе)
 #define BTN_X 288
-// Память банка 16 (build.ps1 ram = #BF00; в Win1 места нет) — кроме числа точек: оно в Win1, с нулём
+// Память банка 42 (build.ps1 ram = #BF00; в Win1 места нет) — кроме числа точек: оно в Win1, с нулём
 // при старте, и обнуляется при загрузке боя (bfx.c fx_build), чтобы bp_tick не трогал чужой бой
 static uint8_t __at(0xBF00) wp_x[WP_CAP];
 static uint8_t __at(0xBF09) wp_y[WP_CAP];

@@ -118,7 +118,7 @@ uint8_t ba_shot(const bashot_t *q) __banked
 		x.ox = s.ox; x.oy = s.oy; x.oz = s.oz; x.ex = s.vx; x.ey = s.vy; x.ez = s.vz;
 		fx_shot(&x);
 	}
-	if (bp_shot(q, &s)) return 0xFF;            // со взрывчаткой — площадной взрыв (bproj.c, банк 16)
+	if (bp_shot(q, &s)) return 0xFF;            // со взрывчаткой — площадной взрыв (bproj.c, банк 42)
 	if (s.res != V_UNIT || s.hit == 0xFF) return 0xFF;
 	hurt(q->page, n, q->shooter, s.hit, s.vx, s.vy, s.vz, power, type, f[s.hit].height, EXP_FIRE);
 	return s.hit;

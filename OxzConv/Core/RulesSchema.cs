@@ -356,6 +356,9 @@ namespace OxzConv
 						return ((Y.Get(b, "showCraft") == null || Y.Bool(Y.Get(b, "showCraft")) ? 1 : 0)
 							| (Y.Get(b, "showTarget") == null || Y.Bool(Y.Get(b, "showTarget")) ? 2 : 0)).ToString();
 					}, "бит 0 — строка корабля, бит 1 — строка цели"),
+					// AlienDeployment::_shade (AlienDeployment.cpp:116, 143): -1 — тень с геоскейпа (место миссии),
+					// иначе своя (BattlescapeGenerator::run :587-590; nextStage :421 — без условия)
+					F("shade", "i8", "-1", comment: "тень боя 0..15 (день..ночь); -1 — по глобусу"),
 				},
 			});
 

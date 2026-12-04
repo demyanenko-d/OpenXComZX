@@ -525,7 +525,7 @@ static void blast(int16_t vx, int16_t vy, int16_t vz, uint16_t item)
 	chain();
 }
 
-// Взрыв предмета item в точке v (воксели): снаряд со взрывчаткой, бесконтактная граната (bproj.c, банк 16).
+// Взрыв предмета item в точке v (воксели): снаряд со взрывчаткой, бесконтактная граната (bproj.c, банк 42).
 // by — стрелок (#FF — никто): убийца для морали и опыт. Во время «Hidden Movement» карта на время
 // взрыва — на экране (большой взрыв виден всегда, Map.cpp:207-221)
 void ex_item(const exreq_t *q, const int16_t *v, uint16_t item, uint8_t by) __banked

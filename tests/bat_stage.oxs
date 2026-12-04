@@ -2,9 +2,12 @@
 # BattlescapeGenerator::nextStage; bstage.c): отладочный бой, карта развёртывания 10 (TFTD
 # STR_CARGO_SHIP_P1, nextStage — 11 STR_CARGO_SHIP_P2). Пришельцы (units[6..9]) «убиты» записью в
 # память, конец хода — фаза 2: развёртывание карты (scr_battle bt_dep — #4E:3810) 11, отряд тот же.
+# Тень боя (blight.c lt_g — 0D:3F00): у P1 своей нет — с глобуса (здесь _lt_world 12, ночь), у P2 —
+# shade 0 (alienDeployments.rul; nextStage берёт её без условия, BattlescapeGenerator.cpp:421).
 # Снимки — tmp/shots/bat_stage/. Запуск: powershell -File tools\run.ps1 -Script tests\bat_stage.oxs -Headless
 waitmark 1 600
 poke _alien_off 1
+poke _lt_world 12
 pokew _cursor_x 160
 pokew _cursor_y 100
 poke _ui_request 248
@@ -15,6 +18,7 @@ key g
 wait 900
 peek scr_battle$nunits 1
 expect 4E:3810 10
+expect 0D:3F00 12
 # окно прерывания фазы 1: строка «в зоне выхода» (END_POINT), CANCEL
 pokew _cursor_x 256
 pokew _cursor_y 168
@@ -52,6 +56,7 @@ key ENTER
 waitmark 248 300
 wait 60
 expect 4E:3810 11
+expect 0D:3F00 0
 expect scr_battle$nsold 6
 expect scr_battle$nunits 9
 # бойцы — на узлах NR_XCOM новой карты: боец 0 в (43,13,0), оружие осталось в руках (запись 0)
