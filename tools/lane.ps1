@@ -6,7 +6,7 @@
 #   powershell -File tools\lane.ps1 -N 1 -Remove    # убрать полосу (после проверки ссылок)
 # Сообщения — латиницей: PS 5.1 читает этот файл как ANSI.
 param([Parameter(Mandatory = $true)][int]$N, [switch]$Remove)
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Continue'   # git пишет ход дела в stderr — коды выхода проверяются сами
 $root = Split-Path -Parent $PSScriptRoot
 $lane = Join-Path $root "tmp\lanes\$N"
 $branch = "lane$N"
