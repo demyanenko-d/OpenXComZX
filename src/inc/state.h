@@ -68,7 +68,8 @@ typedef struct {
 	uint8_t month, day, hour, minute;
 	uint16_t size;                  // байт в сохранении
 	uint16_t sum;                   // контрольная сумма всего после заголовка
-	uint8_t pad[2];
+	uint8_t battle;                 // 1 — посреди боя: за страницами кампании — блок боя (12 §3.2)
+	uint8_t pad;
 } st_header_t;                      // 44 байта
 
 // --- финансы: история по месяцам, [hist_len - 1] — текущий

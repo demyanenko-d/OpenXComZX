@@ -59,6 +59,9 @@
   `bat_obj.oxs` (цели миссии: взрыв сносит синомиевое устройство — счёт `8D:3D63..`, окно objectivePopup
   — третий вид SCR_BRIEFING 246, строка objectiveComplete; строки разбора — `EE:3800`, по 5 байт),
   `bat_objend.oxs` (цели MUST_DESTROY снесены — бой кончается в конце хода), `bat_objfail.oxs` (провал — objectiveFailed),
+  `bat_save.oxs` (сохранение посреди боя и загрузка из паузы боя — кадр тот же, `shotsame`; блок боя — страница #09,
+  куски клеток и тумана — `tmp/saves/<игра>/SLOT1nn.SAV`, 12 §3.2), `bat_iron.oxs` (Ironman в бою: пауза без
+  Load/Save, автосохранение на ходе 5, «Save and abandon», загрузка из главного меню — сразу бой; Ironman — `poke 06:002D 1`),
   `bat_geo_lose.oxs` (поражение в кампании: отряд погиб — корабль потерян с экипажем),
   `bat_terrain.oxs` (разрушение местности взрывом гранаты: Die_MCD, счётчик `8D:3D30`),
   `bat_crash.oxs` (сбитый НЛО: источники питания взрываются при сборке карты, `poke scr_battle$mis_crash 1`),

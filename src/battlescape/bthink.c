@@ -43,6 +43,7 @@
 #define CHEAT_TURN 20                     // AlienDeployment::_cheatTurn по умолчанию
 
 // Память банка (tools/build.ps1 ram = #BF00): код — до #BEFF
+// сохранение боя (bsave.c reg[]) копирует эту память по адресу — двигать только вместе с ним (#BF00..#BF33)
 static uint8_t __at(0xBF00) th_mode[MAX_BUNITS];   // AIModule::_AIMode
 static uint8_t __at(0xBF28) th_dbg;      // сценарии: режим + 1 вместо выбора (bthink.h)
 static uint8_t __at(0xBF29) th_a;        // для кого посчитаны бегство и засада (#FF — ни для кого),
