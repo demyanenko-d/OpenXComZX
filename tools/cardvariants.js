@@ -12,7 +12,10 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const src = path.join(root, 'oxz_card.img');
+// в полосе (tmp\lanes\N) своей карты нет — общая из основного дерева, как в run.ps1
+const lane = root.match(/^(.*)[\\/]tmp[\\/]lanes[\\/][^\\/]+$/);
+const src = fs.existsSync(path.join(root, 'oxz_card.img')) || !lane
+	? path.join(root, 'oxz_card.img') : path.join(lane[1], 'oxz_card.img');
 const dir = path.join(root, 'tmp', 'sdtest');
 fs.mkdirSync(dir, { recursive: true });
 
