@@ -358,11 +358,11 @@ click L
 waitmark 254 600
 wait 100
 shot tmp/shots/bat_geo_lose/01_debriefing.png
-peek EE:3000 15
-# строки разбора (#EE:3000, по 5 байт: str, qty, score): погибших 8, корабль потерян 1 (-200)
-expect EE:3002 8
-expect EE:3007 1
-expectw EE:3008 65336
+peek EE:3800 15
+# строки разбора (#EE:3800, по 5 байт: str, qty, score): погибших 8, корабль потерян 1 (-200)
+expect EE:3802 8
+expect EE:3807 1
+expectw EE:3808 65336
 key ENTER
 waitmark 32 900
 wait 60

@@ -278,11 +278,32 @@ AVAILABLE» y 24 h 9 стирала верх заголовка на 32), каж
   (randomizeItemLocations); cutscene брифинга (T'лет) не показывается.
   [x] Высадка на базу пришельцев (2026-11-15): бой — по развёртыванию и расе базы
   (STR_ALIEN_BASE_ASSAULT 16 -> 17 у TFTD), разбор — «Alien Base Destroyed / Still Intact», победа
-  удаляет базу, её миссии снабжения — без базы (DebriefingState.cpp:1104-1137). [ ] Цели миссий
-  (objectiveType / MUST_DESTROY, allObjectivesDestroyed), финалы (T'лет, Cydonia; ConfirmCydonia).
-  [ ] Чего нет: мирные фазы засчитываются как спасённые при
-  её победе (в OpenXcom — по итогу всей миссии); оглушённый боец без тела на полу (встанет, когда
-  очнётся); предметы на полу зоны выхода в следующую фазу не переходят; turnLimit/chronoTrigger.
+  удаляет базу, её миссии снабжения — без базы (DebriefingState.cpp:1104-1137). [x] Цели миссий
+  (2026-12-04): objectiveType / objectivesRequired / objectiveComplete / objectiveFailed /
+  objectivePopup развёртывания (конвертер — alienDeployments, запись 52 байта); после сборки карты
+  части с таким targetType считаются (setupObjectives, bexpl.c `ex_obj_setup`), снесённая взрывом —
+  addDestroyedObjective (раз на detonate клетки, как TileEngine.cpp:1468-1471, 1566); все снесены —
+  у MUST_DESTROY (14) бой кончается в конце хода победой (BattlescapeGame.cpp:483), у прочих —
+  окно objectivePopup после окна хода (InfoboxOKState — третий вид SCR_BRIEFING). Разбор: прервали,
+  но цели снесены — успех (:806), база пришельцев уничтожена при сносе целей и прерывании
+  (:1104-1137), строки objectiveComplete / objectiveFailed с очками (:822-833, 1127, 1343-1365,
+  1424-1432), части цели — не трофей (nonRecoverType :1372-1384). Тесты `bat_obj`, `bat_objend`, `bat_objfail`.
+  [ ] Финалы (T'лет, Cydonia; ConfirmCydonia, winCutscene) — MUST_DESTROY есть, концовки кампании нет.
+  [ ] Отладочный бой с картой T'лет P3 (развёртывание 21) собирает поле не по TLETH_P2_P3 (сетка
+  блоков в gen_t другая, #4C:3C03) — блока CRYPT05 с целями (CRYPT3.MCD 7, targetType 14, 8 штук) на
+  карте нет, целей 0. Проверить сборку по сценарию развёртывания (и в кампании).
+  [ ] Мирные на картах судов TFTD (CARGO/LINER: civilians 16) не ставятся — узлов ранга 0 нет, а
+  placeUnitNearFriend нет (deploy.c, «civilians 0 of 16»).
+  [ ] Пуля по части местности (TileEngine::hit -> Tile::damage, мощность 25–75 %) не разрушает её —
+  цели миссии сносятся только взрывами.
+  [x] Мирные прошлых фаз (2026-12-04): живые — по итогу всей миссии (nextStage ставит их в
+  goToTimeOut, DebriefingState.cpp:1291-1302 считает при разборе): копятся в `cv_n`/`cv_v` (bdeb.c),
+  в конце — спасены или убиты пришельцами (тест `bat_stciv`: мирных на судне нет — пришелец фазы 1
+  делается мирным записью в память).
+  [ ] Чего нет: оглушённый боец без тела на полу (встанет, когда
+  очнётся); предметы на полу зоны выхода в следующую фазу не переходят. turnLimit / chronoTrigger /
+  cheatTurn / escapeType (AlienDeployment.cpp) в стандартных данных обеих игр не заданы (только
+  моды) — не переносились; при переносе — BattlescapeGame.cpp:487-505 (конец хода) и счётчик хода.
 - [x] Пропавшие без вести (2026-11-15): при прерывании живой или оглушённый боец не в корабле
   (у карты без корабля — не на START_POINT) и не на END_POINT — STR_XCOM_OPERATIVES_MISSING_IN_ACTION,
   минус value, солдат теряется (killSoldier); корабль потерян, если в нём никого (bdeb.c, `U_MIA` в
@@ -294,7 +315,7 @@ AVAILABLE» y 24 h 9 стирала верх заголовка на 32), каж
 - [x] Части НЛО на карте (2026-11-15): при победе клетки (все 4 части) по specialType -> предметы со
   specialType > 1 (items.rul), строкой каждый за постоянными строками разбора, очки — recoveryPoints
   за клетку, сплавы (10) — /10 у НЛО, иначе /150; на склад базы корабля (bstage.c `st_recovery`,
-  проверка в `bat_geo_win`). [ ] objectiveType развёртывания (nonRecoverType), топливо (Элериум
+  проверка в `bat_geo_win`). [x] objectiveType развёртывания (nonRecoverType, 2026-12-04). [ ] Топливо (Элериум
   у UFO — getAlienFuelName по UFO_POWER_SOURCE).
 - [ ] Разбор: вторая страница (рост характеристик),
   пропавшие без вести (снаружи корабля при прерывании), очки корабля (crafts.score), очки региону

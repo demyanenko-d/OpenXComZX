@@ -356,6 +356,15 @@ namespace OxzConv
 						return ((Y.Get(b, "showCraft") == null || Y.Bool(Y.Get(b, "showCraft")) ? 1 : 0)
 							| (Y.Get(b, "showTarget") == null || Y.Bool(Y.Get(b, "showTarget")) ? 2 : 0)).ToString();
 					}, "бит 0 — строка корабля, бит 1 — строка цели"),
+					// цели миссии (AlienDeployment.cpp:170-183; BattlescapeGenerator::setupObjectives,
+					// DebriefingState.cpp:822-833): targetType частей карты, сколько нужно, строки разбора с очками
+					F("objectiveType", "i8", "-1", comment: "SpecialTileType целей (MapData.h: 3 UFO_NAVIGATION, 14 MUST_DESTROY); -1 — нет"),
+					F("objectivesRequired", "u8", "0", comment: "сколько целей снести (0 — все на карте)"),
+					Fn("objectiveCompleteStr", "str", (e, k, rs) => Y.List(Y.Get(e, "objectiveComplete"))?.ElementAtOrDefault(0)),
+					Fn("objectiveCompleteScore", "i16", (e, k, rs) => Y.List(Y.Get(e, "objectiveComplete"))?.ElementAtOrDefault(1) ?? "0"),
+					Fn("objectiveFailedStr", "str", (e, k, rs) => Y.List(Y.Get(e, "objectiveFailed"))?.ElementAtOrDefault(0)),
+					Fn("objectiveFailedScore", "i16", (e, k, rs) => Y.List(Y.Get(e, "objectiveFailed"))?.ElementAtOrDefault(1) ?? "0"),
+					F("objectivePopup", "str", comment: "окно InfoboxOKState, когда цели снесены (BattlescapeGame::missionComplete)"),
 				},
 			});
 

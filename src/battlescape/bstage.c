@@ -23,6 +23,7 @@
 #include "bview.h"
 #include "bfire.h"
 #include "bact.h"
+#include "bexpl.h"
 #include "bstage.h"
 
 uint16_t st_ufo_deploy(uint8_t utype) __banked
@@ -152,7 +153,18 @@ static const wdef_t w_crash[] = {
 	HOT(0, 0, 0, 0, A_CUSTOM, 1, ESC),
 };
 static const scr_t tab_crash = SCR(SCR_BRIEFING, UI_SCR_BATTLESCAPE, RES_PAL_BATTLESCAPE, RES_TAC00_SCR, SF_POPUP | SF_RAWPAL, w_crash);
-static uint8_t st_bstage;                    // 1 — брифинг следующей фазы поверх боя, 2 — AliensCrashState
+// InfoboxOKState (InfoboxOKState.cpp:38-74): рамка 261x89 в (30, 48) толщиной 3 с контрастом, OK 120x18
+// в (100, 112), крупный текст 255x61 в (33, 51) по центру с переносом; цвета — infoBoxOK(Button)
+// интерфейса battlescape; OK и Esc — закрыть. Текст — objectivePopup развёртывания (missionComplete)
+static const wdef_t w_infok[] = {
+	CUS(30, 48, 261, 89, NOSTR, 0, 0),          // рамка (EVT_DRAW)
+	BTN(100, 112, 120, 18, UI_EL_INFOBOXOKBUTTON, STR_OK, A_CUSTOM, 1, ENT),
+	TXT(33, 51, 255, 61, UI_EL_INFOBOXOK, DYN(0), TC | TM | TW | BIG),
+	HOT(0, 0, 0, 0, A_CUSTOM, 1, ESC),
+};
+static const scr_t tab_infok = SCR(SCR_BRIEFING, UI_SCR_BATTLESCAPE, RES_PAL_BATTLESCAPE, 0, SF_POPUP | SF_RAWPAL, w_infok);
+static uint8_t st_bstage;                    // 1 — брифинг следующей фазы поверх боя, 2 — AliensCrashState,
+                                             // 3 — окно целей миссии (InfoboxOKState)
 
 static uint8_t brief(uint16_t dep, r_alienDeployments_t *d)
 {
@@ -180,6 +192,7 @@ uint8_t st_get(uint8_t id, sdef_t *s, wdef_t *w, uint8_t page, uint16_t dep) __b
 	r_alienDeployments_t d;
 	if (id == SCR_ABORT) return abort_get(s, w, page, dep);
 	if (st_bstage == 2) return scr_find(&tab_crash, 1, SCR_BRIEFING, s, w);
+	if (st_bstage == 3) return scr_find(&tab_infok, 1, SCR_BRIEFING, s, w);
 	scr_find(&tab_brief, 1, SCR_BRIEFING, s, w);
 	if (!brief(dep, &d)) return 1;
 	if (d.briefing_bg) s->bg = d.briefing_bg;
@@ -194,6 +207,10 @@ void st_brief_text(uint8_t slot, char *buf, uint16_t dep, uint16_t craft) __bank
 {
 	r_alienDeployments_t d;
 	buf[0] = 0;
+	if (st_bstage == 3) {                        // окно целей: objectivePopup
+		if (brief(dep, &d)) str_copy(d.objective_popup, buf, 256);
+		return;
+	}
 	if (slot == 0 || slot == 3) {
 		if (brief(dep, &d)) str_copy(slot ? d.briefing_desc : d.briefing_title, buf, slot ? 1024 : 64);
 		return;
@@ -209,17 +226,35 @@ void st_brief_text(uint8_t slot, char *buf, uint16_t dep, uint16_t craft) __bank
 uint8_t st_brief_event(uint8_t ev, uint8_t arg, uint16_t dep) __banked
 {
 	r_alienDeployments_t d;
-	uint8_t ok = st_bstage < 2 && brief(dep, &d);   // AliensCrashState — без музыки и палитры брифинга
+	uint8_t m = st_bstage;                       // копия (SDCC 4.5: сравнения с глобальной)
+	if (m == 3) {                                // InfoboxOKState: рамка, OK — назад в бой
+		if (ev == EVT_DRAW)
+			gfx_frame(30, 48, 261, 89, ui_color_in(UI_SCR_BATTLESCAPE, UI_EL_INFOBOXOK, 2),   // border, color2 (State::add)
+				ui_color_in(UI_SCR_BATTLESCAPE, UI_EL_INFOBOXOK, 1), 3, 2);
+		else if (ev == EVT_BUTTON) { st_bstage = 0; UI_GO(A_POP, 0); }
+		return 0;
+	}
+	uint8_t ok = m < 2 && brief(dep, &d);        // AliensCrashState — без музыки и палитры брифинга
 	if (ev == EVT_MUSIC) { if (ok && d.briefing_music != 0xFF) mus_play(MUS_BASE + d.briefing_music); }
 	else if (ev == EVT_DRAW) {
-		if (st_bstage == 1) bv_pause();          // поверх боя: сплит вида снять (окно — во весь экран)
+		if (m == 1) bv_pause();                  // поверх боя: сплит вида снять (окно — во весь экран)
 		if (ok) gfx_palette(RES_PAL_GEOSCAPE, (int8_t)d.briefing_pal);
 	}
 	else if (ev == EVT_BUTTON && arg == 1) {
-		if (st_bstage) { st_bstage = 0; UI_GO(A_POP, 0); }
+		if (m) { st_bstage = 0; UI_GO(A_POP, 0); }
 		else UI_GO(A_POP_PUSH, SCR_BATTLE);
 	}
-	return 0;
+	return ev == EVT_BUTTON;
+}
+
+// Снесены цели миссии (не MUST_DESTROY): окно objectivePopup развёртывания, если оно есть
+// (BattlescapeGame::missionComplete, BattlescapeGame.cpp:804-815) — после окна хода
+uint8_t st_popup(uint16_t dep) __banked
+{
+	r_alienDeployments_t d;
+	if (!ex_obj_pop() || !brief(dep, &d) || d.objective_popup == NOSTR) return 0;
+	st_bstage = 3;
+	return 1;
 }
 
 // targetType части пола (Tile::getMapData(O_FLOOR)->getSpecialType(); loader.h TV_PROPS, байт 10)
