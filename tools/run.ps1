@@ -17,7 +17,13 @@ param([int]$Frames = 0, [string]$Shot = '', [string]$Script = '', [string]$Wav =
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $out  = Join-Path $root 'tmp\build'
-$emu  = Join-Path $root 'unreal\build\oxz'
+# Полоса (tools\lane.ps1, корень — tmp\lanes\<N>): эмулятор и карта — из основного дерева,
+# если в полосе своей карты нет (как в build.ps1)
+$shared = $root
+if ($root -match '^(.*)\\tmp\\lanes\\[^\\]+$') { $shared = $Matches[1] }
+$card = Join-Path $root 'oxz_card.img'
+if (-not (Test-Path $card)) { $card = Join-Path $shared 'oxz_card.img' }
+$emu  = Join-Path $shared 'unreal\build\oxz'
 $ini  = Join-Path $out 'oxz.ini'
 New-Item -ItemType Directory -Force (Join-Path $root 'tmp\shots') | Out-Null
 
@@ -39,7 +45,7 @@ $Set = @($Set | ForEach-Object {
 & node (Join-Path $root 'tools\mkini.js') (Join-Path $emu 'Unreal.ini') $ini `
     'AUTOLOAD.diskA=' `
     "AUTOLOAD.snapshot=$(if ($Boot) { '' } else { Join-Path $out 'oxz.spg' })" `
-    "ZC.SDCARD=$(Join-Path $root 'oxz_card.img')" `
+    "ZC.SDCARD=$card" `
     'INPUT.Wheel=KEMPSTON' `
     "MISC.HideConsole=$(if ($interactive) { 1 } else { 0 })" `
     @Set

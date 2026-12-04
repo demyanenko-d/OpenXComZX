@@ -9,6 +9,18 @@ $root = Split-Path -Parent $PSScriptRoot
 $src  = Join-Path $root 'src'
 $out  = Join-Path $root 'tmp\build'
 New-Item -ItemType Directory -Force $out | Out-Null
+# Полоса параллельной работы (tools\lane.ps1): корень — tmp\lanes\<N> основного дерева. Тяжёлые
+# общие ресурсы (конвертер, данные, карта, Steam) — из основного дерева, если в полосе своих нет;
+# общие из полосы не пересобираются (менять конвертер — скопировать tmp\oxzconv, tmp\sd, distr,
+# oxz_card.img в полосу). Без ссылок (junction) — см. project_docs/07_debug_tools.md.
+$shared = $root
+if ($root -match '^(.*)\\tmp\\lanes\\[^\\]+$') { $shared = $Matches[1] }
+function Res([string]$rel) {
+    $l = Join-Path $root $rel
+    if ($shared -eq $root -or (Test-Path $l)) { return $l }
+    return (Join-Path $shared $rel)
+}
+function IsLocal([string]$rel) { return ($shared -eq $root -or (Test-Path (Join-Path $root $rel))) }
 
 $KERNEL_PAGE = '0x04'; $DATA_PAGE = '0x05'
 $CODE_LOC = '0x0100'; $CODE_END = '0x2000'   # общий код в Win0 (занято до #1CC7, запас — десятки байт)
@@ -91,26 +103,26 @@ function Invoke-Tool([string]$exe, [string[]]$argv) {
 }
 
 # Конвертер OxzConv (C#, OxzConv) пересобирается, если его исходники новее exe.
-$conv = Join-Path $root 'tmp\oxzconv\bin\Release\OxzConv.exe'
+$conv = Res 'tmp\oxzconv\bin\Release\OxzConv.exe'
 $convSrc = Get-ChildItem (Join-Path $root 'OxzConv') -Recurse -File -Include *.cs, *.csproj, *.txt, *.json, *.props
-if (-not (Test-Path $conv) -or ($convSrc | Where-Object { $_.LastWriteTime -gt (Get-Item $conv).LastWriteTime })) {
+if ((IsLocal 'tmp\oxzconv') -and (-not (Test-Path $conv) -or ($convSrc | Where-Object { $_.LastWriteTime -gt (Get-Item $conv).LastWriteTime }))) {
     & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tools\dotnet.ps1') build (Join-Path $root 'OxzConv\OxzConv.csproj') -c Release -v q
     if ($LASTEXITCODE -ne 0) { throw 'OxzConv build failed' }
 }
 
 # Данные игры: если нет или конвертер новее — сконвертировать копию из Steam\.
 $gameDirs = @{ TFTD = 'Steam\X-COM Terror from the Deep\TFD'; UFO = 'Steam\XCom UFO Defense\XCOM' }
-$data = Join-Path $root "tmp\sd\OXZ\$Game"
+$data = Join-Path (Res 'tmp\sd') "OXZ\$Game"
 $stamp = Join-Path $data 'RULES.PAK'
-if (-not (Test-Path $stamp) -or (Get-Item $conv).LastWriteTime -gt (Get-Item $stamp).LastWriteTime) {
-    Invoke-Tool $conv @('--game', (Join-Path $root $gameDirs[$Game]), '--out', (Join-Path $root 'tmp\sd'))
+if ((IsLocal 'tmp\sd') -and (-not (Test-Path $stamp) -or (Get-Item $conv).LastWriteTime -gt (Get-Item $stamp).LastWriteTime)) {
+    Invoke-Tool $conv @('--game', (Join-Path $shared $gameDirs[$Game]), '--out', (Join-Path $root 'tmp\sd'))
 }
 
 # Карта: distr\ (содержимое карты) + образ oxz_card.img в корне — одна и та же карта
 # и для эмулятора, и для железа (23_distribution.md). Раскладку и образ делает
 # dist.ps1 -NoBuild; зовём его, только если данные конвертера новее образа.
-$img = Join-Path $root 'oxz_card.img'
-if (-not $NoCard -and (-not (Test-Path $img) -or (Get-Item $stamp).LastWriteTime -gt (Get-Item $img).LastWriteTime)) {
+$img = Res 'oxz_card.img'
+if (-not $NoCard -and (IsLocal 'oxz_card.img') -and (-not (Test-Path $img) -or (Get-Item $stamp).LastWriteTime -gt (Get-Item $img).LastWriteTime)) {
     & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'dist.ps1') -NoBuild
     if ($LASTEXITCODE -ne 0) { throw 'dist.ps1 failed' }
 }
