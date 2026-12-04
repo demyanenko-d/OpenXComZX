@@ -378,7 +378,9 @@ TFTD 1206 точек. Превью — `--preview`: `ASHEET_*.png`, вдвое �
 TFTD до 100 (UFO07); вне блока — 2 / 21 узла, связей на них нет.
 
 **alienDeployments** — добавлены `race` (ref:alienRaces) и `data` (nums: по 6 чисел
-`alienRank, lowQty, highQty, dQty, extraQty, percentageOutsideUfo`).
+`alienRank, lowQty, highQty, dQty, extraQty, percentageOutsideUfo`). С 2026-12-04 — `shade` (i8, −1 —
+тень боя с глобуса; AlienDeployment.cpp:116, 143): база пришельцев 15, оборона базы 5 / 8, вторые фазы
+TFTD 0 или 15 — для тени боя (blight.c, 25 §4).
 
 Ещё не в таблицах: наборы предметов развёртываний (itemSets), terrains, mapScripts, invs,
 extraSprites, constants.

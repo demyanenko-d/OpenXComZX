@@ -31,8 +31,9 @@ uint8_t vis_list(vu_t *u, uint8_t n, uint8_t sel, uint8_t *list, uint8_t max) __
 // Видит ли кто-то из своих (VU_XD) юнита a сейчас — после шага и выстрела пришельца
 uint8_t vis_by_xcom(vu_t *u, uint8_t n, uint8_t a) __banked;
 // Видит ли юнит s юнита t: cone — в секторе обзора (calculateFOV), 0 — без сектора, только
-// дальность 20 и линия взгляда (TileEngine::visible — так ИИ выбирает цель)
-uint8_t vis_pair(vu_t *u, uint8_t s, uint8_t t, uint8_t cone) __banked;
+// дальность 20, тьма и линия взгляда (TileEngine::visible — так ИИ выбирает цель); n — юнитов в u:
+// личный свет бойцов (свой не видит дальше 9 клеток в темноте — blight.h)
+uint8_t vis_pair(vu_t *u, uint8_t n, uint8_t s, uint8_t t, uint8_t cone) __banked;
 // vu_t n юнитов из units[] экрана боя (UNITS_FAR); seen — VU_SEEN замеченным (bloot.c, банк 40)
 void vis_fill(vu_t *v, uint8_t n, uint8_t seen) __banked;
 

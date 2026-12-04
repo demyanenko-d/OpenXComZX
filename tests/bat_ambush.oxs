@@ -1,0 +1,53 @@
+# Засада пришельца (AIModule::setupAmbush, bthink.c + bcover.c): отладочный бой, пришелец (units[6])
+# с оружием на узле (16,34) среди построек (узлы 0..10 — (13..18, 30..38)), боец 0 в (16,28) лицом на
+# юг, без времени (#3886 = 0 — без огня в ответ). Пришелец знает бойца (ai_tss[0] = 0 — #3F40
+# страницы #ED). Режим задан сценарием (3D:3F28 = TH_AMBUSH + 1 — память банка 16, на одно решение):
+# узел в 10 клетках на своём этаже, куда хватит времени с запасом на выстрел навскидку, которого
+# боец не видит и куда он сам дойдёт; очки — 100 − время пути (+25 у окна), первый выше 80 — сразу.
+# Своя клетка на виду, лучший — узел 0 (16,33): шаг на север (время 54 -> 46), это последнее
+# действие хода; разворот — туда, где пришелец первым увидит бойца, идущего к узлу (:664-687): на
+# север (0). Выбор — 3D:3F31..3F33 (x, y, направление); при неудаче там же — кандидатов, дошедших
+# до них по волне от бойца и видимых им. Снимки — tmp/shots/bat_ambush/.
+# Запуск: powershell -File tools\run.ps1 -Script tests\bat_ambush.oxs -Headless
+waitmark 1 600
+poke _alien_off 1
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _bat_still 1
+poke _ui_request 248
+waitmark 248 900
+wait 150
+poke 4E:39A0 16
+poke 4E:39A1 34
+poke 4E:39A3 5
+poke 4E:3880 16
+poke 4E:3881 28
+poke 4E:3883 4
+poke 4E:3886 0
+poke 4E:39BD 0
+poke ED:3F40 0
+poke 3D:3F28 2
+key c
+wait 30
+shot tmp/shots/bat_ambush/00.png
+pokew _cursor_x 250
+pokew _cursor_y 150
+click L
+wait 60
+click L
+wait 300
+key SPACE
+wait 60
+key c
+wait 30
+shot tmp/shots/bat_ambush/01.png
+expect 3D:3F06 1
+expect 3D:3F30 2
+expect 3D:3F31 16
+expect 3D:3F32 33
+expect 3D:3F33 0
+expect 4E:39A0 16
+expect 4E:39A1 33
+expect 4E:39A3 0
+expect 4E:39A6 46
+exit 0

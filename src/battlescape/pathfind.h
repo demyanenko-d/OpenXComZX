@@ -59,5 +59,13 @@ void pf_near_once(void) __banked;
 // Следующий pf_find, не дойдя до цели в бюджет, вернёт путь к достижимой клетке, ближайшей к ней
 // (патруль ИИ: в OpenXcom путь полный и юнит идёт, пока хватает времени, — у нас сразу по времени)
 void pf_partial_once(void) __banked;
+// Следующий pf_find — с запасом окна m клеток вокруг начала и цели вместо 6 (до 10: засада ИИ
+// берёт узлы в 10 клетках — AIModule::setupAmbush)
+void pf_margin_once(uint8_t m) __banked;
+// По таблицам последней волны pf_find (пока другой поиск их не затёр): цена прихода в клетку
+// карты (x, y) на этаже z (#FF — не дошли или вне окна) — Pathfinding::findReachable; и путь
+// от её начала до этой клетки — так ИИ не ищет путь второй раз
+uint8_t pf_reach_cost(uint8_t x, uint8_t y, uint8_t z) __banked;
+uint8_t pf_back(uint8_t x, uint8_t y, uint8_t *path, uint8_t maxlen) __banked;
 
 #endif

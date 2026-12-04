@@ -1,0 +1,53 @@
+# Бегство пришельца в укрытие (AIModule::setupEscape / evaluateAIMode, bthink.c + bcover.c): сцена
+# bat_known — боец 0 (6,34) у пришельца (3,34), смотрит на него. Пришелец знает бойца (ai_tss[0] = 0 —
+# #3F40 страницы #ED), безоружен (оружие — запись предметов 6, #2D3C страницы #D1, и обойма — запись 7,
+# #2D46, свободны), без пси (units[6].psi_skill — #39BD = 0); у бойца нет времени (#3886 = 0) — иначе
+# огонь в ответ на первом шаге обрывает путь (так и в оригинале). Боец его видит, а боя и засады без
+# оружия нет: ставка одна — бегство (evaluateAIMode :1215-1222, :1357-1362). Режим юнита 6 — #3F06
+# страницы #3D (память банка 16) = 3 (TH_ESCAPE), цель — #3F2E, #3F2F. Пришелец уходит по пути
+# S, SE x4 в (7,39), которой боец не видит (units[6].seen — #39C2 = 0), и в конце разворачивается
+# на 180° (setHiding, postPathProcedures :510): последний шаг SE (3) -> 7. Время 54 -> 8. Клетки —
+# случайный обход 11x11 (ГСЧ сценария воспроизводим: сменился расход — поправить ожидание).
+# Снимки — tmp/shots/bat_escape/ (01 — пришелец на виду, 02 — ушёл).
+# Запуск: powershell -File tools\run.ps1 -Script tests\bat_escape.oxs -Headless
+waitmark 1 600
+poke _alien_off 1
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _bat_still 1
+poke _ui_request 248
+waitmark 248 900
+wait 150
+key j
+wait 60
+key x
+wait 10
+key CS+J
+wait 60
+expect 4E:39A3 5
+expect D1:2D3C 6
+expect D1:2D46 6
+poke D1:2D3C 255
+poke D1:2D46 255
+poke 4E:39BD 0
+poke ED:3F40 0
+poke 4E:3886 0
+shot tmp/shots/bat_escape/01.png
+pokew _cursor_x 250
+pokew _cursor_y 150
+click L
+wait 60
+click L
+wait 300
+key SPACE
+wait 60
+shot tmp/shots/bat_escape/02.png
+expect 3D:3F06 3
+expect 3D:3F2E 7
+expect 3D:3F2F 39
+expect 4E:39A0 7
+expect 4E:39A1 39
+expect 4E:39A3 7
+expect 4E:39A6 8
+expect 4E:39C2 0
+exit 0

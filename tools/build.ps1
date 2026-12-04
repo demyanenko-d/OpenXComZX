@@ -55,8 +55,8 @@ $banks = @(
     @{ n = 12; page = 0x3B; files = @('kernel\fat', 'kernel\sdres', 'kernel\music'); ram = 0xBB00 }   # музыка: состояние плеера с #BF00, каталог и кэш SD (sdres.c) — с #BB00
     @{ n = 13; page = 0x3C; files = @('common\scr_ufop') }
     @{ n = 14; page = 0x3E; files = @('test\bank_a', 'test\mathtest', 'kernel\sddiag'); ram = 0xB000 }   # служебный: самотест джампера, диагностика SD (с #B000 — её результаты)
-    @{ n = 15; page = 0x3F; files = @('test\bank_b', 'common\screens', 'battlescape\bequip'); ram = 0xB000 }   # самотест джампера; диспетчер экранов (зовёт ui.c; банк 1 переполнился); снаряжение боя из груза корабля и пришельцам (bequip.c; с #B300 — его рабочая память)
-    @{ n = 16; page = 0x3D; files = @('geoscape\month', 'battlescape\bpsi', 'battlescape\bdie') }   # конец месяца; пси-атаки боя (bpsi.c: в банках боя места нет); гибель и падение юнита (bdie.c, UnitDieBState)
+    @{ n = 15; page = 0x3F; files = @('test\bank_b', 'common\screens', 'battlescape\bequip', 'battlescape\bcover'); ram = 0xB000 }   # самотест джампера; диспетчер экранов (зовёт ui.c; банк 1 переполнился); снаряжение боя из груза корабля и пришельцам (bequip.c; с #B300 — его рабочая память); укрытия и засады ИИ (bcover.c, для bthink.c)
+    @{ n = 16; page = 0x3D; files = @('geoscape\month', 'battlescape\bpsi', 'battlescape\bdie', 'battlescape\bthink'); ram = 0xBF00 }   # конец месяца; пси-атаки боя (bpsi.c: в банках боя места нет); гибель и падение юнита (bdie.c, UnitDieBState); режимы ИИ — патруль, засада, бегство (bthink.c; с #BF00 — режимы юнитов)
     @{ n = 17; page = 0x40; files = @('geoscape\earth\world', 'geoscape\earth\geo') }   # ГСЧ, регионы, сфера, маска суши
     @{ n = 18; page = 0x41; files = @('geoscape\earth\alien') }   # стратегия и миссии пришельцев
     @{ n = 19; page = 0x42; files = @('geoscape\earth\ufo') }     # НЛО, обнаружение, места миссий, базы пришельцев
@@ -74,6 +74,7 @@ $banks = @(
     @{ n = 31; page = 0x4E; files = @('battlescape\scr_battle'); ram = 0xB800 }   # наземный бой: экран, события и логика бойцов (вид — банк 28); с #B800 — мелкие переменные, с #B880 — юниты миссии
     @{ n = 32; page = 0x4F; files = @('battlescape\bfx', 'battlescape\bwalk', 'battlescape\bstage') }   # бой: полёт пули и вспышка попадания (bfx.c); ходьба по фазам (bwalk.c, вынесена из вида); фазы миссии (bstage.c)
     @{ n = 40; page = 0x0A; files = @('battlescape\vision', 'battlescape\vision_s', 'battlescape\bloot'); ram = 0xB800 }   # бой: видимость — линия взгляда по клеткам, сектор обзора, туман войны (vision.c; таблица линий — страницы #0B–#0C, gen_fog_tab.js); с #B800 — его таблицы
+    @{ n = 41; page = 0x0D; files = @('battlescape\blight', 'battlescape\blight_s'); ram = 0xB800 }   # бой: свет — тень миссии с глобуса или развёртывания, карта света местности (blight.c, 25 §4); с #B800 — источники, с #BF00 — переменные
     @{ n = 33; page = 0x8E; files = @('battlescape\bitems', 'battlescape\bhud', 'battlescape\bspr', 'battlescape\bmenu'); ram = 0xB000 }   # бой: предметы (bitems.c), панель ICONS и показатели (bhud.c), значки замеченных — спрайты TSU (bspr.c), меню действий (bmenu.c); с #B000 — пункты меню
     @{ n = 34; page = 0x8F; files = @('battlescape\deploy'); ram = 0xA000 }   # бой: расстановка пришельцев (deploy.c); с #A000 — юниты, узлы появления, листы брони
     @{ n = 36; page = 0xED; files = @('battlescape\bact', 'battlescape\bai'); ram = 0xBF00 }   # бой: действия юнитов — выстрел (bact.c), общее для бойца и ИИ; ход пришельцев (bai.c, с #BF00 — его состояние); юниты — дальним доступом к памяти банка 31
