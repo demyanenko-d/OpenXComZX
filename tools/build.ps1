@@ -56,7 +56,7 @@ $banks = @(
     @{ n = 13; page = 0x3C; files = @('common\scr_ufop') }
     @{ n = 14; page = 0x3E; files = @('test\bank_a', 'test\mathtest', 'kernel\sddiag'); ram = 0xB000 }   # служебный: самотест джампера, диагностика SD (с #B000 — её результаты)
     @{ n = 15; page = 0x3F; files = @('test\bank_b', 'common\screens', 'battlescape\bequip'); ram = 0xB000 }   # самотест джампера; диспетчер экранов (зовёт ui.c; банк 1 переполнился); снаряжение боя из груза корабля и пришельцам (bequip.c; с #B300 — его рабочая память)
-    @{ n = 16; page = 0x3D; files = @('geoscape\month', 'battlescape\bpsi') }   # конец месяца; пси-атаки боя (bpsi.c: в банках боя места нет)
+    @{ n = 16; page = 0x3D; files = @('geoscape\month', 'battlescape\bpsi', 'battlescape\bdie') }   # конец месяца; пси-атаки боя (bpsi.c: в банках боя места нет); гибель и падение юнита (bdie.c, UnitDieBState)
     @{ n = 17; page = 0x40; files = @('geoscape\earth\world', 'geoscape\earth\geo') }   # ГСЧ, регионы, сфера, маска суши
     @{ n = 18; page = 0x41; files = @('geoscape\earth\alien') }   # стратегия и миссии пришельцев
     @{ n = 19; page = 0x42; files = @('geoscape\earth\ufo') }     # НЛО, обнаружение, места миссий, базы пришельцев
