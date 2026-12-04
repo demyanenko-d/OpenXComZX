@@ -5,13 +5,14 @@
 //     ближе 4 клеток — очередь, дальше 12 — прицельный, иначе навскидку, по времени), меткость —
 //     getFiringAccuracy (firing · точность оружия, с колена · 1.15, двуручное при занятой второй
 //     руке · 0.8), до трёх атак за ход;
-//   - иначе патрулирует (setupPatrol): идёт к случайному узлу, связанному с его узлом (RMP),
-//     или к любому узлу, сколько хватит времени. На виду у отряда — шагами с анимацией (bwalk.c),
-//     вне вида — сразу по клетке; после каждого шага экран пересчитывает обзор отряда (AI_SEE);
+//   - режим — патруль, засада, бой или бегство (AIModule::think, evaluateAIMode) — выбирает
+//     bthink.c (банк 16); там же путь патруля (setupPatrol), укрытия (setupEscape) и засады
+//     (setupAmbush). Здесь — бой и исполнение пути: на виду у отряда — шагами с анимацией
+//     (bwalk.c), вне вида — сразу по клетке; после каждого шага экран пересчитывает обзор отряда
+//     (AI_SEE). Новая цель на пути обрывает его (UnitWalkBState:253), кроме бегства и разбега к
+//     цели ближнего боя; путь засады и бегства — последнее действие юнита, в конце — разворот;
 //   - перед действием, после шага и выстрела пришелец, которого отряд не видит, снова невидим
 //     (handleAI:204, UnitWalkBState.cpp:197-201) — стирается с карты, дальше «Hidden Movement».
-// Чего нет: гранат, засад и отступлений, оценки укрытий, реакции отряда, дверей по пути,
-// надписи «Hidden Movement».
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
@@ -33,6 +34,7 @@
 #include "bai.h"
 #include "bescape.h"
 #include "bpsi.h"
+#include "bthink.h"
 
 #define STEP_TU   4
 #define PATH_MAX  48
@@ -55,6 +57,9 @@ static uint8_t __at(0xBF3A) ai_dtm;      //   кадр (frames), когда см
 // вместо случайного узла первым же патрулём (tests/bat_aidoor.oxs) и сбрасывается
 static uint8_t __at(0xBF3B) ai_dbgn;
 static uint8_t __at(0xBFF4) ai_mcp;      // второй проход хода: бойцы под контролем пришельцев
+static uint8_t __at(0xBFF5) ai_fl;       // как идти по пути (bthink.h TH_FINAL, TH_HIDE, TH_DESP)
+static uint8_t __at(0xBFF6) ai_face;     //   и куда повернуться в конце (#FF — никуда)
+static uint8_t __at(0xBFF7) ai_nvis;     // видимых врагов при решении: стало больше — путь обрывается
 #define AI_DBGP ((uint8_t *)0xBF3C)
 extern volatile uint16_t frames;         // crt0.s
 // #BF40..#BF67 — ai_tss[MAX_BUNITS], turnsSinceSpotted (bai.h)
@@ -158,6 +163,7 @@ void ai_tss_init(const aictx_t *c) __banked
 	memset(ai_tss, 255, MAX_BUNITS);
 	memset(ai_hitby, 0, MAX_BUNITS * 2);
 	ai_dbgn = 0;
+	ai_think_init();
 	for (uint8_t i = c->nsold; i < c->n; i++) {      // целей патруля ещё нет (dset/ilevel — снаряжению)
 		unit_t x;
 		u_get(i, &x);
@@ -196,14 +202,14 @@ void ai_start(const aictx_t *c) __banked
 	spot_all(c);                                     // recalculateFOV в endTurn
 	ai_a = 0;
 	ai_mcp = 0;
-	ai_pn = ai_pi = ai_moved = ai_atk = ai_walk = ai_aim = ai_door = 0;
+	ai_pn = ai_pi = ai_moved = ai_atk = ai_walk = ai_aim = ai_door = ai_fl = 0;
 }
 
 // Следующий пришелец
 static void next_alien(void)
 {
 	ai_a++;
-	ai_pn = ai_pi = ai_moved = ai_atk = 0;
+	ai_pn = ai_pi = ai_moved = ai_atk = ai_fl = 0;
 }
 
 // Оружие в руке юнита a (getMainHandWeapon): огнестрельное с патронами — правой, иначе левой
@@ -365,13 +371,29 @@ static uint8_t melee_ai(const aictx_t *c, unit_t *u, const vu_t *t, uint8_t righ
 	memcpy(ai_path, path, ai_pn);
 	ai_pi = 0;
 	ai_moved = 1;
+	ai_fl = TH_DESP;                                 // разбег к цели: новые цели не обрывают (charging)
 	return 0;
 }
 
-// Атака видимого бойца: 1 — выстрелил
-static uint8_t attack(const aictx_t *c, unit_t *u)
+// Атака видимого бойца: 1 — выстрелил. С q — только проверка (setupAttack для bthink.c): 1 — атака
+// возможна; в q — оружие, цена выстрела навскидку и цель
+static uint8_t attack(const aictx_t *c, unit_t *u, think_t *q)
 {
-	if (ai_atk >= ATK_MAX) return 0;
+	// цель (selectNearestTarget, validTarget): ближайший не-пришелец, о котором знают (счёт
+	// turnsSinceSpotted не больше intelligence) и которого видно без сектора (TileEngine::visible)
+	vu_t v[MAX_BUNITS];
+	fill_vu(c, v);
+	rtab_t tr;
+	uint8_t intel = rtab_open(RES_RULE_UNITS, &tr) && u->type < tr.n
+		? (uint8_t)rtab_word(&tr, u->type, offsetof(r_units_t, intelligence)) : 0, tg = 0xFF, nv = 0;
+	uint16_t best = 0xFFFF;
+	for (uint8_t i = 0; i < c->n; i++) {
+		if (!(v[i].flags & VU_ALIVE) || ai_tss[i] > intel || hostile(i)) continue;
+		int16_t dx = (int16_t)v[i].x - u->x, dy = (int16_t)v[i].y - u->y;
+		uint16_t d2 = (uint16_t)(dx * dx + dy * dy);
+		if (vis_pair(v, ai_a, i, 0)) { nv++; if (d2 < best) { best = d2; tg = i; } }
+	}
+	if (q) { q->tg = tg; q->nvis = nv; }
 	bitem_t b;
 	uint8_t right, hit = 0;
 	r_items_t w;
@@ -379,23 +401,10 @@ static uint8_t attack(const aictx_t *c, unit_t *u)
 		if (!club(c, ai_a, &b, &right, &w)) return 0;
 		hit = 1;
 	}
-	// цель (selectNearestTarget, validTarget): ближайший не-пришелец, о котором знают (счёт
-	// turnsSinceSpotted не больше intelligence) и которого видно без сектора (TileEngine::visible)
-	vu_t v[MAX_BUNITS];
-	fill_vu(c, v);
-	rtab_t tr;
-	uint8_t intel = rtab_open(RES_RULE_UNITS, &tr) && u->type < tr.n
-		? (uint8_t)rtab_word(&tr, u->type, offsetof(r_units_t, intelligence)) : 0, tg = 0xFF;
-	uint16_t best = 0xFFFF;
-	for (uint8_t i = 0; i < c->n; i++) {
-		if (!(v[i].flags & VU_ALIVE) || ai_tss[i] > intel || hostile(i)) continue;
-		int16_t dx = (int16_t)v[i].x - u->x, dy = (int16_t)v[i].y - u->y;
-		uint16_t d2 = (uint16_t)(dx * dx + dy * dy);
-		if (d2 < best && vis_pair(v, ai_a, i, 0)) { best = d2; tg = i; }
-	}
-	if (tg == 0xFF) return 0;
-	if (hit) return melee_ai(c, u, &v[tg], right, &w);
-	if (!ai_aim && gren(c, u, v, tg, intel)) { ai_atk++; return 1; }   // граната — раньше оружия
+	if (q) { q->wpn = hit ? TH_MELEE : TH_RIFLE; q->snap = hit ? 0 : tu_cost(u, &w, w.tu_snap); }
+	if (ai_atk >= ATK_MAX || tg == 0xFF) return 0;
+	if (hit) return q ? u->tu >= tu_cost(u, &w, w.tu_melee) : melee_ai(c, u, &v[tg], right, &w);
+	if (!q && !ai_aim && gren(c, u, v, tg, intel)) { ai_atk++; return 1; }   // граната — раньше оружия
 	if (best > (uint16_t)w.max_range * w.max_range) return 0;
 	uint16_t dist = isqrt(best);
 	if (dist * dist < best) dist++;                   // TileEngine::distance — вверх
@@ -412,7 +421,7 @@ static uint8_t attack(const aictx_t *c, unit_t *u)
 		else if (w.tu_aimed && tu >= tu_m) { act = BA_AIMEDSHOT; cost = tu_m; }
 		else if (w.tu_auto && tu >= tu_a) { act = BA_AUTOSHOT; cost = tu_a; }
 	}
-	if (!act) return 0;
+	if (!act || q) return act != 0;
 	if (!ai_aim) {                                    // сперва поворот: экран покажет карту
 		u->dir = dir_to((int16_t)v[tg].x - u->x, (int16_t)v[tg].y - u->y);   // lookAt
 		u_set(ai_a, u);
@@ -476,59 +485,6 @@ uint8_t ai_react(const aictx_t *c, uint8_t m) __banked
 		res = AI_SEE | AI_HIT;
 	}
 	return res;
-}
-
-// Куда патрулировать (setupPatrol, AIModule.cpp:415-579): цель — узел _toNode (U_TONODE), пока
-// не дошёл — она помнится между ходами; дошёл — узел становится «откуда» (u->node), новая цель —
-// связанный с ним узел, иначе любой; до 5 попыток найти узел, к которому есть путь. В OpenXcom
-// путь полный, и юнит идёт по нему, пока хватает TU; у нас поиск — в пределах времени юнита и
-// только в малом окне вокруг начала и цели (pf_near_once), а не дошли — к достижимой клетке,
-// ближайшей к узлу (pf_partial_once): полный путь стоил ~48 кадров, второй заход по окну 64x64 —
-// до 350. Уже стоит в ближайшей — другой узел. Путь — в ai_path
-static void plan_patrol(const aictx_t *c, unit_t *u)
-{
-	far_t np;
-	uint16_t nn = mapgen_nodes(&np), to = U_TONODE(u);
-	bnode_t b;
-	if (ai_dbgn && ai_dbgn <= 4) {                   // путь от сценария
-		memcpy(ai_path, AI_DBGP, ai_dbgn);
-		ai_pn = ai_dbgn; ai_pi = 0; ai_dbgn = 0;
-		return;
-	}
-	if (!nn) return;
-	if (to < nn) {
-		far_read(np + (uint32_t)to * sizeof b, &b, sizeof b);
-		if (b.x == u->x && b.y == u->y && b.z == u->z) { u->node = to; to = 0xFFFF; }   // дошёл
-	} else to = 0xFFFF;
-	uint8_t path[PATH_MAX];                     // буфер — на стеке: банку 30 память банка 36 не видна
-	ai_pn = 0;
-	for (uint8_t tries = 0; tries < 5 && !ai_pn; tries++) {
-		if (to == 0xFFFF) {
-			if (u->node < nn) {
-				far_read(np + (uint32_t)u->node * sizeof b, &b, sizeof b);
-				uint16_t links[5];
-				uint8_t nk = 0;
-				for (uint8_t k = 0; k < 5; k++) if (b.link[k] < nn) links[nk++] = b.link[k];
-				if (nk) to = links[rng_range(0, nk - 1)];
-			}
-			if (to == 0xFFFF) to = rng_range(0, nn - 1);
-		}
-		far_read(np + (uint32_t)to * sizeof b, &b, sizeof b);
-		if (b.x != 0xFF && b.z == u->z) {
-			pf_req_t r;
-			r.cells = c->cells; r.sx = c->sx; r.sy = c->sy; r.z = u->z; r.sz = c->sz;
-			r.fx = u->x; r.fy = u->y; r.tx = b.x; r.ty = b.y;
-			r.budget = u->tu; r.step = STEP_TU; r.page = c->page;
-			pf_near_once();
-			pf_partial_once();
-			ai_pn = pf_find(&r, path, PATH_MAX);
-		}
-		if (!ai_pn) to = 0xFFFF;
-	}
-	memcpy(ai_path, path, ai_pn);
-	ai_pi = 0;
-	U_TONODE(u) = to;
-	u_set(ai_a, u);
 }
 
 // Клетки двери сменились: перерисовать и пересчитать маску обзора (тройки x, y, z до #FF)
@@ -630,6 +586,35 @@ static uint8_t hide_check(const aictx_t *c, unit_t *u)
 
 static uint8_t ai_step(const aictx_t *c);
 
+// Новый видимый враг на пути (UnitWalkBState:202-216): видимых больше, чем при решении. Бегство и
+// разбег ближнего боя (desperate, charging) не обрываются
+static uint8_t spotted_new(const aictx_t *c, unit_t *u)
+{
+	think_t q;
+	if ((ai_fl & TH_DESP) || u->faction != FACTION_HOSTILE) return 0;
+	attack(c, u, &q);
+	uint8_t n = q.nvis, o = ai_nvis;             // сравнения — с копиями (SDCC 4.5)
+	return n > o;
+}
+
+// Конец хода юнита. Путь засады или бегства (finalAction) — разворот (postPathProcedures :483-525):
+// к месту, где появится цель засады, или на 180° — прячется. AI_SEE — повернулся
+static uint8_t finish(const aictx_t *c, unit_t *u)
+{
+	uint8_t d = ai_face, r = 0;
+	if (ai_fl & TH_HIDE) d = (uint8_t)((u->dir + 4) & 7);
+	if ((ai_fl & TH_FINAL) && d < 8) {
+		u->dir = d;
+		u_set(ai_a, u);
+		show(c, ai_a, u);
+		if (u->seen) bv_cell(u->x, u->y, u->z);
+		moved(c);
+		r = AI_SEE;
+	}
+	next_alien();
+	return r;
+}
+
 // Ходит невидимый отряду пришелец (и не целится): экрану — «Hidden Movement» (Map::draw)
 static uint8_t hidden(const aictx_t *c)
 {
@@ -674,7 +659,10 @@ static uint8_t ai_step(const aictx_t *c)
 		if (rf) ai_pn = 0;                           //   (UnitWalkBState: путь обрывается)
 		u_get(ai_a, &u);
 		if (hide_check(c, &u)) bv_walk_done();       // ушёл из вида — клетки шага уже без него
-		if (u.alive && ai_pi < ai_pn && step(c, &u)) return AI_SEE;   // следующий шаг — без кадра стойки
+		if (u.alive && ai_pi < ai_pn) {
+			if (spotted_new(c, &u)) ai_pn = 0;
+			else if (step(c, &u)) return AI_SEE;   // следующий шаг — без кадра стойки
+		}
 		bv_walk_done();
 		return AI_SEE | rf;
 	}
@@ -693,20 +681,41 @@ static uint8_t ai_step(const aictx_t *c)
 		if (!ai_moved && !ai_atk && !ai_aim && hide_check(c, &u)) cells(&u);   // начал действовать
 		// пси-атака — раз за ход, прежде всего прочего (psiAction, bpsi.c)
 		if (f == FACTION_HOSTILE && !ai_atk && !ai_aim && !ai_moved && ai_psi(c, ai_a)) { ai_atk++; return AI_SEE | AI_HIT; }
-		// мирные (ход FACTION_NEUTRAL — после пришельцев: они за ними в списке) только патрулируют
-		if (f == FACTION_HOSTILE && attack(c, &u)) {                         // стрелял — в следующем такте думает снова
-			if (ai_aim) return AI_SEE | AI_HIT;
-			uint8_t rf = ai_react(c, ai_a);          // после выстрела — ответ отряда
-			u_get(ai_a, &u);
-			if (hide_check(c, &u)) cells(&u);        // мог убить того, кто его видел
-			return AI_SEE | AI_HIT | rf;
-		}
-		if (ai_pi >= ai_pn && !ai_moved) {
-			ai_moved = 1;
-			uint8_t p[PATH_MAX];                     // мирный на виду у пришельцев — бежит (bescape.c)
-			ai_pn = f == FACTION_NEUTRAL ? ai_escape(c, ai_a, p, PATH_MAX) : 0;
-			if (ai_pn) { memcpy(ai_path, p, ai_pn); ai_pi = 0; }
-			else plan_patrol(c, &u);
+		// Идёт по пути: новый видимый враг его обрывает (UnitWalkBState:202-216, :253), кроме бегства
+		// и разбега ближнего боя
+		if (ai_pi < ai_pn && spotted_new(c, &u)) ai_pn = 0;
+		if (ai_pi >= ai_pn) {                        // решение (AIModule::think)
+			if (ai_fl & TH_FINAL) return finish(c, &u);
+			think_t q;
+			memset(&q, 0, sizeof q);
+			q.tg = 0xFF;
+			uint8_t p[PATH_MAX], n = 0;
+			if (!ai_aim) {
+				if (ai_dbgn && ai_dbgn <= 4 && !ai_moved) {      // путь патруля от сценария
+					memcpy(p, AI_DBGP, ai_dbgn);
+					n = ai_dbgn; ai_dbgn = 0;
+				} else {
+					if (f == FACTION_HOSTILE) q.canatk = attack(c, &u, &q);
+					q.moved = ai_moved;
+					n = ai_think(c, ai_a, &q, p, PATH_MAX);
+					u_get(ai_a, &u);                 // патруль сменил цель-узел (U_TONODE)
+					ai_nvis = q.nvis;
+				}
+			}
+			if (ai_aim || q.mode == TH_COMBAT) {
+				if (attack(c, &u, 0)) {              // стрелял — в следующем такте думает снова
+					if (ai_aim) return AI_SEE | AI_HIT;
+					uint8_t rf = ai_react(c, ai_a);  // после выстрела — ответ отряда
+					u_get(ai_a, &u);
+					if (hide_check(c, &u)) cells(&u);   // мог убить того, кто его видел
+					return AI_SEE | AI_HIT | rf;
+				}                                    // ближний бой: путь к цели (melee_ai)
+			} else if (n) {
+				memcpy(ai_path, p, n);
+				ai_pn = n; ai_pi = 0;
+				ai_moved++;
+				ai_fl = q.fl; ai_face = q.face;
+			}
 		}
 		if (ai_pi < ai_pn && step(c, &u)) {
 			uint8_t rf = 0;
@@ -718,8 +727,7 @@ static uint8_t ai_step(const aictx_t *c)
 			}
 			return AI_SEE | rf;
 		}
-		next_alien();
-		return 0;                                    // по пришельцу на такт
+		return finish(c, &u);                        // по пришельцу на такт
 	}
 	{                                                // конец хода: двери НЛО закрываются (endTurn)
 		uint8_t list[24];
