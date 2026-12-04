@@ -32,6 +32,7 @@
 #include "bact.h"
 #include "bexpl.h"
 #include "vision.h"
+#include "bstage.h"
 
 extern volatile uint16_t frames;         // crt0.s
 
@@ -69,6 +70,12 @@ static uint8_t __at(0xBD40) eq[8][4];                // цепные взрыв�
 static uint8_t __at(0xBD60) eq_n;
 static uint8_t __at(0xBD61) ex_quiet;                // без экрана (крушение НЛО при сборке карты)
 static uint8_t __at(0xBD62) ex_ncrash;               // взорвалось источников питания (сценарии)
+// Цели миссии (SavedBattleGame _objectiveType, _objectivesNeeded, _objectivesDestroyed; сценарии читают)
+static uint8_t __at(0xBD63) ob_type;                 // targetType целей; #FF — нет
+static uint16_t __at(0xBD64) ob_need;
+static uint16_t __at(0xBD66) ob_done;
+static uint8_t __at(0xBD68) ob_pop;                  // missionComplete: окно ждёт показа
+static uint8_t __at(0xBD69) ob_at[3];                // первая клетка с целью (x, y, z; сценарии)
 
 // sin(3° · k), Q8
 static const int16_t sin8[120] = {
@@ -333,15 +340,19 @@ static void explode(int16_t vx, int16_t vy, int16_t vz, int16_t power, uint8_t t
 // мощностью e — потолок (пол клетки выше), стены соседей с востока и юга, свои пол, стены и объект,
 // большие стены соседей с севера и запада; часть сносится, пока 2 · броня ≤ остатка (броня 255 —
 // вечная, гравилифт не сносится), остаток −= 2 · броня, на её место — Die_MCD (в слот своего типа).
-// Чего нет: огня и дыма, цепных взрывов частей (HE_Strength), выжженной земли на этаже 0 (пол без
-// Die_MCD там остаётся), падения юнитов и предметов (applyGravity), снесённых целей миссии.
+// Снесена часть с targetType целей миссии — detonate вернул objective (TileEngine.cpp:1566-1567),
+// explode зовёт addDestroyedObjective раз на клетку (:1468-1471) — ob_hit ниже.
+// Чего нет: огня и дыма, выжженной земли на этаже 0 (пол без Die_MCD там остаётся).
 static uint8_t prop(uint8_t part, uint8_t k)
 {
 	return far_byte(FAR(Q->page + 2, TV_PROPS) + (uint16_t)part * TV_PSIZE + k);
 }
 
+static void ob_hit(void);
+
 static void detonate(int16_t x, int16_t y, uint8_t z, uint16_t e)
 {
+	uint8_t ot = ob_type, obj = 0;           // копия (SDCC 4.5: сравнение с глобальной)
 	static const int8_t dx[9] = { 0, 1, 0, 0, 0, 0, 0, 0, -1 }, dy[9] = { 0, 0, 1, 0, 0, 0, 0, -1, 0 };
 	static const uint8_t slot[9] = { 0, 1, 2, 0, 1, 2, 3, 3, 3 };   // O_FLOOR, O_WESTWALL, O_NORTHWALL, O_OBJECT
 	uint8_t bwd = 1, skipnw = 0;
@@ -379,6 +390,7 @@ static void detonate(int16_t x, int16_t y, uint8_t z, uint16_t e)
 				q[0] = (uint8_t)cx; q[1] = (uint8_t)cy; q[2] = cz; q[3] = he;
 			}
 			if (!die && s == 0 && cz == 0) break;   // пол земли без Die_MCD — остаётся (выжженной земли нет)
+			if (prop(p, 10) == ot) obj = 1;     // Tile::destroy: getSpecialType() == objectiveType
 			c[s] = 0;
 			changed = 1;
 			if (die) { s = far_byte(FAR(Q->page + 2, TV_TYPE) + die) & 3; c[s] = die; }
@@ -389,6 +401,7 @@ static void detonate(int16_t x, int16_t y, uint8_t z, uint16_t e)
 		far_write(a, c, 4);
 		vis_cell(Q->cells, (uint8_t)cx, (uint8_t)cy, cz, Q->page);
 	}
+	if (obj) ob_hit();
 }
 
 // Пола нет (снесён или часть без пола): падать дальше
@@ -564,4 +577,53 @@ uint8_t ex_turn(const exreq_t *q) __banked
 		far_write(bi_at(i), &b, sizeof b);
 	}
 	return any;
+}
+
+// ---------------------------------------------------------------- цели миссии
+// SavedBattleGame::addDestroyedObjective (SavedBattleGame.cpp:1202-1219): пока не все снесены — плюс
+// одна; стали все — у MUST_DESTROY бой кончится в конце хода (BattlescapeGame.cpp:483; autoEndBattle
+// при выключенном battleAutoEnd ничего не делает), у прочих — окно objectivePopup (missionComplete,
+// BattlescapeGame.cpp:804-815: очередь окон показывается после хода)
+static void ob_hit(void)
+{
+	uint16_t d = ob_done, nd = ob_need;
+	if (nd && d == nd) return;
+	ob_done = ++d;
+	if (d == nd && ob_type != SPECIAL_MUST_DESTROY) ob_pop = 1;
+}
+
+// BattlescapeGenerator::setupObjectives (BattlescapeGenerator.cpp:2988-3022): у развёртывания есть
+// objectiveType — считаются части карты (пол, стены, объект) с таким targetType; есть хоть одна —
+// тип целей и их число (objectivesRequired, если он не 0 и не больше найденных), снесённых — 0.
+// Новый бой (fresh) — целей нет (_objectiveType -1); следующая фаза без целей прежние не трогает
+void ex_obj_setup(uint8_t page, uint16_t dep, uint8_t fresh) __banked
+{
+	rtab_t t;
+	if (fresh) { ob_type = 0xFF; ob_need = ob_done = 0; }
+	ob_pop = 0;
+	if (dep == 0xFFFF || !rtab_open(RES_RULE_ALIENDEPLOYMENTS, &t) || dep >= t.n) return;
+	uint16_t w = rtab_word(&t, dep, offsetof(r_alienDeployments_t, objective_type));
+	uint8_t type = (uint8_t)w, req = (uint8_t)(w >> 8), at[3];
+	if (type == 0xFF) return;                // -1: целей нет
+	uint16_t n = st_objcount(page, type, at); // части с этим targetType (bloot.c, банк 40: этот полон)
+	if (!n) return;
+	ob_type = type;
+	ob_need = !req || n < req ? n : req;
+	ob_done = 0;
+	memcpy(ob_at, at, 3);
+}
+
+uint8_t ex_obj(void) __banked
+{
+	uint16_t d = ob_done, nd = ob_need;
+	uint8_t r = nd && d == nd ? OB_ALL : 0;
+	if (ob_type == SPECIAL_MUST_DESTROY) r |= OB_MUST;
+	return r;
+}
+
+uint8_t ex_obj_pop(void) __banked
+{
+	uint8_t p = ob_pop;
+	ob_pop = 0;
+	return p;
 }
