@@ -278,8 +278,9 @@ static void draw_pd(uint8_t i, uint8_t q, uint8_t walking, int16_t px, int16_t p
 	for (a++; n; n--, a += UPD_PART) {
 		far_read(a, e, UPD_PART);
 		int16_t x = px + (int8_t)e[8], y = py + (int8_t)e[9];
-		if (wk) dl_blit_clip(e, x, y, cx0, cx1, cy0, cy0 + 72);
-		else dl_blit(e, x, y);
+		if (!wk) dl_blit(e, x, y);
+		// часть целиком вне колонки — мимо (обрезка иначе перебирает её строки впустую)
+		else if (x + e[5] < cx1 && x + e[5] + e[7] > cx0) dl_blit_clip(e, x, y, cx0, cx1, cy0, cy0 + 72);
 	}
 }
 
