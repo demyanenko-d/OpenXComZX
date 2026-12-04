@@ -1,0 +1,116 @@
+# Ночь в бою — затенение отрисовки (25 §4.2, Ф2): части местности, юниты и предметы на полу рисуются
+# с тенью клетки (Tile::getShade, Tile.cpp:445-456; Map::drawTerrain, Map.cpp:645-771; blitNShade —
+# Surface.cpp:942-952), тень — в старшей тетраде байта тумана (blight.c relight), кадры — из кэша
+# затенённых кадров (страницы #21–#2F, blight_s.s sh_get). Тень отладочного боя — poke _lt_world.
+# Проверяется: снимки ночи / сумерек / дня; после пути бойца ночью (свет бойца сдвигается — тень в
+# круге 15 клеток меняется на каждом шаге), прокрутки и клавиши L кадр совпадает с полной пересборкой
+# (shotmark/shotsame); кэш не переполнялся (0D:3F18 — переполнений, 0D:3F1A — промахов, 0D:3F12 —
+# кадров в кэше). Профиль: путь бойца и полная пересборка ночью. Снимки — tmp/shots/bat_night/.
+# Запуск: powershell -File tools\run.ps1 -Script tests\bat_night.oxs -Headless
+
+waitmark 1 600
+poke _alien_off 1
+poke _cursor_off 1
+poke _bat_still 1
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _lt_world 15
+poke _ui_request 248
+waitmark 248 900
+wait 150
+expect 0D:3F00 15
+shot tmp/shots/bat_night/00_night.png
+peek 0D:3F12 2
+peek 0D:3F1A 2
+# боец 0 — на песок у края поля (6,30), время с запасом (юниты — с 4E:3880 по 48 байт: x, y, z,
+# направление, ..., время +6), присел и встал (перерисовка и обзор), камера на нём (C); путь на 2
+# клетки на север (6,28): свет бойца переезжает на каждом шаге (обзор на открытом песке — десятки
+# кадров на шаг, так и в main). (Шаг наискось из bat_walk не годится:
+# после него частичная перерисовка расходится с полной у соседнего бойца и в main — 14_todo)
+poke 4E:3880 6
+poke 4E:3881 30
+poke 4E:3882 0
+poke 4E:3886 80
+key k
+wait 100
+key k
+wait 100
+key c
+wait 100
+shot tmp/shots/bat_night/01_sand.png
+pokew _cursor_x 208
+pokew _cursor_y 80
+profile on
+click L
+wait 400
+profile off 20
+peek 0D:3F20 4
+pokew _cursor_x 160
+pokew _cursor_y 150
+wait 30
+shot tmp/shots/bat_night/02_walk.png
+peek 4E:3880 2
+shotmark
+# полная пересборка той же камерой («1/2» дважды) — с профилем
+pokew _cursor_x 220
+profile on
+click L
+wait 30
+profile off 12
+click L
+wait 30
+pokew _cursor_x 160
+wait 10
+shotsame
+# прокрутка полосами: въехавшее — с той же тенью
+key LEFT
+wait 20
+key LEFT
+wait 20
+key DOWN
+wait 20
+shot tmp/shots/bat_night/03_scroll.png
+shotmark
+pokew _cursor_x 220
+click L
+wait 30
+click L
+wait 30
+pokew _cursor_x 160
+wait 10
+shotsame
+expectw 0D:3F18 0
+peek 0D:3F12 2
+peek 0D:3F1A 2
+# личный свет выключен (L): круги света гаснут
+key l
+wait 60
+shot tmp/shots/bat_night/04_nolight.png
+shotmark
+pokew _cursor_x 220
+click L
+wait 30
+click L
+wait 30
+pokew _cursor_x 160
+wait 10
+shotsame
+key l
+wait 60
+# сумерки и день — другая карта (G), своя тень
+pokew _cursor_y 100
+poke _lt_world 8
+key G
+waitmark 248 1500
+wait 30
+expect 0D:3F00 8
+shot tmp/shots/bat_night/05_dusk.png
+poke _lt_world 0
+key G
+waitmark 248 1500
+wait 30
+expect 0D:3F00 0
+shot tmp/shots/bat_night/06_day.png
+expectw 0D:3F18 0
+echo battle night OK
+exit 0

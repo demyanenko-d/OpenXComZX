@@ -484,6 +484,11 @@ uint8_t vis_fog_page(void) __banked
 	return fog_pg;
 }
 
+uint8_t vis_mask_page(void) __banked
+{
+	return vm_page;
+}
+
 uint8_t vis_fog_rect(int16_t *r) __banked
 {
 	if (!bb_on) return 0;
