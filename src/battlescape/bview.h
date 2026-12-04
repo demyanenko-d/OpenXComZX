@@ -46,6 +46,7 @@ void bv_tick(uint8_t sel) __banked;          // прокрутка, курсор
 void bv_center(uint8_t x, uint8_t y) __banked;   // камера на клетку (этаж — камеры)
 uint8_t bv_on_screen(uint8_t x, uint8_t y, uint8_t z, uint8_t big) __banked;   // юнит в клетке виден на экране
 uint8_t bv_level(void) __banked;
+int16_t bv_cam(uint8_t y) __banked;          // камера: начало координат карты на экране (x, при y — y)
 void bv_set_level(uint8_t l, uint8_t recenter) __banked;
 void bv_all_levels(void) __banked;           // «1/2»: все этажи или только текущий
 uint8_t bv_cursor(uint8_t *x, uint8_t *y) __banked;   // клетка под мышью; 1 — на поле

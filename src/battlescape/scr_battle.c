@@ -43,6 +43,7 @@
 #include "game.h"
 #include "bgren.h"
 #include "bexpl.h"
+#include "bproj.h"
 #include "bstage.h"
 #include "bmedi.h"
 #include "bpsi.h"
@@ -596,21 +597,9 @@ static uint8_t load_gen(uint16_t terrain)
 	return 1;
 }
 
-// Панель (bhud.c, банк 33): показатели выбранного бойца, предметы в руках, нажатые кнопки
-static void draw_panel(void)
-{
-	bhud_t p;
-	uint8_t i = sel;
-	const unit_t *u = &units[i];
-	p.on = nsold && u->alive;
-	p.level = bv_level();
-	p.tu = u->tu; p.tu_max = u->tu_max; p.en = u->en; p.en_max = u->en_max;
-	p.hp = u->hp; p.hp_max = u->hp_max; p.stun = u->stun; p.mor = u->mor;
-	p.sol = u->sol; p.unit = i; p.kneel = u->kneel;
-	p.reserve = bt_reserve; p.res_kneel = bt_res_kneel;
-	p.page = pf_page;
-	hud_draw(&p);
-}
+// Панель (bhud.c, банк 33): показатели выбранного бойца, предметы в руках, нажатые кнопки; запись
+// панели из юнита — bpanel.c (банк 42: этот банк полон)
+#define draw_panel() bp_panel(nsold, sel, bt_reserve, bt_res_kneel, pf_page)
 
 // ---------------------------------------------------------------- ход сторон
 // BattlescapeGame::endTurn / SavedBattleGame::endTurn: X-COM -> пришельцы -> (мирные) -> X-COM,
@@ -682,7 +671,7 @@ static void next_turn_close(void)
 // TAC00.SCR, крупно по центру, пока ходит невидимый пришелец (bai.c AI_HIDDEN). Не окно
 // интерфейса: рисуется в основной холст, а вид просто перестаёт показывать карту — её холсты
 // целы, и вернуть её — без пересборки (окна интерфейса в бою закрываются полной перерисовкой)
-uint8_t hid_on;                          // в Win1: читает и падение бойца (bdie.c, Map::setUnitDying)
+uint8_t hid_on;                          // в Win1: читают падение бойца (bdie.c, Map::setUnitDying) и взрыв (bexpl.c)
 static void hidden_show(uint8_t on)
 {
 	hid_on = on;
@@ -785,6 +774,7 @@ static void aim_off(void)
 {
 	bt_aim = 0;
 	bv_aim(0);
+	bp_clear();                          // путевые точки ракеты (bproj.c)
 }
 
 
@@ -914,10 +904,10 @@ static void amenu_event(uint8_t ev, uint8_t arg)
 			break;
 		}
 		// выстрелы и бросок ждут цель: курсор — прицел (BattlescapeGame::setupCursor: CT_AIM; у
-		// броска CT_THROW — рамка клетки, как обычный)
-		bt_aim = bt_action == BA_AUTOSHOT || bt_action == BA_SNAPSHOT || bt_action == BA_AIMEDSHOT || bt_action == BA_THROW
-			|| bt_action == BA_PANIC || bt_action == BA_MINDCONTROL;
-		bv_aim(bt_aim && bt_action != BA_THROW);
+		// броска CT_THROW и пуска CT_WAYPOINT — рамка клетки, как обычный); пуск — путевые точки
+		bp_start(pf_page, sel, bt_hand);
+		bt_aim = (bt_action >= BA_THROW && bt_action <= BA_AIMEDSHOT) || bt_action >= BA_LAUNCH;
+		bv_aim(bt_aim && bt_action != BA_THROW && bt_action != BA_LAUNCH);
 		UI_GO(A_POP, 0);
 		break;
 	}
@@ -1109,6 +1099,14 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 				wl_spot = 0;
 				see_update();                // шаг — пересчёт обзора (UnitWalkBState)
 			} else if (r == 2) {             // следующий шаг — в том же такте, без кадра стойки
+				aictx_t c;                   // бесконтактная граната рядом — взрыв, путь обрывается
+				ai_ctx(&c);                  //   (UnitWalkBState.cpp:204-208; bproj.c, банк 42)
+				if (bp_prox((const exreq_t *)&c, i)) {
+					path_n = 0;
+					see_update();
+					if (!battle_end(0)) ui_dirty(0);
+					break;
+				}
 				// замечен новый пришелец — путь обрывается, огня в ответ на этом шаге нет
 				// (UnitWalkBState.cpp:202-216: новый для идущего в этот ход — bai.c ai_spotted)
 				if (wl_spot) { wl_spot = 0; path_n = 0; }
@@ -1132,6 +1130,7 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 		if (hud_warn_tick()) ui_dirty(0);    // плашка исчезла — панель заново
 		// прокрутка, курсор клетки, стрелка над выбранным — только в ход игрока (Map.cpp:1180)
 		bv_tick(bt_side == FACTION_PLAYER ? sel : 0xFF);
+		bp_tick();                           // кнопка пуска ракеты — за камерой
 		break;
 	}
 	case EVT_DRAW:
@@ -1179,6 +1178,12 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 			}
 			if (!gen_mode || !nunits || bv_walking() != 0xFF) break;   // идёт — ждать
 			uint8_t tx, ty;
+			if (bt_aim && bt_action == BA_LAUNCH) {   // пуск: точки, кнопка пуска (bproj.c)
+				uint8_t r = bp_click(ui_arrow_max, &tx, &ty);
+				if (r == 1) aim_off();
+				else if (r == 2) shoot(tx, ty);
+				break;
+			}
 			if (!bv_cursor(&tx, &ty)) break;
 			if (bt_aim) {                    // прицел: левая — выстрел, правая — отмена
 				if (ui_arrow_max) aim_off(); else shoot(tx, ty);

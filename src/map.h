@@ -42,12 +42,12 @@
 
 // #0A — банк кода 40 (видимость и туман войны, vision.c); #0B–#0C — таблица линий тумана войны
 // (tools/gen_fog_tab.js, вшивается в SPG); #0D — банк кода 41 (свет боя, blight.c, 2026-12-04);
-// #0E — резерв, следующие банки кода — сюда (2026-11-14: прочие страницы банков заняты).
+// #0E — банк кода 42 (снаряды, мины, ракеты боя — bproj.c, 2026-12-04). Свободных страниц под банки
+// в #00–#0F больше нет.
 #define BANK40_PAGE      0x0A
 #define FOGTAB_PAGE      0x0B
 #define BANK41_PAGE      0x0D
-#define PG_FREE_FIRST    0x0E
-#define PG_FREE_LAST     0x0E
+#define BANK42_PAGE      0x0E
 
 // Под окном FMAddr: страница, которая стоит в Win3, пока курсор пишет регистры (cursor.c).
 #define SCRATCH_PAGE     0x0F

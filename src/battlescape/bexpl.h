@@ -15,10 +15,13 @@ typedef struct {
 
 // BattlescapeGame::endTurn: гранаты на земле с таймером 0 взрываются (по одной, камера на
 // взрыв), таймеры остальных гранат — на ход меньше. 1 — что-то взорвалось (обзор и конец боя —
-// заново)
+// заново). Код — bproj.c (банк 42)
 uint8_t ex_turn(const exreq_t *q) __banked;
 // Сбитый НЛО: источники питания взрываются (explodePowerSources), без экрана — при сборке карты
 void ex_crash(const exreq_t *q) __banked;
+// Площадной взрыв предмета item (ExplosionBState с предметом) в точке v[0..2] (воксели) и цепь взрывов
+// местности за ним; by — стрелок (#FF — нет). Зовёт bproj.c: снаряд со взрывчаткой, бесконтактная граната
+void ex_item(const exreq_t *q, const int16_t *v, uint16_t item, uint8_t by) __banked;
 
 // Цели миссии (SavedBattleGame: objectiveType, objectivesNeeded/Destroyed; bexpl.c — их сносит
 // detonate). После сборки карты: dep — развёртывание, fresh — новый бой (не следующая фаза)
