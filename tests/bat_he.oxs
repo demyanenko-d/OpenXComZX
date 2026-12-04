@@ -1,0 +1,51 @@
+# Снаряд со взрывчаткой (ProjectileFlyBState::think :564-577 -> ExplosionBState с обоймой, bexpl.c ex_shot):
+# отладочный бой с оружием и обоймой HE в правой руке (_bi_dbg 2: TFTD — Gas Cannon + GC-HE, UFO — Heavy
+# Cannon + HC-HE). Боец 0 переставлен на песок (9, 6), меткость 120 (#3898), боец 1 — в (9, 11). Меню
+# правой руки, «Snap Shot», клик по бойцу 1: пуля летит без вспышки попадания, в точке удара —
+# площадной взрыв X1.PCK (как у гранаты; камера — на взрыв, клетки, которых отряд не видел, черны):
+# боец 1 убит, песок вокруг выжжен (ex_ndet — #8D:3D30), патронов в обойме 8 -> 7 (запись предмета
+# 0 — #2D08 второй рабочей страницы). ГСЧ сценария воспроизводим — сменился расход, поправить ожидание.
+# Снимки — tmp/shots/bat_he/. Запуск: powershell -File tools\run.ps1 -Script tests\bat_he.oxs -Headless
+waitmark 1 600
+poke _alien_off 1
+poke _bi_dbg 2
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _ui_request 248
+waitmark 248 900
+wait 150
+expect *scr_battle$pf_page:6D08 8
+poke 4E:3880 9
+poke 4E:3881 6
+poke 4E:38B0 9
+poke 4E:38B1 11
+poke 4E:3898 120
+pokew _cursor_x 296
+pokew _cursor_y 170
+click L
+waitmark 250 300
+wait 30
+shot tmp/shots/bat_he/0_menu.png
+pokew _cursor_x 150
+pokew _cursor_y 140
+click L
+waitmark 248 300
+wait 20
+pokew _cursor_x 111
+pokew _cursor_y 54
+wait 10
+shot tmp/shots/bat_he/1_aim.png
+click L
+wait 24
+shot tmp/shots/bat_he/2_flight.png
+wait 95
+shot tmp/shots/bat_he/3_blast.png
+wait 500
+shot tmp/shots/bat_he/4_after.png
+expect *scr_battle$pf_page:6D08 7
+# боец 1 убит (alive #38B4, здоровье #38B8), выжжено 37 клеток; опыта за своего нет (EE:3100)
+expect 4E:38B4 0
+expect 4E:38B8 0
+expect 8D:3D30 37
+expect EE:3100 0
+exit 0

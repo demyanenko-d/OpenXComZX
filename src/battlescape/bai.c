@@ -31,6 +31,7 @@
 #include "mapgen.h"
 #include "bact.h"
 #include "bai.h"
+#include "bproj.h"
 #include "bescape.h"
 #include "bpsi.h"
 
@@ -630,6 +631,15 @@ static uint8_t hide_check(const aictx_t *c, unit_t *u)
 
 static uint8_t ai_step(const aictx_t *c);
 
+// Шаг сделан (UnitWalkBState.cpp:204-228): бесконтактная граната рядом взрывается (bproj.c), иначе отряд
+// может ответить огнём; и то и другое обрывает путь
+static uint8_t stepped(const aictx_t *c)
+{
+	uint8_t rf = bp_prox((const exreq_t *)c, ai_a) ? AI_SEE | AI_HIT : ai_react(c, ai_a);
+	if (rf) ai_pn = 0;
+	return rf;
+}
+
 // Ходит невидимый отряду пришелец (и не целится): экрану — «Hidden Movement» (Map::draw)
 static uint8_t hidden(const aictx_t *c)
 {
@@ -670,8 +680,7 @@ static uint8_t ai_step(const aictx_t *c)
 		}
 		if (r != 2) return 0;
 		ai_walk = 0;
-		uint8_t rf = ai_react(c, ai_a);              // шаг сделан — отряд может ответить огнём
-		if (rf) ai_pn = 0;                           //   (UnitWalkBState: путь обрывается)
+		uint8_t rf = stepped(c);
 		u_get(ai_a, &u);
 		if (hide_check(c, &u)) bv_walk_done();       // ушёл из вида — клетки шага уже без него
 		if (u.alive && ai_pi < ai_pn && step(c, &u)) return AI_SEE;   // следующий шаг — без кадра стойки
@@ -711,8 +720,7 @@ static uint8_t ai_step(const aictx_t *c)
 		if (ai_pi < ai_pn && step(c, &u)) {
 			uint8_t rf = 0;
 			if (!ai_walk) {                          // шаг без анимации — сразу ответ и проверка вида
-				rf = ai_react(c, ai_a);
-				if (rf) ai_pn = 0;
+				rf = stepped(c);
 				u_get(ai_a, &u);
 				if (hide_check(c, &u)) cells(&u);
 			}

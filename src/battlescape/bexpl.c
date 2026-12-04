@@ -1,5 +1,6 @@
 // Взрывы (банк 39): гранаты в конце хода (BattlescapeGame::endTurn, REF/OpenXcom/src/Battlescape/
-// BattlescapeGame.cpp:374-416), площадной взрыв на экране (ExplosionBState::init, ExplosionBState.cpp,
+// BattlescapeGame.cpp:374-416), снаряды со взрывчаткой и бесконтактные гранаты (ex_item, зовёт
+// bproj.c), площадной взрыв на экране (ExplosionBState::init, ExplosionBState.cpp,
 // Explosion.cpp, Map.cpp:1207-1229) и урон по площади (TileEngine::explode, TileEngine.cpp).
 // Экран: power/5 взрывов кадрами X1.PCK (8 кадров с hitAnimation предмета) в точках со сдвигом до
 // ±power/2 вокселей, каждый следующий — с задержкой на кадр через power/25 штук; шаг 50 мс
@@ -34,6 +35,7 @@
 #include "vision.h"
 
 extern volatile uint16_t frames;         // crt0.s
+extern uint8_t hid_on;                   // scr_battle.c: на экране «Hidden Movement» вместо карты
 
 #define DT_IN    2
 #define DT_HE    3
@@ -69,6 +71,8 @@ static uint8_t __at(0xBD40) eq[8][4];                // цепные взрыв�
 static uint8_t __at(0xBD60) eq_n;
 static uint8_t __at(0xBD61) ex_quiet;                // без экрана (крушение НЛО при сборке карты)
 static uint8_t __at(0xBD62) ex_ncrash;               // взорвалось источников питания (сценарии)
+static uint8_t __at(0xBD63) ex_by;                   // кто стрелял (#FF — никто: гранаты, местность)
+static uint8_t __at(0xBD64) ex_byf;                  // его сторона
 
 // sin(3° · k), Q8
 static const int16_t sin8[120] = {
@@ -272,6 +276,9 @@ static void hit_cell(int16_t x, int16_t y, uint8_t z, int16_t p, uint8_t type, i
 		v.mor = d.mor >= v.mor ? 0 : v.mor - d.mor;
 		if (!v.hp || v.stun >= v.hp) { v.alive = 0; us[i] = 0; dead[i] = 1; }
 		u_set(i, &v);
+		// взрыв от выстрела: стрелку — опыт меткости за чужого (TileEngine::explode :1397-1400)
+		uint8_t by = ex_by, bf = ex_byf, vf = v.faction;   // сравнения — с копиями (SDCC 4.5)
+		if (by != 0xFF && bf == FACTION_PLAYER && vf != bf) ba_exp(by, EXP_FIRE);
 	}
 	if (type != DT_HE) return;
 	rtab_t t;
@@ -475,7 +482,7 @@ static void blast_at(int16_t vx, int16_t vy, int16_t vz, uint16_t power, uint8_t
 		if (!dead[i]) continue;
 		unit_t v;
 		u_get(i, &v);
-		if (!v.hp) ba_morale(i, 0xFF, Q->n);
+		if (!v.hp) ba_morale(i, ex_by, Q->n);   // убийца — стрелок (checkForCasualties(_item, _unit))
 		ba_kill(Q->page, i, Q->n);
 	}
 }
@@ -493,6 +500,17 @@ static void chain(void)
 	eq_n = 0;
 }
 
+// Радиус площадного взрыва предмета w (RuleItem::getExplosionRadius, RuleItem.cpp:541-571); 0 — взрыва
+// нет: точечное попадание или оружие ближнего боя (ExplosionBState::init :78-80), мощность 0 (:139-142)
+static uint8_t radius(const r_items_t *w)
+{
+	int16_t rad = w->blast_radius;
+	uint8_t dt = w->damage_type;
+	if (rad < 0) rad = dt == DT_IN ? w->power / 30 + 1 : (dt == DT_HE || dt == DT_STUN || dt == 9) ? w->power / 20 : 0;
+	if (rad > R_MAX) rad = R_MAX;
+	return w->battle_type == BT_MELEE || !w->power ? 0 : (uint8_t)rad;
+}
+
 // Взрыв предмета item (RuleItem::getExplosionRadius, power, damageType, hitAnimation) и цепь за ним
 static void blast(int16_t vx, int16_t vy, int16_t vz, uint16_t item)
 {
@@ -500,15 +518,27 @@ static void blast(int16_t vx, int16_t vy, int16_t vz, uint16_t item)
 	r_items_t w;
 	if (!rtab_open(RES_RULE_ITEMS, &t) || item >= t.n) return;
 	rtab_get(&t, item, &w);
-	int16_t rad = w.blast_radius;
-	if (rad < 0)
-		rad = w.damage_type == DT_IN ? w.power / 30 + 1
-			: (w.damage_type == DT_HE || w.damage_type == DT_STUN || w.damage_type == 9) ? w.power / 20 : 0;
-	if (rad > R_MAX) rad = R_MAX;
-	if (w.battle_type == BT_MELEE || !rad || !w.power) return;
+	uint8_t rad = radius(&w);
+	if (!rad) return;
 	eq_n = 0;
-	blast_at(vx, vy, vz, w.power, w.damage_type, (uint8_t)rad, w.hit_animation < 0 ? 0 : w.hit_animation);
+	blast_at(vx, vy, vz, w.power, w.damage_type, rad, w.hit_animation < 0 ? 0 : w.hit_animation);
 	chain();
+}
+
+// Взрыв предмета item в точке v (воксели): снаряд со взрывчаткой, бесконтактная граната (bproj.c, банк 16).
+// by — стрелок (#FF — никто): убийца для морали и опыт. Во время «Hidden Movement» карта на время
+// взрыва — на экране (большой взрыв виден всегда, Map.cpp:207-221)
+void ex_item(const exreq_t *q, const int16_t *v, uint16_t item, uint8_t by) __banked
+{
+	Q = q;
+	ex_quiet = 0;
+	ex_by = by;
+	if (by != 0xFF) ex_byf = far_byte(UNITS_FAR + (uint16_t)by * sizeof(unit_t) + offsetof(unit_t, faction));
+	uint8_t h = hid_on;
+	if (h) bv_message(0);
+	blast(v[0], v[1], v[2], item);
+	if (h) bv_message(1);
+	ex_by = 0xFF;
 }
 
 // BattlescapeGenerator::explodePowerSources (BattlescapeGenerator.cpp:1808-1830): у сбитого НЛО каждый
@@ -518,6 +548,7 @@ void ex_crash(const exreq_t *q) __banked
 {
 	Q = q;
 	ex_quiet = 1;
+	ex_by = 0xFF;
 	eq_n = ex_ncrash = 0;
 	for (uint8_t z = 0; z < q->sz; z++)
 		for (uint8_t y = 0; y < q->sy; y++)
@@ -537,6 +568,7 @@ uint8_t ex_turn(const exreq_t *q) __banked
 	uint8_t any = 0;
 	Q = q;
 	ex_quiet = 0;
+	ex_by = 0xFF;
 	if (!rtab_open(RES_RULE_ITEMS, &t)) return 0;
 	for (uint16_t i = 0; i < BI_MAX; i++) {  // горячие гранаты на земле
 		bitem_t b;

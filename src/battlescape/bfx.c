@@ -8,7 +8,7 @@
 // мс, со сдвигом (-15, -15) от точки (Map.cpp:1235). Траектория — прямая от точки вылета до
 // точки попадания (calculateLine по ней же и шёл, bfire.c). Спрайты рисует вид поверх карты
 // (bview.c bv_fx): закрытия стенами и проверки isVoxelVisible пока нет.
-// Площадные взрывы (X1.PCK) — когда будут ракеты и гранаты.
+// Площадные взрывы (X1.PCK) — bexpl.c; у снаряда со взрывчаткой вспышки пули нет.
 #include <stdint.h>
 #include <string.h>
 #include <stddef.h>
@@ -52,6 +52,12 @@ static void params(const rtab_t *t, uint16_t weapon, uint16_t ammo, fxp_t *p)
 	p->speed = sp < 1 ? 1 : sp > 255 ? 255 : (uint8_t)sp;
 	p->anim = a.hit_animation;
 	p->es = a.explosion_speed;
+	// Снаряд со взрывчаткой (ExplosionBState::init :78-80, getExplosionRadius — RuleItem.cpp:541-571):
+	// вспышки пули нет — взрывается площадным взрывом (bexpl.c ex_shot)
+	int16_t rad = a.blast_radius;
+	uint8_t dt = a.damage_type;
+	if (rad < 0) rad = dt == 2 ? 1 : (dt == 3 || dt == 6 || dt == 9) ? a.power / 20 : 0;
+	if (rad && a.battle_type != BT_MELEE) p->anim = -1;
 }
 
 // Кадр fr набора (SPRSET в слоте кэша) — пиксели подряд в страницу pg с *pos, запись для блита

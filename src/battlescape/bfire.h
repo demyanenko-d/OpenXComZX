@@ -38,6 +38,8 @@ typedef struct {
 	int16_t vx, vy, vz;        // воксель попадания
 	int16_t ox, oy, oz;        // откуда летит (getOriginVoxel)
 	uint8_t hit;               // юнит, в которого попали (#FF — нет)
+	int16_t px, py, pz;        // точка траектории за два шага до удара (Projectile::getPosition(-2):
+	                           //   там взрывается снаряд со взрывчаткой, ProjectileFlyBState.cpp:566-573)
 } shot_t;
 
 // Траектория выстрела (Projectile::calculateTrajectory): разброс по меткости и линия до первого

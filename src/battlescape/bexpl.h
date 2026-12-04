@@ -19,5 +19,8 @@ typedef struct {
 uint8_t ex_turn(const exreq_t *q) __banked;
 // Сбитый НЛО: источники питания взрываются (explodePowerSources), без экрана — при сборке карты
 void ex_crash(const exreq_t *q) __banked;
+// Площадной взрыв предмета item (ExplosionBState с предметом) в точке v[0..2] (воксели) и цепь взрывов
+// местности за ним; by — стрелок (#FF — нет). Зовёт bproj.c: снаряд со взрывчаткой, бесконтактная граната
+void ex_item(const exreq_t *q, const int16_t *v, uint16_t item, uint8_t by) __banked;
 
 #endif

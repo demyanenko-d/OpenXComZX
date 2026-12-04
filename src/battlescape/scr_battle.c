@@ -43,6 +43,7 @@
 #include "game.h"
 #include "bgren.h"
 #include "bexpl.h"
+#include "bproj.h"
 #include "bstage.h"
 #include "bmedi.h"
 #include "bpsi.h"
@@ -679,7 +680,7 @@ static void next_turn_close(void)
 // TAC00.SCR, крупно по центру, пока ходит невидимый пришелец (bai.c AI_HIDDEN). Не окно
 // интерфейса: рисуется в основной холст, а вид просто перестаёт показывать карту — её холсты
 // целы, и вернуть её — без пересборки (окна интерфейса в бою закрываются полной перерисовкой)
-static uint8_t hid_on;
+uint8_t hid_on;                          // глобальная: взрыв (bexpl.c) на время снимает сообщение
 static void hidden_show(uint8_t on)
 {
 	hid_on = on;
@@ -1099,6 +1100,14 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 				wl_spot = 0;
 				see_update();                // шаг — пересчёт обзора (UnitWalkBState)
 			} else if (r == 2) {             // следующий шаг — в том же такте, без кадра стойки
+				aictx_t c;                   // бесконтактная граната рядом — взрыв, путь обрывается
+				ai_ctx(&c);                  //   (UnitWalkBState.cpp:204-208; bproj.c, банк 16)
+				if (bp_prox((const exreq_t *)&c, i)) {
+					path_n = 0;
+					see_update();
+					if (!battle_end(0)) ui_dirty(0);
+					break;
+				}
 				// замечен новый пришелец — путь обрывается, огня в ответ на этом шаге нет
 				// (UnitWalkBState.cpp:202-216: новый для идущего в этот ход — bai.c ai_spotted)
 				if (wl_spot) { wl_spot = 0; path_n = 0; }

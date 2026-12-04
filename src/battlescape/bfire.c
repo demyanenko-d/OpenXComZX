@@ -256,7 +256,12 @@ int8_t fire_shot(shot_t *s, const fu_t *u) __banked
 	tx = ox + (int16_t)((int32_t)dx * 2048 / m);
 	ty = oy + (int16_t)((int32_t)dy * 2048 / m);
 	tz = oz + (int16_t)((int32_t)dz * 2048 / m);
+	h_cont = 0;                          // основные точки линии: с точки вылета
+	h_x[1] = ox; h_y[1] = oy; h_z[1] = oz;
 	s->res = trace(s, ox, oy, oz, tx, ty, tz);
+	// getPosition(-2): у calculateLine точка удара записана дважды (TileEngine.cpp:2294-2308) —
+	// значит, основная точка перед последней основной (h_*[0])
+	s->px = h_x[0]; s->py = h_y[0]; s->pz = h_z[0];
 	if (s->res == V_UNIT) s->hit = c_unit;
 	return s->res;
 }

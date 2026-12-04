@@ -1,0 +1,53 @@
+# Бесконтактная граната (BattlescapeGame::checkForProximityGrenades, UnitWalkBState.cpp:204; bproj.c bp_prox):
+# отладочный бой с бесконтактной гранатой в правой руке (_bi_dbg 5: TFTD — Particle Disturbance Grenade,
+# UFO — Proximity Grenade). Меню правой руки, «Prime Grenade» — взведена сразу на 0, без окна таймера
+# (rounds 1, запись предмета 0 — #2D08 второй рабочей страницы). Граната переложена на землю в (9, 8),
+# боец 0 — на песок (9, 6) лицом на юг (#3883 = 4) и идёт в (9, 10): дойдя до (9, 7) (соседняя с
+# гранатой клетка), он её подрывает — путь обрывается (path_n 0), бойца убивает (alive #3884, здоровье
+# #3888), песок выжжен (ex_ndet — #8D:3D30); запись 0 после гибели занимает его труп.
+# Снимки — tmp/shots/bat_prox/. Запуск: powershell -File tools\run.ps1 -Script tests\bat_prox.oxs -Headless
+waitmark 1 600
+poke _alien_off 1
+poke _bi_dbg 5
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _ui_request 248
+waitmark 248 900
+wait 150
+pokew _cursor_x 296
+pokew _cursor_y 170
+click L
+waitmark 250 300
+wait 30
+shot tmp/shots/bat_prox/0_menu.png
+pokew _cursor_x 150
+pokew _cursor_y 140
+click L
+waitmark 248 300
+wait 30
+expect *scr_battle$pf_page:6D08 1
+poke *scr_battle$pf_page:6D00 254
+poke *scr_battle$pf_page:6D01 254
+poke *scr_battle$pf_page:6D02 9
+poke *scr_battle$pf_page:6D03 8
+poke *scr_battle$pf_page:6D09 0
+poke 4E:3880 9
+poke 4E:3881 6
+poke 4E:3883 4
+pokew _cursor_x 127
+pokew _cursor_y 46
+wait 30
+click L
+wait 20
+shot tmp/shots/bat_prox/1_walk.png
+wait 185
+shot tmp/shots/bat_prox/2_blast.png
+wait 415
+shot tmp/shots/bat_prox/3_after.png
+expect scr_battle$path_n 0
+expect 4E:3880 9
+expect 4E:3881 7
+expect 4E:3884 0
+expect 4E:3888 0
+expect 8D:3D30 79
+exit 0
