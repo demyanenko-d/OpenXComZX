@@ -1206,7 +1206,7 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 		case 3: { uint8_t l = bv_level(); if (l + 1 < m_sz) { bv_set_level(l + 1, 1); ui_dirty(0); } break; }
 		case 4: { uint8_t l = bv_level(); if (l) { bv_set_level(l - 1, 1); ui_dirty(0); } break; }
 		case 5:                              // инвентарь
-			if (units[sel].type != 0xFFFF || bv_walking() != 0xFF) break;   // захваченному — пока нет
+			if (!inv_has(sel) || bv_walking() != 0xFF) break;   // и захваченному (hasInventory, scr_inv2.c)
 			inv_open();
 			break;
 		case 6: center_on_unit(); ui_dirty(0); break;

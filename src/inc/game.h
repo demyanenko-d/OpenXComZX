@@ -192,6 +192,8 @@ void inv_put(uint16_t i, const inv_t *v) __banked;
 uint16_t inv_alloc(void) __banked;
 // Следующее открытие инвентаря — в бою (scr_inv.c): рабочая страница боя, боец (юнит), бойцов, юнитов
 void inv_battle(uint8_t page, uint8_t unit, uint8_t nsold, uint8_t n, uint8_t tu) __banked;   // tu 0 — перед боем: даром
+void inv_boot(void) __banked;                    // при запуске: значок взведённой гранаты из SCANG (scr_inv2.c)
+uint8_t inv_has(uint8_t unit) __banked;          // юнит боя открывает инвентарь (свой или захваченный, allowInv)
 void inv_clear_soldier(uint8_t s) __banked;
 uint8_t waypoint_new(const geo_t *p) __banked;   // WP_PENDING до waypoint_confirm
 void waypoint_confirm(uint8_t w) __banked;

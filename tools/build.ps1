@@ -50,7 +50,7 @@ $banks = @(
     @{ n = 7; page = 0x36; files = @('geoscape\save', 'geoscape\newgame', 'geoscape\base\econ', 'kernel\bios') }   # bios — только для save.c
     @{ n = 8; page = 0x37; files = @('geoscape\gtime', 'geoscape\base\lab') }
     @{ n = 9; page = 0x38; files = @('geoscape\base\scr_lab') }
-    @{ n = 10; page = 0x39; files = @('geoscape\base\scr_craft') }
+    @{ n = 10; page = 0x39; files = @('geoscape\base\scr_craft', 'geoscape\base\scr_inv2'); ram = 0xBF00 }   # корабль и снаряжение; инвентарь — вспомогательное (scr_inv2.c: банк 27 полон; с #BF00 — кадр значка гранаты)
     @{ n = 11; page = 0x3A; files = @('kernel\gfx', 'kernel\cursor', 'kernel\boot'); ram = 0xBC00 }   # графика, опрос ввода, запуск; с #BC00 — палитра на время вспышки взрыва, с #BF00 — фон под всплывающими окнами (gfx.c)
     @{ n = 12; page = 0x3B; files = @('kernel\fat', 'kernel\sdres', 'kernel\music'); ram = 0xBB00 }   # музыка: состояние плеера с #BF00, каталог и кэш SD (sdres.c) — с #BB00
     @{ n = 13; page = 0x3C; files = @('common\scr_ufop') }
