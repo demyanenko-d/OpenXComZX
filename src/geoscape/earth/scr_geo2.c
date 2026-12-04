@@ -16,6 +16,7 @@
 #include "pages.h"
 #include "game.h"
 #include "scrdef.h"
+#include "../../battlescape/blight.h"
 
 static char t1[80], t2[80];
 
@@ -534,22 +535,25 @@ uint8_t geo2_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 				craft_t *cr = &ST->craft[ctx.craft];
 				uint16_t dep = 0xFFFF, ufo = 0xFFFF;
 				uint8_t utype = 0xFF, race = 0xFF, crash = 0;
+				geo_t p = cr->pos;           // место цели — тень боя с глобуса (GeoscapeState.cpp:918, 941, 960)
 				if (cr->dest_kind == TGT_SITE) {
 					uint8_t s = cr->dest;
-					if (s < MAX_SITES && ST->site[s].id) { dep = ST->site[s].deployment; race = ST->site[s].race; }
+					if (s < MAX_SITES && ST->site[s].id) { dep = ST->site[s].deployment; race = ST->site[s].race; p = ST->site[s].pos; }
 				} else if (cr->dest_kind == TGT_ABASE) {   // база пришельцев: её развёртывание и раса
 					uint8_t b = cr->dest;
-					if (b < MAX_ALIEN_BASES && ST->abase[b].id) { dep = ST->abase[b].deployment; race = ST->abase[b].race; }
+					if (b < MAX_ALIEN_BASES && ST->abase[b].id) { dep = ST->abase[b].deployment; race = ST->abase[b].race; p = ST->abase[b].pos; }
 				} else if (cr->dest_kind == TGT_UFO) {
 					uint8_t u = cr->dest;
 					if (u < MAX_UFOS && ST->ufo[u].id) {
 						ufo = mapgen_kind_nth(2, ST->ufo[u].type);
 						utype = ST->ufo[u].type;
+						p = ST->ufo[u].pos;
 						crash = ST->ufo[u].status == US_CRASHED;   // explodePowerSources
 						uint8_t m = ST->ufo[u].mission;   // раса — от миссии НЛО (Ufo::getAlienRace)
 						if (m < MAX_MISSIONS && ST->mission[m].type != NONE8) race = ST->mission[m].race;
 					}
 				}
+				lt_world_at((uint16_t)((uint32_t)p.lon >> 16), (int16_t)(p.lat >> 16));   // setWorldShade (blight.c)
 				// Карта корабля отряда — по его типу (как карта НЛО по типу НЛО), отряд — его экипаж
 				bat_mission(dep, ufo, mapgen_kind_nth(1, cr->type), ctx.craft, utype, race, crash);
 				UI_GO(A_POP_PUSH, SCR_BRIEFING);   // BriefingState, его OK — бой

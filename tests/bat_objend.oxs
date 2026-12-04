@@ -1,0 +1,41 @@
+# Цели MUST_DESTROY (BattlescapeGame.cpp:483: все снесены — finishBattle(false) в конце хода): отладочный
+# бой, карта развёртывания 8 (TFTD STR_PORT_TERROR: целей нет — #8D:3D63 = #FF, следующей фазы нет).
+# Цели MUST_DESTROY ставятся записью в память банка 39 (тип 14, нужно 8, снесено 7): конец хода — бой
+# идёт; снесено 8 — конец хода кончает бой: разбор без прерывания при живых пришельцах — успех
+# («Aliens defeated», мирные спасены), окна целей нет (#8D:3D68 = 0). Карты с настоящими целями
+# MUST_DESTROY (T'leth P3 у TFTD) отладочный бой пока собирает не по сценарию карты (14_todo).
+# Снимки — tmp/shots/bat_objend/. Запуск: powershell -File tools\run.ps1 -Script tests\bat_objend.oxs -Headless
+waitmark 1 600
+poke _alien_off 1
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _ui_request 248
+waitmark 248 900
+wait 150
+pokew scr_battle$mis_deploy 8
+key g
+wait 900
+expect 8D:3D63 255
+expectw 8D:3D64 0
+poke 8D:3D63 14
+pokew 8D:3D64 8
+pokew 8D:3D66 7
+pokew _cursor_x 256
+pokew _cursor_y 152
+click L
+waitmark 249 900
+key ENTER
+waitmark 249 6000
+key ENTER
+waitmark 248 300
+wait 30
+pokew 8D:3D66 8
+pokew _cursor_x 256
+pokew _cursor_y 152
+click L
+waitmark 254 900
+wait 100
+expect 8D:3D68 0
+shot tmp/shots/bat_objend/0_must_destroy.png
+peek EE:3800 20
+exit 0

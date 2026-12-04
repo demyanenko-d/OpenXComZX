@@ -217,6 +217,8 @@ void fire_spread(int16_t acc, int16_t dx, int16_t dy, int16_t dz, int16_t *x, in
 	*z += (int16_t)rng_range(0, (uint16_t)(dev / 2)) / 2 - dev / 8;
 }
 
+static int8_t fly(shot_t *s, const r_items_t *wp, int16_t tx, int16_t ty, int16_t tz, uint8_t ext);
+
 int8_t fire_shot(shot_t *s, const fu_t *u) __banked
 {
 	rtab_t t;
@@ -224,7 +226,6 @@ int8_t fire_shot(shot_t *s, const fu_t *u) __banked
 	uint8_t c[4];
 	if (!fire_setup(s, u) || !rtab_open(RES_RULE_ITEMS, &t) || s->weapon >= t.n) return V_EMPTY;
 	rtab_get(&t, s->weapon, &w);
-	int16_t ox = s->ox, oy = s->oy, oz = s->oz;
 	// цель: юнит — середина его роста, иначе объект, стены, пол (ProjectileFlyBState::init)
 	far_read(cell_at(s->tx, s->ty, s->tz), c, 4);
 	int16_t tx = (int16_t)s->tx * 16 + 8, ty = (int16_t)s->ty * 16 + 8, tz = (int16_t)s->tz * 24;
@@ -236,27 +237,58 @@ int8_t fire_shot(shot_t *s, const fu_t *u) __banked
 	else if (c[2]) { ty -= 8; tz += 9; }
 	else if (c[1]) { tx -= 8; tz += 9; }
 	else tz += 2;
+	return fly(s, &w, tx, ty, tz, 1);
+}
+
+// Пуск ракеты, один отрезок (ProjectileFlyBState::init :191-207, Projectile::calculateTrajectory
+// :185-208): цель — середина клетки s->tx.. на 4 выше (fl & 2 — две точки в одной клетке: пол, на 10
+// ниже середины), меткость — s->acc (у игрока 60, у пришельцев 55); продление за цель — только на
+// последнем отрезке (fl & 1). Первый отрезок — от бойца (getOriginVoxel), следующие — из o[0..2]
+// (точка прошлого отрезка getPosition(-1)), и в самого стрелка уже можно попасть
+int8_t fire_launch(shot_t *s, const fu_t *u, const int16_t *o, uint8_t fl) __banked
+{
+	rtab_t t;
+	r_items_t w;
+	if (!fire_setup(s, u) || !rtab_open(RES_RULE_ITEMS, &t) || s->weapon >= t.n) return V_OUTOFBOUNDS;
+	rtab_get(&t, s->weapon, &w);
+	if (o) { s->ox = o[0]; s->oy = o[1]; s->oz = o[2]; s->shooter = 0xFF; }
+	return fly(s, &w, (int16_t)s->tx * 16 + 8, (int16_t)s->ty * 16 + 8,
+		   (int16_t)s->tz * 24 + 12 + ((fl & 2) ? -10 : 4), fl & 1);
+}
+
+// Projectile::applyAccuracy (:334-415) и calculateLine: разброс от точки вылета s->ox.. к цели (tx..),
+// продление за цель (ext), линия до первого непустого вокселя
+static int8_t fly(shot_t *s, const r_items_t *wp, int16_t tx, int16_t ty, int16_t tz, uint8_t ext)
+{
+	int16_t ox = s->ox, oy = s->oy, oz = s->oz;
+	uint8_t mn = wp->min_range, am = wp->aim_range, dr = wp->dropoff;
 	// Projectile::applyAccuracy: дальность сверх aimRange (и ближе minRange) снижает меткость на
 	// dropoff % за клетку; разброс растёт с расстоянием, промах — заметно шире
 	int16_t dx = tx - ox, dy = ty - oy, dz = tz - oz;
 	uint16_t rd = isqrt((uint32_t)((int32_t)dx * dx + (int32_t)dy * dy));   // в вокселях
 	int16_t acc = s->acc, mod = 0;
 	if (s->action != BA_THROW && s->action != BA_HIT) {
-		if (rd < (uint16_t)w.min_range * 16) mod = (int16_t)((uint16_t)w.dropoff * ((uint16_t)w.min_range * 16 - rd) / 16);
-		else if (rd > (uint16_t)w.aim_range * 16) mod = (int16_t)((uint32_t)w.dropoff * (rd - (uint16_t)w.aim_range * 16) / 16);
+		if (rd < (uint16_t)mn * 16) mod = (int16_t)((uint16_t)dr * ((uint16_t)mn * 16 - rd) / 16);
+		else if (rd > (uint16_t)am * 16) mod = (int16_t)((uint32_t)dr * (rd - (uint16_t)am * 16) / 16);
 		acc -= mod;
 		if (acc < 0) acc = 0;
 	}
 	fire_spread(acc, dx, dy, dz, &tx, &ty, &tz);
-	// extendLine: тот же вектор, длинная ось — 2048 вокселей
-	dx = tx - ox; dy = ty - oy; dz = tz - oz;
-	int16_t m = iabs(dx) > iabs(dy) ? iabs(dx) : iabs(dy);
-	if (iabs(dz) > m) m = iabs(dz);
-	if (!m) m = 1;
-	tx = ox + (int16_t)((int32_t)dx * 2048 / m);
-	ty = oy + (int16_t)((int32_t)dy * 2048 / m);
-	tz = oz + (int16_t)((int32_t)dz * 2048 / m);
+	if (ext) {                           // extendLine: тот же вектор, длинная ось — 2048 вокселей
+		dx = tx - ox; dy = ty - oy; dz = tz - oz;
+		int16_t m = iabs(dx) > iabs(dy) ? iabs(dx) : iabs(dy);
+		if (iabs(dz) > m) m = iabs(dz);
+		if (!m) m = 1;
+		tx = ox + (int16_t)((int32_t)dx * 2048 / m);
+		ty = oy + (int16_t)((int32_t)dy * 2048 / m);
+		tz = oz + (int16_t)((int32_t)dz * 2048 / m);
+	}
+	h_cont = 0;                          // основные точки линии: с точки вылета
+	h_x[1] = ox; h_y[1] = oy; h_z[1] = oz;
 	s->res = trace(s, ox, oy, oz, tx, ty, tz);
+	// getPosition(-2): у calculateLine точка удара записана дважды (TileEngine.cpp:2294-2308) —
+	// значит, основная точка перед последней основной (h_*[0])
+	s->px = h_x[0]; s->py = h_y[0]; s->pz = h_z[0];
 	if (s->res == V_UNIT) s->hit = c_unit;
 	return s->res;
 }

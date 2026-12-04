@@ -1,5 +1,6 @@
 // Взрывы (банк 39): гранаты в конце хода (BattlescapeGame::endTurn, REF/OpenXcom/src/Battlescape/
-// BattlescapeGame.cpp:374-416), площадной взрыв на экране (ExplosionBState::init, ExplosionBState.cpp,
+// BattlescapeGame.cpp:374-416), снаряды со взрывчаткой и бесконтактные гранаты (ex_item, зовёт
+// bproj.c), площадной взрыв на экране (ExplosionBState::init, ExplosionBState.cpp,
 // Explosion.cpp, Map.cpp:1207-1229) и урон по площади (TileEngine::explode, TileEngine.cpp).
 // Экран: power/5 взрывов кадрами X1.PCK (8 кадров с hitAnimation предмета) в точках со сдвигом до
 // ±power/2 вокселей, каждый следующий — с задержкой на кадр через power/25 штук; шаг 50 мс
@@ -32,8 +33,10 @@
 #include "bact.h"
 #include "bexpl.h"
 #include "vision.h"
+#include "bstage.h"
 
 extern volatile uint16_t frames;         // crt0.s
+extern uint8_t hid_on;                   // scr_battle.c: на экране «Hidden Movement» вместо карты
 
 #define DT_IN    2
 #define DT_HE    3
@@ -69,6 +72,14 @@ static uint8_t __at(0xBD40) eq[8][4];                // цепные взрыв�
 static uint8_t __at(0xBD60) eq_n;
 static uint8_t __at(0xBD61) ex_quiet;                // без экрана (крушение НЛО при сборке карты)
 static uint8_t __at(0xBD62) ex_ncrash;               // взорвалось источников питания (сценарии)
+// Цели миссии (SavedBattleGame _objectiveType, _objectivesNeeded, _objectivesDestroyed; сценарии читают)
+static uint8_t __at(0xBD63) ob_type;                 // targetType целей; #FF — нет
+static uint16_t __at(0xBD64) ob_need;
+static uint16_t __at(0xBD66) ob_done;
+static uint8_t __at(0xBD68) ob_pop;                  // missionComplete: окно ждёт показа
+static uint8_t __at(0xBD69) ob_at[3];                // первая клетка с целью (x, y, z; сценарии)
+static uint8_t __at(0xBD6C) ex_by;                   // кто стрелял (#FF — никто: гранаты, местность)
+static uint8_t __at(0xBD6D) ex_byf;                  // его сторона
 
 // sin(3° · k), Q8
 static const int16_t sin8[120] = {
@@ -272,6 +283,9 @@ static void hit_cell(int16_t x, int16_t y, uint8_t z, int16_t p, uint8_t type, i
 		v.mor = d.mor >= v.mor ? 0 : v.mor - d.mor;
 		if (!v.hp || v.stun >= v.hp) { v.alive = 0; us[i] = 0; dead[i] = 1; }
 		u_set(i, &v);
+		// взрыв от выстрела: стрелку — опыт меткости за чужого (TileEngine::explode :1397-1400)
+		uint8_t by = ex_by, bf = ex_byf, vf = v.faction;   // сравнения — с копиями (SDCC 4.5)
+		if (by != 0xFF && bf == FACTION_PLAYER && vf != bf) ba_exp(by, EXP_FIRE);
 	}
 	if (type != DT_HE) return;
 	rtab_t t;
@@ -333,15 +347,19 @@ static void explode(int16_t vx, int16_t vy, int16_t vz, int16_t power, uint8_t t
 // мощностью e — потолок (пол клетки выше), стены соседей с востока и юга, свои пол, стены и объект,
 // большие стены соседей с севера и запада; часть сносится, пока 2 · броня ≤ остатка (броня 255 —
 // вечная, гравилифт не сносится), остаток −= 2 · броня, на её место — Die_MCD (в слот своего типа).
-// Чего нет: огня и дыма, цепных взрывов частей (HE_Strength), выжженной земли на этаже 0 (пол без
-// Die_MCD там остаётся), падения юнитов и предметов (applyGravity), снесённых целей миссии.
+// Снесена часть с targetType целей миссии — detonate вернул objective (TileEngine.cpp:1566-1567),
+// explode зовёт addDestroyedObjective раз на клетку (:1468-1471) — ob_hit ниже.
+// Чего нет: огня и дыма, выжженной земли на этаже 0 (пол без Die_MCD там остаётся).
 static uint8_t prop(uint8_t part, uint8_t k)
 {
 	return far_byte(FAR(Q->page + 2, TV_PROPS) + (uint16_t)part * TV_PSIZE + k);
 }
 
+static void ob_hit(void);
+
 static void detonate(int16_t x, int16_t y, uint8_t z, uint16_t e)
 {
+	uint8_t ot = ob_type, obj = 0;           // копия (SDCC 4.5: сравнение с глобальной)
 	static const int8_t dx[9] = { 0, 1, 0, 0, 0, 0, 0, 0, -1 }, dy[9] = { 0, 0, 1, 0, 0, 0, 0, -1, 0 };
 	static const uint8_t slot[9] = { 0, 1, 2, 0, 1, 2, 3, 3, 3 };   // O_FLOOR, O_WESTWALL, O_NORTHWALL, O_OBJECT
 	uint8_t bwd = 1, skipnw = 0;
@@ -379,6 +397,7 @@ static void detonate(int16_t x, int16_t y, uint8_t z, uint16_t e)
 				q[0] = (uint8_t)cx; q[1] = (uint8_t)cy; q[2] = cz; q[3] = he;
 			}
 			if (!die && s == 0 && cz == 0) break;   // пол земли без Die_MCD — остаётся (выжженной земли нет)
+			if (prop(p, 10) == ot) obj = 1;     // Tile::destroy: getSpecialType() == objectiveType
 			c[s] = 0;
 			changed = 1;
 			if (die) { s = far_byte(FAR(Q->page + 2, TV_TYPE) + die) & 3; c[s] = die; }
@@ -389,6 +408,7 @@ static void detonate(int16_t x, int16_t y, uint8_t z, uint16_t e)
 		far_write(a, c, 4);
 		vis_cell(Q->cells, (uint8_t)cx, (uint8_t)cy, cz, Q->page);
 	}
+	if (obj) ob_hit();
 }
 
 // Пола нет (снесён или часть без пола): падать дальше
@@ -475,7 +495,7 @@ static void blast_at(int16_t vx, int16_t vy, int16_t vz, uint16_t power, uint8_t
 		if (!dead[i]) continue;
 		unit_t v;
 		u_get(i, &v);
-		if (!v.hp) ba_morale(i, 0xFF, Q->n);
+		if (!v.hp) ba_morale(i, ex_by, Q->n);   // убийца — стрелок (checkForCasualties(_item, _unit))
 		ba_kill(Q->page, i, Q->n, type);     // HE — без падения (UnitDieBState)
 	}
 }
@@ -493,6 +513,17 @@ static void chain(void)
 	eq_n = 0;
 }
 
+// Радиус площадного взрыва предмета w (RuleItem::getExplosionRadius, RuleItem.cpp:541-571); 0 — взрыва
+// нет: точечное попадание или оружие ближнего боя (ExplosionBState::init :78-80), мощность 0 (:139-142)
+static uint8_t radius(const r_items_t *w)
+{
+	int16_t rad = w->blast_radius;
+	uint8_t dt = w->damage_type;
+	if (rad < 0) rad = dt == DT_IN ? w->power / 30 + 1 : (dt == DT_HE || dt == DT_STUN || dt == 9) ? w->power / 20 : 0;
+	if (rad > R_MAX) rad = R_MAX;
+	return w->battle_type == BT_MELEE || !w->power ? 0 : (uint8_t)rad;
+}
+
 // Взрыв предмета item (RuleItem::getExplosionRadius, power, damageType, hitAnimation) и цепь за ним
 static void blast(int16_t vx, int16_t vy, int16_t vz, uint16_t item)
 {
@@ -500,15 +531,27 @@ static void blast(int16_t vx, int16_t vy, int16_t vz, uint16_t item)
 	r_items_t w;
 	if (!rtab_open(RES_RULE_ITEMS, &t) || item >= t.n) return;
 	rtab_get(&t, item, &w);
-	int16_t rad = w.blast_radius;
-	if (rad < 0)
-		rad = w.damage_type == DT_IN ? w.power / 30 + 1
-			: (w.damage_type == DT_HE || w.damage_type == DT_STUN || w.damage_type == 9) ? w.power / 20 : 0;
-	if (rad > R_MAX) rad = R_MAX;
-	if (w.battle_type == BT_MELEE || !rad || !w.power) return;
+	uint8_t rad = radius(&w);
+	if (!rad) return;
 	eq_n = 0;
-	blast_at(vx, vy, vz, w.power, w.damage_type, (uint8_t)rad, w.hit_animation < 0 ? 0 : w.hit_animation);
+	blast_at(vx, vy, vz, w.power, w.damage_type, rad, w.hit_animation < 0 ? 0 : w.hit_animation);
 	chain();
+}
+
+// Взрыв предмета item в точке v (воксели): снаряд со взрывчаткой, бесконтактная граната (bproj.c, банк 42).
+// by — стрелок (#FF — никто): убийца для морали и опыт. Во время «Hidden Movement» карта на время
+// взрыва — на экране (большой взрыв виден всегда, Map.cpp:207-221)
+void ex_item(const exreq_t *q, const int16_t *v, uint16_t item, uint8_t by) __banked
+{
+	Q = q;
+	ex_quiet = 0;
+	ex_by = by;
+	if (by != 0xFF) ex_byf = far_byte(UNITS_FAR + (uint16_t)by * sizeof(unit_t) + offsetof(unit_t, faction));
+	uint8_t h = hid_on;
+	if (h) bv_message(0);
+	blast(v[0], v[1], v[2], item);
+	if (h) bv_message(1);
+	ex_by = 0xFF;
 }
 
 // BattlescapeGenerator::explodePowerSources (BattlescapeGenerator.cpp:1808-1830): у сбитого НЛО каждый
@@ -518,6 +561,7 @@ void ex_crash(const exreq_t *q) __banked
 {
 	Q = q;
 	ex_quiet = 1;
+	ex_by = 0xFF;
 	eq_n = ex_ncrash = 0;
 	for (uint8_t z = 0; z < q->sz; z++)
 		for (uint8_t y = 0; y < q->sy; y++)
@@ -531,37 +575,53 @@ void ex_crash(const exreq_t *q) __banked
 	ex_quiet = 0;
 }
 
-uint8_t ex_turn(const exreq_t *q) __banked
+// ex_turn (гранаты в конце хода) — в bproj.c (банк 42): у банка 39 кончилось место
+
+// ---------------------------------------------------------------- цели миссии
+// SavedBattleGame::addDestroyedObjective (SavedBattleGame.cpp:1202-1219): пока не все снесены — плюс
+// одна; стали все — у MUST_DESTROY бой кончится в конце хода (BattlescapeGame.cpp:483; autoEndBattle
+// при выключенном battleAutoEnd ничего не делает), у прочих — окно objectivePopup (missionComplete,
+// BattlescapeGame.cpp:804-815: очередь окон показывается после хода)
+static void ob_hit(void)
+{
+	uint16_t d = ob_done, nd = ob_need;
+	if (nd && d == nd) return;
+	ob_done = ++d;
+	if (d == nd && ob_type != SPECIAL_MUST_DESTROY) ob_pop = 1;
+}
+
+// BattlescapeGenerator::setupObjectives (BattlescapeGenerator.cpp:2988-3022): у развёртывания есть
+// objectiveType — считаются части карты (пол, стены, объект) с таким targetType; есть хоть одна —
+// тип целей и их число (objectivesRequired, если он не 0 и не больше найденных), снесённых — 0.
+// Новый бой (fresh) — целей нет (_objectiveType -1); следующая фаза без целей прежние не трогает
+void ex_obj_setup(uint8_t page, uint16_t dep, uint8_t fresh) __banked
 {
 	rtab_t t;
-	uint8_t any = 0;
-	Q = q;
-	ex_quiet = 0;
-	if (!rtab_open(RES_RULE_ITEMS, &t)) return 0;
-	for (uint16_t i = 0; i < BI_MAX; i++) {  // горячие гранаты на земле
-		bitem_t b;
-		far_read(bi_at(i), &b, sizeof b);
-		if (b.owner != BI_GROUND || b.rounds != 1 || b.item >= t.n) continue;
-		if ((uint8_t)rtab_word(&t, b.item, offsetof(r_items_t, battle_type)) != BT_GRENADE) continue;
-		far_fill(bi_at(i), BI_NONE, 1);      // removeItem
-		fl_rebuild(q->page);
-		bv_sync(q->n);
-		bv_cell(b.x, b.y, b.z);
-		uint8_t c[4];
-		far_read(cell_at(b.x, b.y, b.z), c, 4);
-		int8_t tl = c[0] ? (int8_t)far_byte(FAR(q->page, PF_TLEVEL) + c[0]) : 0;
-		if (c[3]) { int8_t o = (int8_t)far_byte(FAR(q->page, PF_TLEVEL) + c[3]); if (o < tl) tl = o; }
-		blast((int16_t)b.x * 16 + 8, (int16_t)b.y * 16 + 8, (int16_t)b.z * 24 - tl, b.item);
-		any = 1;
-	}
-	for (uint16_t i = 0; i < BI_MAX; i++) {  // таймеры прочих — на ход меньше
-		bitem_t b;
-		far_read(bi_at(i), &b, sizeof b);
-		if (b.owner == BI_NONE || b.rounds < 2 || b.item >= t.n) continue;
-		uint8_t bt = (uint8_t)rtab_word(&t, b.item, offsetof(r_items_t, battle_type));
-		if (bt != BT_GRENADE && bt != BT_PROXIMITYGRENADE) continue;
-		b.rounds--;
-		far_write(bi_at(i), &b, sizeof b);
-	}
-	return any;
+	if (fresh) { ob_type = 0xFF; ob_need = ob_done = 0; }
+	ob_pop = 0;
+	if (dep == 0xFFFF || !rtab_open(RES_RULE_ALIENDEPLOYMENTS, &t) || dep >= t.n) return;
+	uint16_t w = rtab_word(&t, dep, offsetof(r_alienDeployments_t, objective_type));
+	uint8_t type = (uint8_t)w, req = (uint8_t)(w >> 8), at[3];
+	if (type == 0xFF) return;                // -1: целей нет
+	uint16_t n = st_objcount(page, type, at); // части с этим targetType (bloot.c, банк 40: этот полон)
+	if (!n) return;
+	ob_type = type;
+	ob_need = !req || n < req ? n : req;
+	ob_done = 0;
+	memcpy(ob_at, at, 3);
+}
+
+uint8_t ex_obj(void) __banked
+{
+	uint16_t d = ob_done, nd = ob_need;
+	uint8_t r = nd && d == nd ? OB_ALL : 0;
+	if (ob_type == SPECIAL_MUST_DESTROY) r |= OB_MUST;
+	return r;
+}
+
+uint8_t ex_obj_pop(void) __banked
+{
+	uint8_t p = ob_pop;
+	ob_pop = 0;
+	return p;
 }

@@ -3,7 +3,7 @@
 # CIVTYPES). 6 бойцов, 22 пришельца, мирных — сколько влезает до MAX_BUNITS (40): units[27] —
 # пришелец (faction 1 — #4E:3D9C), units[28] — мирный (faction 2 — #4E:3DCC). Конец хода: мирные
 # патрулируют после пришельцев. Прервать миссию — мирные «убиты пришельцами» (DebriefingState
-# :1291-1297): строка разбора — память банка 37 ds[0] (#EE:3000: str, qty).
+# :1291-1297): строка разбора — память банка 37 ds[0] (#EE:3800: str, qty).
 # Снимки — tmp/shots/bat_civ/. Запуск: powershell -File tools\run.ps1 -Script tests\bat_civ.oxs -Headless
 waitmark 1 600
 poke _alien_off 1
@@ -42,9 +42,10 @@ click L
 waitmark 254 600
 wait 100
 shot tmp/shots/bat_civ/02_debriefing.png
-peek EE:3000 10
-# строки по 5 байт (str, qty, score): ход боя зависит от кадров — в этом прогоне пришельцы
-# убили и одного своего (Aliens killed 1), строка мирных — вторая (#EE:3005)
-expect EE:3005 161
-expect EE:3007 12
+peek EE:3800 10
+# строки по 5 байт (str, qty, score): ход боя зависит от кадров и решений ИИ. До 2026-12-04 пришельцы
+# убивали и одного своего («Aliens killed 1»), строка мирных была второй; с режимами ИИ (bthink.c) и
+# светом боя (blight.c) своих не убивают — строка мирных первая (#EE:3800)
+expect EE:3800 161
+expect EE:3802 12
 exit 0

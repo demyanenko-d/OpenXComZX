@@ -1,0 +1,34 @@
+# Провал миссии с целью (DebriefingState.cpp:1424-1432): отладочный бой, карта развёртывания 14 (TFTD
+# STR_ARTIFACT_SITE_P1: целей нет, objectiveFailed [STR_ALIEN_SYNOMIUM_DEVICE_FAILED, -750]); прервать —
+# бойцы в корабле (не пропали), в зону выхода никто не вышел — следующей фазы нет: «Terror continues»,
+# строка objectiveFailed (#429) 1, −750 (ds[0] — #EE:3800: str, qty, score).
+# Снимки — tmp/shots/bat_objfail/. Запуск: powershell -File tools\run.ps1 -Script tests\bat_objfail.oxs -Headless
+waitmark 1 600
+poke _alien_off 1
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _ui_request 248
+waitmark 248 900
+wait 150
+pokew scr_battle$mis_deploy 14
+key g
+wait 900
+expect 8D:3D63 255
+shot tmp/shots/bat_objfail/0_map.png
+pokew _cursor_x 256
+pokew _cursor_y 168
+click L
+waitmark 251 200
+wait 20
+shot tmp/shots/bat_objfail/1_abort.png
+pokew _cursor_x 76
+pokew _cursor_y 118
+click L
+waitmark 254 600
+wait 100
+shot tmp/shots/bat_objfail/2_debriefing.png
+peek EE:3800 10
+expectw EE:3800 1065
+expect EE:3802 1
+expectw EE:3803 64786
+exit 0

@@ -43,9 +43,11 @@
 #include "game.h"
 #include "bgren.h"
 #include "bexpl.h"
+#include "bproj.h"
 #include "bstage.h"
 #include "bmedi.h"
 #include "bpsi.h"
+#include "blight.h"
 
 #define VIEW_H     144               // окно карты; ниже — панель ICONS (56 строк)
 
@@ -542,6 +544,7 @@ static uint8_t load_gen(uint16_t terrain)
 		nunits = nsold + na;
 	}
 	vis_build(q.cells, q.sx, q.sy, q.sz, pf_page);   // маска обзора (vision.c)
+	lt_build(pf_page, bt_dep, bt_stage);            // тень миссии и свет местности (blight.c)
 	vis_blocks();                                    // revealedFloors блоков — открыты сразу
 	// Снаряжение отряда (bitems.c): раскладка из кампании — до записей вида (им нужно
 	// оружие в руках), но после листов пришельцев и маски обзора: HANDOB берёт слот кэша SD
@@ -562,6 +565,7 @@ static uint8_t load_gen(uint16_t terrain)
 	bv_load(&v);
 	for (uint8_t i = 0; i < nunits; i++) ru_put(i);
 	bv_sync(nunits);
+	ex_obj_setup(pf_page, bt_dep, !bt_stage);   // цели миссии (setupObjectives) — до взрывов крушения
 	if (mis_crash && !bt_stage) {            // сбитый НЛО: источники питания взрываются (bexpl.c)
 		exreq_t e;
 		e.page = pf_page; e.cells = cells; e.sx = m_sx; e.sy = m_sy; e.sz = m_sz; e.n = nunits;
@@ -594,21 +598,9 @@ static uint8_t load_gen(uint16_t terrain)
 	return 1;
 }
 
-// Панель (bhud.c, банк 33): показатели выбранного бойца, предметы в руках, нажатые кнопки
-static void draw_panel(void)
-{
-	bhud_t p;
-	uint8_t i = sel;
-	const unit_t *u = &units[i];
-	p.on = nsold && u->alive;
-	p.level = bv_level();
-	p.tu = u->tu; p.tu_max = u->tu_max; p.en = u->en; p.en_max = u->en_max;
-	p.hp = u->hp; p.hp_max = u->hp_max; p.stun = u->stun; p.mor = u->mor;
-	p.sol = u->sol; p.unit = i; p.kneel = u->kneel;
-	p.reserve = bt_reserve; p.res_kneel = bt_res_kneel;
-	p.page = pf_page;
-	hud_draw(&p);
-}
+// Панель (bhud.c, банк 33): показатели выбранного бойца, предметы в руках, нажатые кнопки; запись
+// панели из юнита — bpanel.c (банк 42: этот банк полон)
+#define draw_panel() bp_panel(nsold, sel, bt_reserve, bt_res_kneel, pf_page)
 
 // ---------------------------------------------------------------- ход сторон
 // BattlescapeGame::endTurn / SavedBattleGame::endTurn: X-COM -> пришельцы -> (мирные) -> X-COM,
@@ -680,7 +672,7 @@ static void next_turn_close(void)
 // TAC00.SCR, крупно по центру, пока ходит невидимый пришелец (bai.c AI_HIDDEN). Не окно
 // интерфейса: рисуется в основной холст, а вид просто перестаёт показывать карту — её холсты
 // целы, и вернуть её — без пересборки (окна интерфейса в бою закрываются полной перерисовкой)
-uint8_t hid_on;                          // в Win1: читает и падение бойца (bdie.c, Map::setUnitDying)
+uint8_t hid_on;                          // в Win1: читают падение бойца (bdie.c, Map::setUnitDying) и взрыв (bexpl.c)
 static void hidden_show(uint8_t on)
 {
 	hid_on = on;
@@ -691,14 +683,15 @@ static void hidden_show(uint8_t on)
 }
 
 // Конец боя (BattlescapeGame::checkForCasualties -> finishBattle): живых пришельцев или бойцов
-// не осталось, или миссию прервали — разбор (bdeb.c). 1 — бой кончился
+// не осталось, снесены цели MUST_DESTROY (BattlescapeGame.cpp:483: finishBattle(false)), или миссию
+// прервали — разбор (bdeb.c). 1 — бой кончился
 static uint8_t battle_end(uint8_t aborted)
 {
 	uint8_t xc, al = st_alive(nunits, &xc);
-	if (!aborted && al && xc) return 0;
+	if (!aborted && al && xc && ex_obj() != (OB_ALL | OB_MUST)) return 0;
 	debreq_t q;
 	q.page = pf_page; q.n = nunits; q.nsold = nsold; q.aborted = aborted; q.ufo = mis_ufo != 0xFFFF;
-	q.craft = mis_crew;
+	q.craft = mis_crew; q.dep = bt_dep;
 	// Многофазная миссия (finishBattle: nextStage и inExitArea — живые при победе, на END_POINT при
 	// прерывании): итог фазы копится, карта — следующей фазы, отряд — с собой (bstage.c)
 	uint16_t nx = st_next(bt_dep);
@@ -782,6 +775,7 @@ static void aim_off(void)
 {
 	bt_aim = 0;
 	bv_aim(0);
+	bp_clear();                          // путевые точки ракеты (bproj.c)
 }
 
 
@@ -911,10 +905,10 @@ static void amenu_event(uint8_t ev, uint8_t arg)
 			break;
 		}
 		// выстрелы и бросок ждут цель: курсор — прицел (BattlescapeGame::setupCursor: CT_AIM; у
-		// броска CT_THROW — рамка клетки, как обычный)
-		bt_aim = bt_action == BA_AUTOSHOT || bt_action == BA_SNAPSHOT || bt_action == BA_AIMEDSHOT || bt_action == BA_THROW
-			|| bt_action == BA_PANIC || bt_action == BA_MINDCONTROL;
-		bv_aim(bt_aim && bt_action != BA_THROW);
+		// броска CT_THROW и пуска CT_WAYPOINT — рамка клетки, как обычный); пуск — путевые точки
+		bp_start(pf_page, sel, bt_hand);
+		bt_aim = (bt_action >= BA_THROW && bt_action <= BA_AIMEDSHOT) || bt_action >= BA_LAUNCH;
+		bv_aim(bt_aim && bt_action != BA_THROW && bt_action != BA_LAUNCH);
 		UI_GO(A_POP, 0);
 		break;
 	}
@@ -990,9 +984,9 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 {
 	if (id == SCR_DEBRIEFING) return deb_event(id, ev, arg);
 	if (id == SCR_MEDIKIT) return md_event(ev, arg);
-	if (id == SCR_BRIEFING) {
-		if (ev == EVT_BUTTON && !bt_intro) bt_intro = 1;   // в бою — сперва инвентарь и окно хода
-		return st_brief_event(ev, arg, bt_dep);
+	if (id == SCR_BRIEFING) {                // OK брифинга (не окна целей): в бою — сперва инвентарь и окно хода
+		if (st_brief_event(ev, arg, bt_dep) && !bt_intro) bt_intro = 1;
+		return 0;
 	}
 	if (id == SCR_NEXT_TURN) {
 		if (ev == EVT_BUTTON || ev == EVT_KEY) next_turn_close();
@@ -1067,6 +1061,12 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 			UI_GO(A_PUSH, SCR_NEXT_TURN);
 			break;
 		}
+		if (st_popup(bt_dep)) {              // цели снесены: окно objectivePopup (InfoboxOKState, bstage.c)
+			bv_snapshot();
+			marks_show(0, 0);
+			UI_GO(A_PUSH, SCR_BRIEFING);
+			break;
+		}
 		if (bz_u != 0xFF) {                  // берсерк: выстрел за такт, до 10; потом время 0
 			bafire_t q;
 			q.s.page = pf_page; q.s.cells = cells; q.s.sx = m_sx; q.s.sy = m_sy; q.s.sz = m_sz;
@@ -1100,6 +1100,14 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 				wl_spot = 0;
 				see_update();                // шаг — пересчёт обзора (UnitWalkBState)
 			} else if (r == 2) {             // следующий шаг — в том же такте, без кадра стойки
+				aictx_t c;                   // бесконтактная граната рядом — взрыв, путь обрывается
+				ai_ctx(&c);                  //   (UnitWalkBState.cpp:204-208; bproj.c, банк 42)
+				if (bp_prox((const exreq_t *)&c, i)) {
+					path_n = 0;
+					see_update();
+					if (!battle_end(0)) ui_dirty(0);
+					break;
+				}
 				// замечен новый пришелец — путь обрывается, огня в ответ на этом шаге нет
 				// (UnitWalkBState.cpp:202-216: новый для идущего в этот ход — bai.c ai_spotted)
 				if (wl_spot) { wl_spot = 0; path_n = 0; }
@@ -1123,6 +1131,7 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 		if (hud_warn_tick()) ui_dirty(0);    // плашка исчезла — панель заново
 		// прокрутка, курсор клетки, стрелка над выбранным — только в ход игрока (Map.cpp:1180)
 		bv_tick(bt_side == FACTION_PLAYER ? sel : 0xFF);
+		bp_tick();                           // кнопка пуска ракеты — за камерой
 		break;
 	}
 	case EVT_DRAW:
@@ -1170,6 +1179,12 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 			}
 			if (!gen_mode || !nunits || bv_walking() != 0xFF) break;   // идёт — ждать
 			uint8_t tx, ty;
+			if (bt_aim && bt_action == BA_LAUNCH) {   // пуск: точки, кнопка пуска (bproj.c)
+				uint8_t r = bp_click(ui_arrow_max, &tx, &ty);
+				if (r == 1) aim_off();
+				else if (r == 2) shoot(tx, ty);
+				break;
+			}
 			if (!bv_cursor(&tx, &ty)) break;
 			if (bt_aim) {                    // прицел: левая — выстрел, правая — отмена
 				if (ui_arrow_max) aim_off(); else shoot(tx, ty);
@@ -1290,6 +1305,7 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 			dbg_al++;
 			break;
 		}
+		case 'l': case 'L': lt_toggle(); break;   // личный свет бойцов (togglePersonalLighting)
 		case 'n': sel_next(); break;         // следующий боец (в оригинале TAB)
 		case 'N': sel_prev(); break;         // предыдущий (в оригинале SHIFT)
 		case 'g': case 'G': {

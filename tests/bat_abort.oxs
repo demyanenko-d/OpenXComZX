@@ -29,7 +29,7 @@ shot tmp/shots/bat_abort/01_cancel.png
 poke 4E:3880 2
 poke 4E:3881 2
 # ESC (на ZX — SPACE) — то же окно (5 в корабле, 1 снаружи), OK — разбор (прервали: «UFO не взят» /
-# «террор продолжается»; строка разбора ds[0] — #EE:3000: пропавших 1), OK — выход
+# «террор продолжается»; строка разбора ds[0] — #EE:3800: пропавших 1), OK — выход
 key SPACE
 waitmark 251 200
 wait 20
@@ -40,7 +40,7 @@ click L
 waitmark 254 600
 wait 100
 shot tmp/shots/bat_abort/02_debriefing.png
-expect EE:3002 1
+expect EE:3802 1
 expect 4E:3884 0
 key ENTER
 waitmark 1 300

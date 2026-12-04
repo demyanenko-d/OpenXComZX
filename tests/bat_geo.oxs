@@ -310,11 +310,18 @@ key SPACE
 waitmark 32 300
 poke _ui_request 72
 waitmark 72 300
+# тень боя — с глобуса по месту цели (blight.c lt_world_at; цель здесь — путевая точка, место — сам
+# корабль: lon16 #FC5A, lat16 #0489): в 18:15:00 уровень глобуса 11, тень 4 (по Globe.cpp:176-200,
+# 1826-1837 считали вне игры; ST: сек, мин, час — 06:0036..38)
+poke 06:0036 0
+poke 06:0037 15
+poke 06:0038 18
 pokew _cursor_x 72
 pokew _cursor_y 158
 click L
 # BriefingState (SCR_BRIEFING 246): заголовок, цель, корабль, текст брифинга; OK — бой
 waitmark 246 900
+expect _lt_world 4
 wait 30
 shot tmp/shots/bat_geo/00_briefing.png
 key ENTER
@@ -334,6 +341,7 @@ pokew _cursor_x 160
 pokew _cursor_y 100
 wait 30
 shot tmp/shots/bat_geo/00_battle.png
+expect 0D:3F00 4
 expect 15:1437 3
 # прервать миссию: разбор (корабль домой, место — кампании), OK — назад на геоскейп
 key SPACE
