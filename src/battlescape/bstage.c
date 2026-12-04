@@ -70,7 +70,7 @@ void st_side_prepare(uint8_t side, uint8_t n, uint8_t page) __banked
 		far_write(a, &u, sizeof u);
 		if (!u.hp) {                         // умер от ран (checkForCasualties)
 			ba_morale(i, 0xFF, n);
-			ba_kill(page, i, n);
+			ba_kill(page, i, n, 0);          // DT_NONE: падение, как от выстрела
 		}
 	}
 }

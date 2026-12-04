@@ -64,14 +64,18 @@ uint8_t bp_prox(const exreq_t *q, uint8_t u) __banked
 	if (!v.alive || !rtab_open(RES_RULE_ITEMS, &t)) return 0;
 	uint8_t s = v.size, z = v.z;
 	far_t tb = FAR(q->page + 1, TL_BITEMS);
-	for (uint16_t i = 0; i < BI_MAX && nc < CAND_MAX; i++) {
-		far_read(tb + i * sizeof b, &b, sizeof b);
-		uint8_t bz = b.z;                    // сравнения — с копиями (SDCC 4.5)
-		if (b.owner != BI_GROUND || b.rounds != 1 || bz != z) continue;
-		// клетка юнита или соседняя: x в [v.x - 1, v.x + s]
-		if ((uint8_t)(b.x - v.x + 1) > s + 1 || (uint8_t)(b.y - v.y + 1) > s + 1 || b.item >= t.n) continue;
-		if ((uint8_t)rtab_word(&t, b.item, offsetof(r_items_t, battle_type)) != BT_PROXIMITYGRENADE) continue;
-		cand[nc++] = (uint8_t)i;
+	bitem_t blk[16];                         // записи — пачками: проверка идёт на каждом шаге каждого юнита
+	for (uint16_t i0 = 0; i0 < BI_MAX && nc < CAND_MAX; i0 += 16) {
+		far_read(tb + i0 * sizeof b, blk, sizeof blk);
+		for (uint8_t j = 0; j < 16 && nc < CAND_MAX; j++) {
+			const bitem_t *e = &blk[j];
+			uint8_t bz = e->z;               // сравнения — с копиями (SDCC 4.5)
+			if (e->owner != BI_GROUND || e->rounds != 1 || bz != z) continue;
+			// клетка юнита или соседняя: x в [v.x - 1, v.x + s]
+			if ((uint8_t)(e->x - v.x + 1) > s + 1 || (uint8_t)(e->y - v.y + 1) > s + 1 || e->item >= t.n) continue;
+			if ((uint8_t)rtab_word(&t, e->item, offsetof(r_items_t, battle_type)) != BT_PROXIMITYGRENADE) continue;
+			cand[nc++] = (uint8_t)(i0 + j);
+		}
 	}
 	// порядок оригинала: клетка юнита x = s-1..0, y = s-1..0, сосед tx = -1..1, ty = -1..1 — первая найденная
 	for (int8_t x = (int8_t)(s - 1); x >= 0; x--)

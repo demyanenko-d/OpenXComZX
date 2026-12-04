@@ -33,18 +33,6 @@ static void u_set(uint8_t i, const unit_t *u)
 	far_write(UNITS_FAR + (uint16_t)i * sizeof *u, u, sizeof *u);
 }
 
-// Запись юнита для вида (как ru_put экрана боя)
-static void ru_write(uint8_t page, uint8_t i, const unit_t *u)
-{
-	runit_t r;
-	r.x = u->x; r.y = u->y; r.z = u->z; r.dir = u->dir;
-	r.flags = (u->alive && u->seen && (u->sheet || u->type == 0xFFFF) ? RU_ALIVE : 0)
-		| (u->kneel ? RU_KNEEL : 0) | (u->size > 1 ? RU_BIG : 0);
-	r.sheet = u->sheet;
-	r.pad[0] = r.pad[1] = 0;
-	far_write(FAR(page + 1, TL_RUNITS) + (uint16_t)i * sizeof r, &r, sizeof r);
-}
-
 // Юниты для траектории (fu_t) и выстрел из запроса; вернёт число юнитов
 static uint8_t fill(const bashot_t *q, fu_t *f, shot_t *s)
 {
@@ -104,7 +92,7 @@ static void hurt(uint8_t page, uint8_t n, uint8_t shooter, uint8_t h, int16_t vx
 	u_set(h, &v);
 	if (dead) {
 		if (!v.hp) ba_morale(h, shooter, n);     // гибель, не оглушение
-		ba_kill(page, h, n);
+		ba_kill(page, h, n, type);         // падение (UnitDieBState) — bdie.c
 	}
 }
 
@@ -166,17 +154,6 @@ static uint8_t melee(const bashot_t *a, const unit_t *u, const r_items_t *w, uin
 	hurt(a->page, a->n, a->shooter, h, (int16_t)a->tx * 16 + 8 + sx, (int16_t)a->ty * 16 + 8 + sy,
 	     (int16_t)a->tz * 24 + UNIT_H(&v) / 2, power, type, UNIT_H(&v), EXP_MELEE);
 	return h;
-}
-
-void ba_kill(uint8_t page, uint8_t i, uint8_t n) __banked
-{
-	unit_t v;
-	u_get(i, &v);
-	ru_write(page, i, &v);
-	fl_corpse(page, i, v.x, v.y, v.z, v.size, v.armor_rule);
-	bv_sync(n);
-	for (uint8_t k = 0; k < v.size * v.size; k++)
-		bv_cell((uint8_t)(v.x + (k & 1)), (uint8_t)(v.y + (k >> 1)), v.z);
 }
 
 // Для bact2.c (банк 37: ba_fire и бросок вынесены — банк 36 был полон)

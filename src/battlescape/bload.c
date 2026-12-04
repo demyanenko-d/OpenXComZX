@@ -75,6 +75,7 @@ uint8_t bat_load(bload_t *q) __banked
 	if (sheet_load(res_game() == 2 ? RES_UNIT_TDXCOM_0 : RES_UNIT_XCOM_0, &unit_page, &unit_np,
 		       232, 0, t + TL_SHEET)) {
 		sheet_more(unit_page, 232, 32, t + TL_HARMS);   // руки с оружием (кадры 232..263)
+		sheet_more(unit_page, 264, ASH_DIE, t + TL_XDIE);   // падение (264..266, bdie.c)
 		// Отряд: экипаж корабля миссии со своими показателями, в отладочном бою — шесть фигур
 		crew_req_t c;
 		cunit_t cu[MAX_UNITS];
