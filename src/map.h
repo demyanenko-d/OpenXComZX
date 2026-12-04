@@ -41,11 +41,12 @@
 #define STATE_PAGES      4         // #06–#09: #08–#09 — резерв кампании
 
 // #0A — банк кода 40 (видимость и туман войны, vision.c); #0B–#0C — таблица линий тумана войны
-// (tools/gen_fog_tab.js, вшивается в SPG); #0D–#0E — резерв, следующие банки кода — сюда
-// (2026-11-14: прочие страницы банков заняты).
+// (tools/gen_fog_tab.js, вшивается в SPG); #0D — банк кода 41 (свет боя, blight.c, 2026-12-04);
+// #0E — резерв, следующие банки кода — сюда (2026-11-14: прочие страницы банков заняты).
 #define BANK40_PAGE      0x0A
 #define FOGTAB_PAGE      0x0B
-#define PG_FREE_FIRST    0x0D
+#define BANK41_PAGE      0x0D
+#define PG_FREE_FIRST    0x0E
 #define PG_FREE_LAST     0x0E
 
 // Под окном FMAddr: страница, которая стоит в Win3, пока курсор пишет регистры (cursor.c).

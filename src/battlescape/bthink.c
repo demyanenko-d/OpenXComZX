@@ -268,7 +268,7 @@ uint8_t ai_think(const aictx_t *c, uint8_t a, think_t *q, uint8_t *path, uint8_t
 	for (uint8_t i = 0; i < c->n; i++) {
 		if (!t.kn[i]) continue;
 		t.known++;
-		if (t.kn[i] & K_XCOM) { t.kx++; if (vis_pair(t.v, i, a, 0)) t.spot++; }
+		if (t.kn[i] & K_XCOM) { t.kx++; if (vis_pair(t.v, c->n, i, a, 0)) t.spot++; }
 	}
 	t.vis = q->nvis;                          // видимых — считал bai.c (attack)
 	t.close = 100;

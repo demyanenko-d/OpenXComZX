@@ -39,7 +39,7 @@ static uint8_t spotters(th_t *t, uint8_t x, uint8_t y, uint8_t z)
 	uint8_t ox = me->x, oy = me->y, oz = me->z, n = 0;
 	me->x = x; me->y = y; me->z = z;
 	for (uint8_t i = 0; i < t->c->n; i++)
-		if ((t->kn[i] & K_XCOM) && vis_pair(t->v, i, t->a, 0)) n++;
+		if ((t->kn[i] & K_XCOM) && vis_pair(t->v, t->c->n, i, t->a, 0)) n++;
 	me->x = ox; me->y = oy; me->z = oz;
 	return n;
 }
@@ -80,7 +80,7 @@ uint8_t cv_escape(th_t *t, uint8_t *xy) __banked
 	reach(t);
 	uint8_t ag = t->c->n, d0 = 0;            // цель — ближайшая видимая (selectNearestTarget :794)
 	for (uint8_t i = 0; i < t->c->n; i++)
-		if ((t->kn[i] & K_KNOWN) && vis_pair(t->v, t->a, i, 0)) {
+		if ((t->kn[i] & K_KNOWN) && vis_pair(t->v, t->c->n, t->a, i, 0)) {
 			uint8_t d = dist((int16_t)t->v[i].x - u->x, (int16_t)t->v[i].y - u->y);
 			if (ag == t->c->n || d < d0) { ag = i; d0 = d; }
 		}
@@ -203,7 +203,7 @@ uint8_t cv_ambush(th_t *t, uint8_t snap, uint8_t *res) __banked
 	me->x = ax; me->y = ay;
 	for (uint8_t k = 0; k < n; k++) {
 		ev->x = (uint8_t)(ev->x + ddx[path[k]]); ev->y = (uint8_t)(ev->y + ddy[path[k]]);
-		if (vis_pair(t->v, t->a, e, 0)) { res[2] = dir_to((int16_t)ev->x - ax, (int16_t)ev->y - ay); break; }
+		if (vis_pair(t->v, t->c->n, t->a, e, 0)) { res[2] = dir_to((int16_t)ev->x - ax, (int16_t)ev->y - ay); break; }
 	}
 	me->x = mx; me->y = my; ev->x = ex; ev->y = ey;
 	return 1;

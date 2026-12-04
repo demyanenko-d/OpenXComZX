@@ -31,7 +31,7 @@ uint8_t ai_escape(const aictx_t *c, uint8_t a, uint8_t *path, uint8_t max) __ban
 		if (i == a) u = x;
 	}
 	for (uint8_t i = c->nsold; i < c->n && !spotted; i++)
-		if (hostile[i] && vis_pair(v, i, a, 1)) spotted = 1;
+		if (hostile[i] && vis_pair(v, c->n, i, a, 1)) spotted = 1;
 	if (!spotted) return 0;
 	int32_t best = -1;
 	uint8_t bx = u.x, by = u.y;
