@@ -24,6 +24,7 @@
 #include "bview.h"
 #include "bfx.h"
 #include "bitems.h"
+extern uint8_t bp_wpn;                   // bproj.c
 
 extern volatile uint16_t frames;         // crt0.s
 
@@ -165,6 +166,7 @@ void fx_build(uint8_t page, uint8_t n) __banked
 {
 	far_t t3 = FAR(page + 2, 0);
 	uint8_t pg, nb = 0, nh = 0;
+	bp_wpn = 0;                                  // путевых точек ракеты нет (bproj.c)
 	far_fill(t3 + TV_FLOOR, 0, 1);               // на полу пусто, кадров нет
 	far_fill(t3 + TV_FLN, 0, 1);
 	uint16_t pos = 0;

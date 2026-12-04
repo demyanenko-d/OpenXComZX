@@ -782,6 +782,7 @@ static void aim_off(void)
 {
 	bt_aim = 0;
 	bv_aim(0);
+	bp_clear();                          // путевые точки ракеты (bproj.c)
 }
 
 
@@ -911,10 +912,10 @@ static void amenu_event(uint8_t ev, uint8_t arg)
 			break;
 		}
 		// выстрелы и бросок ждут цель: курсор — прицел (BattlescapeGame::setupCursor: CT_AIM; у
-		// броска CT_THROW — рамка клетки, как обычный)
-		bt_aim = bt_action == BA_AUTOSHOT || bt_action == BA_SNAPSHOT || bt_action == BA_AIMEDSHOT || bt_action == BA_THROW
-			|| bt_action == BA_PANIC || bt_action == BA_MINDCONTROL;
-		bv_aim(bt_aim && bt_action != BA_THROW);
+		// броска CT_THROW и пуска CT_WAYPOINT — рамка клетки, как обычный); пуск — путевые точки
+		bp_start(pf_page, sel, bt_hand);
+		bt_aim = (bt_action >= BA_THROW && bt_action <= BA_AIMEDSHOT) || bt_action >= BA_LAUNCH;
+		bv_aim(bt_aim && bt_action != BA_THROW && bt_action != BA_LAUNCH);
 		UI_GO(A_POP, 0);
 		break;
 	}
@@ -1131,6 +1132,7 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 		if (hud_warn_tick()) ui_dirty(0);    // плашка исчезла — панель заново
 		// прокрутка, курсор клетки, стрелка над выбранным — только в ход игрока (Map.cpp:1180)
 		bv_tick(bt_side == FACTION_PLAYER ? sel : 0xFF);
+		bp_tick();                           // кнопка пуска ракеты — за камерой
 		break;
 	}
 	case EVT_DRAW:
@@ -1178,6 +1180,12 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 			}
 			if (!gen_mode || !nunits || bv_walking() != 0xFF) break;   // идёт — ждать
 			uint8_t tx, ty;
+			if (bt_aim && bt_action == BA_LAUNCH) {   // пуск: точки, кнопка пуска (bproj.c)
+				uint8_t r = bp_click(ui_arrow_max, &tx, &ty);
+				if (r == 1) aim_off();
+				else if (r == 2) shoot(tx, ty);
+				break;
+			}
 			if (!bv_cursor(&tx, &ty)) break;
 			if (bt_aim) {                    // прицел: левая — выстрел, правая — отмена
 				if (ui_arrow_max) aim_off(); else shoot(tx, ty);

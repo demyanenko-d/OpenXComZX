@@ -24,6 +24,7 @@
 #include "mapgen.h"
 #include "game.h"
 #include "bdeb.h"
+#include "bproj.h"
 
 uint8_t ba_fill(const bashot_t *q, fu_t *f, shot_t *s) __banked;   // bact.c
 uint8_t ba_melee(const bashot_t *a, const unit_t *u, const r_items_t *w, uint8_t go) __banked;
@@ -287,7 +288,8 @@ uint16_t ba_fire(bafire_t *q) __banked
 			if (!bi_hand(a->page, i, q->hand, &c) || !c.rounds) break;
 			bi_spend(a->page, i, q->hand);
 		}
-		ba_shot(a);
+		if (a->action == BA_LAUNCH) bp_launch(a);   // ракета по путевым точкам (bproj.c, банк 16)
+		else ba_shot(a);
 	}
 	return 0;
 }

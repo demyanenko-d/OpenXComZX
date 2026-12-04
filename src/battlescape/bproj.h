@@ -15,4 +15,16 @@ uint8_t bp_shot(const bashot_t *a, const shot_t *s) __banked;
 // соседней на том же этаже взрывается (одна). 1 — взорвалась: путь обрывается, обзор и конец боя — заново
 uint8_t bp_prox(const exreq_t *q, uint8_t u) __banked;
 
+// Пуск ракеты (BA_LAUNCH, путевые точки). Выбрано действие — bp_start (рука right юнита unit: сколько
+// точек можно); щелчок по карте в прицеле — bp_click (right — правая кнопка): 0 — обработан, 1 — выйти из
+// прицела, 2 — пуск по точкам, первая — в *tx, *ty (выстрел — ba_fire, полёт — bp_launch). bp_tick —
+// каждый такт (кнопка пуска идёт за камерой), bp_clear — убрать точки, метки и кнопку
+extern uint8_t bp_wpn;                   // поставлено точек (Win1; загрузка боя обнуляет — bfx.c)
+void bp_start(uint8_t page, uint8_t unit, uint8_t right) __banked;
+uint8_t bp_click(uint8_t right, uint8_t *tx, uint8_t *ty) __banked;
+void bp_tick(void) __banked;
+void bp_clear(void) __banked;
+// Полёт по точкам (ba_fire, банк 37; время и обойма уже потрачены) и взрыв в конце
+void bp_launch(const bashot_t *a) __banked;
+
 #endif
