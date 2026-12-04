@@ -11,8 +11,9 @@
 // MCD.Light_Source (getLightSource: 1 -> 15, иначе n - 1, MapData.cpp:374-382) светит кругом
 // addLight (:196-221): клетке на расстоянии d — power − Round(sqrt(d²)), на всех этажах, без
 // учёта стен; свет клетки — наибольший (Tile::addLight). Огня и сигнальных ракет пока нет.
-// Крыша (calculateSunShading, :88-111) — пол (глухой или держит обзор: blockage DT_NONE -> 256 или
-// 255) или объект, держащий обзор, без большой стены (кроме BLOCK) — DIR_DOWN, :1948-1955; пол — :1959-1968.
+// Крыши (calculateSunShading, :88-111: пол, глухой или держащий обзор — blockage DT_NONE :1959-1968,
+// или объект, держащий обзор, без большой стены, кроме BLOCK, — DIR_DOWN :1948-1955) видимости не нужны:
+// −2 под крышей солнце даёт только днём. Для затенения (Ф2) это ровно VM_F / VM_O маски обзора vision.c.
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
@@ -38,6 +39,8 @@ extern uint8_t lt_pg;                    // страница карты свет
 static uint8_t __at(0xB800) src_x[LT_MAXS];   // источники света местности до сброса в карту
 static uint8_t __at(0xB880) src_y[LT_MAXS];
 static uint8_t __at(0xB900) src_p[LT_MAXS];
+static uint8_t __at(0xBA00) pr[256];          // сила света части (lt_build): прямой адрес быстрее стека
+static uint8_t __at(0xBB00) row[80 * 4];      // ряд поля — до 80 клеток (до #BC3F)
 int8_t __at(0xBF00) lt_g;                // тень миссии — сценарии: 0D:3F00
 static uint8_t __at(0xBF01) lt_sx;
 static uint8_t __at(0xBF02) lt_sy;
@@ -125,13 +128,13 @@ static void flush(void)
 		for (int8_t dy = -p; dy <= p; dy++) {
 			int16_t y = (int16_t)y0 + dy;
 			if (y < 0 || y >= sy) continue;
-			uint8_t *row = ls + (uint16_t)y * sx;
+			uint8_t *rp = ls + (uint16_t)y * sx;
 			const uint8_t *rd = rdist[dy < 0 ? -dy : dy];
 			for (int8_t dx = -p; dx <= p; dx++) {
 				int16_t x = (int16_t)x0 + dx;
 				if (x < 0 || x >= sx) continue;
 				int8_t v = p - (int8_t)rd[dx < 0 ? -dx : dx];
-				if (v > (int8_t)row[x]) row[x] = (uint8_t)v;
+				if (v > (int8_t)rp[x]) rp[x] = (uint8_t)v;
 			}
 		}
 	}
@@ -147,10 +150,6 @@ static void add_src(uint8_t x, uint8_t y, uint8_t p)
 	lt_nsrc++;
 	if (n == LT_MAXS) flush();
 }
-
-#define PR_LIGHT 0x0F          // сила света части (getLightSource), 0 — не светит
-#define PR_FROOF 0x10          // как пол — крыша
-#define PR_OROOF 0x20          // как объект — крыша
 
 void lt_build(uint8_t page, uint16_t dep, uint8_t stage) __banked
 {
@@ -169,35 +168,38 @@ void lt_build(uint8_t page, uint16_t dep, uint8_t stage) __banked
 	lt_sx = sx; lt_sy = sy;
 	uint8_t pg = pg_alloc(1, 1);
 	lt_pg = pg;
-	if (pg == PG_NONE) return;           // нет страницы — местность не светит, крыш нет
-	far_fill(FAR(pg, 0), 0, 0x4000);
-	far_t cells = mapgen_cells();
-	uint8_t pr[256], row[80 * 4], rt[80];   // свойства частей; строка поля — до 80 клеток
-	for (uint16_t p = 0; p < 256; p++) {
-		uint8_t f = far_byte(FAR(page, PF_FLAGS) + p);   // 1 — нет пола, 2 — держит обзор
-		uint8_t l = far_byte(FAR(page + 2, TV_PROPS) + p * TV_PSIZE + 9);   // MCD.Light_Source
-		uint8_t m = l == 1 ? 15 : l > 16 ? 15 : l ? l - 1 : 0;
-		if (!(f & 1) || (f & 2)) m |= PR_FROOF;
-		if ((f & 2) && far_byte(FAR(page + 1, TL_BIGW) + p) <= 1) m |= PR_OROOF;
-		pr[p] = m;
+	if (pg == PG_NONE) return;           // нет страницы — местность не светит
+	far_fill(FAR(pg, LT_LS), 0, (uint16_t)sx * sy);
+	// Сила света частей (getLightSource) — из свойств TV_PROPS (байт 9) кусками по 21 записи
+	uint8_t buf[21 * TV_PSIZE], any = 0;
+	for (uint16_t p = 0; p < 256; p += 21) {
+		uint8_t k = p + 21 > 256 ? (uint8_t)(256 - p) : 21;
+		far_read(FAR(page + 2, TV_PROPS) + p * TV_PSIZE, buf, (uint16_t)k * TV_PSIZE);
+		for (uint8_t j = 0; j < k; j++) {
+			uint8_t l = buf[j * TV_PSIZE + 9];   // MCD.Light_Source
+			l = l == 1 ? 15 : l > 16 ? 15 : l ? l - 1 : 0;
+			pr[p + j] = l;
+			any |= l;
+		}
 	}
 	pr[0] = 0;                           // часть 0 — пусто
-	for (uint8_t y = 0; y < sy; y++) {
-		memset(rt, 0, sx);
-		for (uint8_t z = 0; z < sz; z++) {
-			far_read(cells + (((uint32_t)z * sy + y) * sx << 2), row, (uint16_t)sx * 4);
-			const uint8_t *c = row;
-			for (uint8_t x = 0; x < sx; x++, c += 4) {
-				uint8_t f = pr[c[0]], o = pr[c[3]];
-				if ((f & PR_FROOF) || (o & PR_OROOF)) rt[x] = z;
-				if (f & PR_LIGHT) add_src(x, y, f & PR_LIGHT);
-				if (o & PR_LIGHT) add_src(x, y, o & PR_LIGHT);
+	if (!any) return;                    // светящих частей в миссии нет — клетки не перебирать
+	far_t c = mapgen_cells();
+	uint16_t rb = (uint16_t)sx * 4;
+	for (uint8_t z = 0; z < sz; z++)
+		for (uint8_t y = 0; y < sy; y++, c += rb) {
+			far_read(c, row, rb);
+			const uint8_t *q = row;
+			for (uint8_t x = 0; x < sx; x++, q += 4) {
+				if (pr[q[0]] | pr[q[3]]) {   // светящих мало — проверка одним «или»
+					uint8_t f = pr[q[0]], o = pr[q[3]];
+					if (f) add_src(x, y, f);
+					if (o) add_src(x, y, o);
+				}
 			}
 		}
-		far_write(FAR(pg, LT_RT) + (uint16_t)y * sx, rt, sx);
-	}
 	if (lt_n) flush();
-	if (lt_nsrc) {                       // клеток, где свет местности не даёт тьмы (сценарии)
+	{                                    // клеток, где свет местности не даёт тьмы (сценарии)
 		uint16_t n = (uint16_t)sx * sy, k = 0;
 		uint8_t old = pg_map3(pg);
 		const uint8_t *ls = (const uint8_t *)0xC000;
