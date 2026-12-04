@@ -984,6 +984,7 @@ uint8_t base_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 		if (ev == EVT_BUTTON && arg == 1) {
 			uint8_t r = st_save(ctx.item, ui_edit);
 			if (r != SAVE_OK) { strcpy(ui_msg, "SAVE FAILED"); UI_GO(A_POP_PUSH, SCR_ERROR); }
+			else if (bt_live) UI_GO(A_POPN, 3);   // бой: имя, список и пауза (SaveGameState.cpp:140-148)
 			else UI_GO(A_POP2, 0);                // имя + список: назад в паузу
 		}
 		break;

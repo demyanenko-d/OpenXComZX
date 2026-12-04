@@ -112,6 +112,20 @@ void aliens_reset(void) __banked
 	adq.nsh = 0;                         // память банка при старте не обнулена (aliens_free)
 }
 
+// Загрузка боя (bsave.c): загруженные листы брони (ресурсы по порядку) — в res, вернёт их число;
+// лист ещё одного юнита (как при расстановке) — его номер
+uint8_t aliens_sheets(uint16_t *res) __banked
+{
+	memcpy(res, adq.shres, (uint16_t)adq.nsh * 2);
+	return adq.nsh;
+}
+
+uint8_t aliens_sheet(uint8_t page, uint16_t res, uint8_t size) __banked
+{
+	adq.page = page;
+	return sheet_of(&adq, res, size);
+}
+
 void aliens_free(void) __banked
 {
 	adep_t *q = &adq;

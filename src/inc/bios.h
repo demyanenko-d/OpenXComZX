@@ -1,4 +1,4 @@
-// «BIOS» игры: файловые сервисы (общий код, src/kernel/bios.c).
+// «BIOS» игры: файловые сервисы (src/kernel/bios.c, банк 9).
 // Сейчас — служба эмулятора (порты #FD-#FFAF, файлы tmp/saves/<игра>/SLOTnn.SAV
 // на хосте); на железе порты не отвечают (статус BIOS_NONE), позже — драйвер SD.
 // Память — физическая (far_t), любые страницы; длина — до 64 КБ.
@@ -19,6 +19,6 @@
 #define BIOS_NONE   0xFF   // службы нет (реальное железо без драйвера)
 
 // Результат: BIOS_*; *result — байт прочитано / размер файла (может быть 0).
-uint8_t bios_file(uint8_t cmd, uint8_t slot, far_t mem, uint16_t len, uint16_t *result);
+uint8_t bios_file(uint8_t cmd, uint8_t slot, far_t mem, uint16_t len, uint16_t *result) __banked;
 
 #endif
