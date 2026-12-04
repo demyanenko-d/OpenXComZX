@@ -15,9 +15,17 @@
 // предупреждение (WarningMessage 224x24 в (48, 176), цвета battlescape.warning). Листаются живые
 // бойцы отряда, кукла — по броне юнита. После закрытия бою — руки, кадры и пол заново.
 //
+// Гранаты (бой): взведённая помечена мигающим значком (Inventory::drawPrimers), на земле не ложится
+// в стопку (canBeStacked); правая кнопка по гранате перед боем (InventoryState(tu = false)) — окно
+// таймера PrimeGrenadeState(inInventoryView) поверх инвентаря или снятие взвода, бесконтактная —
+// сразу таймер 0 (Inventory.cpp:737-786, даром: в оригинале только без цены во времени); в бою с
+// ценой во времени правая кнопка без предмета в руке закрывает инвентарь. Листаются юниты игрока
+// с инвентарём — и захваченные разумом пришельцы (InventoryState::btnNextClick, inv_has).
+//
 // Перерисовка частичная: клик перерисовывает только затронутые секции (part), несомый предмет
 // ходит за курсором поверх экрана — точки под ним сохраняются и возвращаются (carry_io). Полный
 // вывод (кукла, подписи секций) — только при открытии и смене бойца: он идёт ~20 кадров.
+// Вспомогательное (числа стопок, клетки, плашка, имена, значок гранаты) — scr_inv2.c, банк 10.
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
@@ -38,6 +46,11 @@
 #include "../../battlescape/bitems.h"
 #include "../../battlescape/bfx.h"
 #include "../../battlescape/bview.h"
+#include "../../battlescape/bgren.h"
+#include "str_ids.h"
+#include "scr_inv2.h"
+
+extern volatile uint16_t frames;         // crt0.s
 
 #define SLOT_W    16
 #define SLOT_H    16
@@ -51,7 +64,14 @@
 #define SV_MAX      32               // предметов у бойца (клеток во всех секциях меньше)
 #define P_SEC(i)    (1u << (i))      // part: перерисовать секцию i
 #define P_ALL       0x0FFF
+#define P_LABELS    0x4000           // part: и подписи секций
 #define P_CARRY     0x8000           // part: только несомый предмет
+// Окно таймера PrimeGrenadeState: фон 192x93 в (65, 45), рамка 192x27 в (65, 37) — прямоугольник
+// под ним (x и ширина чётные — DMA копирует словами)
+#define PR_X 64
+#define PR_Y 37
+#define PR_W 194
+#define PR_H 101
 
 typedef struct {                     // предмет бойца: копия записи пула
 	uint16_t rec;
@@ -76,6 +96,18 @@ static uint8_t __at(0xB7EC) bm_u;
 static uint16_t __at(0xB7ED) bm_warn;    // строка предупреждения (NONE16 — нет)
 static uint8_t __at(0xB7EF) bm_wt;       // кадров до его исчезновения
 static uint8_t __at(0xB7F0) bm_tu;       // 1 — ходы стоят времени (InventoryState(tu = true)), 0 — перед боем
+// Гранаты: окно таймера открыто (PrimeGrenadeState поверх) и для какой записи; пульсация значка
+// (Inventory::_animFrame, шаг раз в 125 мс = 6.25 кадра: pr_q — четверти кадра); взведённые среди
+// предметов бойца (бит k — sv[k]) и среди видов на земле (бит i — gtype[i])
+static uint8_t __at(0xB7F1) pr_win;
+static uint16_t __at(0xB7F2) pr_rec;
+static uint8_t __at(0xB7F4) pr_fr;
+static uint8_t __at(0xB7F5) pr_tm;
+static uint8_t __at(0xB7F6) pr_q;
+static uint8_t __at(0xB7F7) sv_pr[SV_MAX / 8];
+static uint8_t __at(0xB7FB) g_pr[CARGO_ITEMS / 8];   // до #B7FF
+#define BIT(a, i)     ((a)[(i) >> 3] & (uint8_t)(1 << ((i) & 7)))
+#define BIT_SET(a, i) ((a)[(i) >> 3] |= (uint8_t)(1 << ((i) & 7)))
 
 static char t1[40], t2[8];
 static uint16_t hover_item;          // предмет под курсором (подпись внизу)
@@ -120,13 +152,6 @@ static const wdef_t w_inv[] = {
 static const scr_t tab[] = {
 	SCR(SCR_INVENTORY, UI_SCR_INVENTORY, RES_PAL_BATTLESCAPE, RES_TAC01_SCR, SF_RAWPAL, w_inv),
 };
-
-static uint16_t rec_name_items(uint16_t item)
-{
-	rtab_t t;
-	rtab_open(RES_RULE_ITEMS, &t);
-	return item < t.n ? rtab_word(&t, item, 0) : 0xFFFF;
-}
 
 static uint8_t item_big(uint16_t item, int16_t *w, int16_t *h)
 {
@@ -206,6 +231,12 @@ static uint8_t on_tile(const bitem_t *b, const unit_t *u)
 	return b->owner == BI_GROUND && b->x == u->x && b->y == u->y && b->z == u->z;
 }
 
+// Взведённая граната (BattleItem::getFuseTimer() >= 0: в rounds — таймер + 1); вне боя таймеров нет
+static uint8_t primed(uint16_t item, uint8_t rounds)
+{
+	return bm && rounds && inv_grenade(item);
+}
+
 // Копия записей бойца: по ней рисуются секции и ищется предмет под курсором (пул — до 1024
 // записей, перебирать его каждый кадр дорого). Перечитывается после каждого изменения
 static void sol_load(void)
@@ -213,11 +244,13 @@ static void sol_load(void)
 	inv_t v;
 	int16_t w, h;
 	nsv = 0;
+	memset(sv_pr, 0, sizeof sv_pr);
 	if (sel_sol == NONE8) return;
 	uint16_t n = bm ? BI_MAX : ST->ninv;
 	for (uint16_t i = 0; i < n && nsv < SV_MAX; i++) {
 		rec_get(i, &v);
 		if (v.soldier != sel_sol || v.slot >= nsec) continue;
+		if (primed(v.item, (uint8_t)v.rounds)) BIT_SET(sv_pr, nsv);
 		sv_t *s = &sv[nsv++];
 		item_big(v.item, &w, &h);
 		s->rec = i;
@@ -278,16 +311,8 @@ static uint8_t hit_slot(int16_t px, int16_t py, uint8_t *cx, uint8_t *cy)
 
 // --- сетка
 
-// Клетка как в Inventory::drawGrid: drawRect цветом сетки, внутри — drawRect цветом in (сетка — 0:
-// так клетки и стирают прежние предметы). Низ экрана отсекается (у земли последний ряд — неполный)
-static void grid_cell(int16_t x, int16_t y, int16_t w, int16_t h, uint8_t c, uint8_t in)
-{
-	int16_t vis = y + h <= 200 ? h : 200 - y;
-	if (vis <= 0) return;
-	gfx_fill(x, y, w, vis, c);
-	int16_t ih = h - 2 < vis - 1 ? h - 2 : vis - 1;
-	if (w > 2 && ih > 0) gfx_fill(x + 1, y + 1, w - 2, ih, in);
-}
+// Клетка как в Inventory::drawGrid (scr_inv2.c)
+#define grid_cell inv_cell
 
 // Сетка секций из m; labels — и подписи над ними (только при полном выводе: клетки их не задевают)
 static void draw_grid(uint16_t m, uint8_t labels)
@@ -332,6 +357,7 @@ static void ground_build(void)
 {
 	memset(gtype, 0xFF, sizeof gtype);
 	memset(gqty, 0, sizeof gqty);
+	memset(g_pr, 0, sizeof g_pr);
 	if (!bm) {
 		craft_t *cr = &ST->craft[ctx.craft];
 		if (cr->cargo == NONE8) return;
@@ -349,12 +375,35 @@ static void ground_build(void)
 	for (uint16_t i = 0; i < BI_MAX; i++) {
 		far_read(bi_far(i), &b, sizeof b);
 		if (!on_tile(&b, &u)) continue;
-		uint8_t k = 0;
-		while (k < CARGO_ITEMS && gtype[k] != 0xFFFF && gtype[k] != b.item) k++;
+		// взведённая граната в стопку не ложится (Inventory::canBeStacked, Inventory.cpp:1005)
+		uint8_t p = primed(b.item, b.rounds), k = 0;
+		while (k < CARGO_ITEMS && gtype[k] != 0xFFFF && (p || BIT(g_pr, k) || gtype[k] != b.item)) k++;
 		if (k == CARGO_ITEMS) continue;
 		gtype[k] = b.item;
 		gqty[k]++;
+		if (p) BIT_SET(g_pr, k);
 	}
+}
+
+// Запись предмета вида ci на клетке бойца (INV_NONE — нет): взведённый вид — одна граната, k-я
+// взведённая такого предмета на клетке (виды строятся по порядку записей; взятый вид — qty 0)
+static uint16_t ground_rec(uint8_t ci)
+{
+	unit_t u;
+	bitem_t b;
+	uint16_t it = gtype[ci];
+	uint8_t p = BIT(g_pr, ci) ? 1 : 0, k = 0;
+	if (p)
+		for (uint8_t j = 0; j < ci; j++)
+			if (gtype[j] == it && gqty[j] && BIT(g_pr, j)) k++;
+	unit_get(&u);
+	for (uint16_t i = 0; i < BI_MAX; i++) {
+		far_read(bi_far(i), &b, sizeof b);
+		if (!on_tile(&b, &u) || b.item != it || primed(b.item, b.rounds) != p) continue;
+		if (!k) return i;
+		k--;
+	}
+	return INV_NONE;
 }
 
 static void ground_arrange(void)
@@ -417,54 +466,6 @@ static uint16_t ground_item(uint8_t cx, uint8_t cy, uint8_t *slot_out)
 	return NONE16;
 }
 
-static void ground_add(uint8_t item)
-{
-	craft_t *cr = &ST->craft[ctx.craft];
-	if (cr->cargo == NONE8) return;
-	for (uint8_t i = 0; i < CARGO_ITEMS; i++)
-		if (ST->cargo[cr->cargo].it[i].item == item) { ST->cargo[cr->cargo].it[i].qty++; return; }
-	for (uint8_t i = 0; i < CARGO_ITEMS; i++)
-		if (ST->cargo[cr->cargo].it[i].item == NONE8) {
-			ST->cargo[cr->cargo].it[i].item = item;
-			ST->cargo[cr->cargo].it[i].qty = 1;
-			return;
-		}
-}
-
-// NumberText с обводкой (Interface/NumberText.cpp): цифра 3x5 в клетке 5x7 — углы на 12, стороны на
-// 9 светлее… темнее цвета (блок палитры), сама цифра — цвет + 1; цифры через 4 точки. Строка клетки
-// — маски слоёв (бит 4 — левая точка) из строк цифры со сдвигами; одна страница экрана на строку
-static const uint8_t num_glyph[10][7] = {        // строки 3x5 и по пустой сверху и снизу (сдвиги слоёв)
-	{0,7,5,5,5,7,0}, {0,2,6,2,2,7,0}, {0,7,1,7,4,7,0}, {0,7,1,7,1,7,0}, {0,5,5,7,1,1,0},
-	{0,7,4,7,1,7,0}, {0,7,4,7,5,7,0}, {0,7,1,1,1,1,0}, {0,7,5,7,5,7,0}, {0,7,5,7,1,7,0},
-};
-
-static void num_text(int16_t x, int16_t y, uint8_t v, uint8_t c)
-{
-	char s[4];
-	fmt_num(s, v, 0);
-	uint8_t n = (uint8_t)strlen(s);
-	if (x < 0 || x + n * 4 + 1 > 320) return;
-	uint8_t old = pg_win3();
-	for (uint8_t r = 0; r < 7; r++) {
-		int16_t py = y + r;
-		if (py < 0 || py >= 200) continue;
-		uint8_t *p = gfx_map(x, py);
-		for (uint8_t i = 0; i < n; i++, p += 4) {
-			const uint8_t *g = num_glyph[s[i] - '0'];
-			uint8_t g0 = r < 6 ? g[r + 1] : 0, g1 = g[r], g2 = r ? g[r - 1] : 0;   // цифра со сдвигом 0, 1, 2 вниз
-			uint8_t dig = g1 << 1;
-			uint8_t side = (g1 << 2) | g1 | (g0 << 1) | (g2 << 1);
-			uint8_t corner = (g0 << 2) | g0 | (g2 << 2) | g2;
-			for (uint8_t k = 0, b = 16; k < 5; k++, b >>= 1)
-				if (dig & b) p[k] = c + 1;
-				else if (side & b) p[k] = c + 9;
-				else if (corner & b) p[k] = c + 12;
-		}
-	}
-	pg_map3(old);
-}
-
 // --- вывод
 
 // Спрайт предмета в клетке секции (кадр BIGOBS — 32x48, рисуется как есть)
@@ -491,7 +492,8 @@ static uint16_t sol_armor(uint8_t *str)
 	return so.armor == NONE8 ? 0xFFFF : so.armor;
 }
 
-static void draw_soldier(void)
+// Кукла (прямоугольник экрана: целиком — при полном выводе, кусок — под закрытым окном таймера)
+static void draw_soldier(int16_t x, int16_t y, int16_t w, int16_t h)
 {
 	rtab_t t;
 	r_armors_t ar;
@@ -503,37 +505,68 @@ static void draw_soldier(void)
 	rtab_get(&t, a, &ar);
 	if (!ar.inv_image) return;
 	gfx_key = 1;                                 // кукла — картинка 320x200 с прозрачным фоном
-	gfx_blit(ar.inv_image, 0, 0, 0, 0, 320, 200);
+	gfx_blit(ar.inv_image, x, y, x, y, w, h);
 	gfx_key = 0;
+}
+
+// Угол спрайта предмета бойца k на экране (Inventory::drawItems): в руке — по центру рамки 2x3
+static void sv_pos(uint8_t k, int16_t *px, int16_t *py)
+{
+	const sv_t *s = &sv[k];
+	const r_invs_t *r = &secs[s->v.slot];
+	int16_t x = (int16_t)r->x + s->v.x * SLOT_W, y = (int16_t)r->y + s->v.y * SLOT_H;
+	if (r->type == 1) {
+		x += (HAND_W - s->w) * SLOT_W / 2;
+		y += (HAND_H - s->h) * SLOT_H / 2;
+	}
+	*px = x;
+	*py = y;
+}
+
+// Угол вида i на земле (0 — не на этой странице земли или пусто)
+static uint8_t gl_pos(uint8_t i, int16_t *px, int16_t *py)
+{
+	uint8_t gx = gl_x[i];
+	if (gx == 0xFF || gtype[i] == 0xFFFF || !gqty[i] || gx < ground_x || gx - ground_x >= gl_sx) return 0;
+	*px = (int16_t)secs[INV_GROUND].x + (int16_t)(gx - ground_x) * SLOT_W;
+	*py = (int16_t)secs[INV_GROUND].y + (int16_t)gl_y[i] * SLOT_H;
+	return 1;
 }
 
 // Предметы бойца в секциях из m и груз корабля на «земле» (Inventory::drawItems): в руке предмет —
 // по центру рамки 2x3; на земле — по раскладке, у стопки поверх всех предметов её число (numStack)
 static void draw_items(uint16_t m)
 {
+	int16_t x, y;
 	for (uint8_t k = 0; k < nsv; k++) {
 		const sv_t *s = &sv[k];
-		const r_invs_t *r = &secs[s->v.slot];
-		if (s->rec == carry || !(m & P_SEC(s->v.slot)) || r->type == 2) continue;
-		int16_t x = (int16_t)r->x + s->v.x * SLOT_W, y = (int16_t)r->y + s->v.y * SLOT_H;
-		if (r->type == 1) {
-			x += (HAND_W - s->w) * SLOT_W / 2;
-			y += (HAND_H - s->h) * SLOT_H / 2;
-		}
+		if (s->rec == carry || !(m & P_SEC(s->v.slot)) || secs[s->v.slot].type == 2) continue;
+		sv_pos(k, &x, &y);
 		draw_item(s->v.item, x, y);
 	}
 	if (!(m & P_SEC(INV_GROUND))) return;
-	const r_invs_t *r = &secs[INV_GROUND];
 	for (uint8_t pass = 0; pass < 2; pass++)
 		for (uint8_t i = 0; i < CARGO_ITEMS; i++) {
-			uint8_t gx = gl_x[i], q = gqty[i];
-			uint16_t it = gtype[i];
-			if (gx == 0xFF || it == 0xFFFF || !q || gx < ground_x || gx - ground_x >= gl_sx) continue;
-			int16_t x = (int16_t)r->x + (int16_t)(gx - ground_x) * SLOT_W, y = (int16_t)r->y + (int16_t)gl_y[i] * SLOT_H;
-			if (!pass) { draw_item(it, x, y); continue; }
+			uint8_t q = gqty[i];
+			if (!gl_pos(i, &x, &y)) continue;
+			if (!pass) { draw_item(gtype[i], x, y); continue; }
 			if (q < 2) continue;
-			num_text(x + (gl_wh[i] & 15) * SLOT_W - (q > 9 ? 8 : 4), y + (gl_wh[i] >> 4) * SLOT_H - 6, q, c_num);
+			inv_num(x + (gl_wh[i] & 15) * SLOT_W - (q > 9 ? 8 : 4), y + (gl_wh[i] >> 4) * SLOT_H - 6, q, c_num);
 		}
+}
+
+// Значки взведённых гранат (Inventory::drawPrimers, Inventory.cpp:1027): у предметов бойца (кроме
+// взятого) и на земле — в углу спрайта; шаг пульсации — pr_fr
+static void draw_primers(void)
+{
+	int16_t x, y;
+	for (uint8_t k = 0; k < nsv; k++) {
+		if (!BIT(sv_pr, k) || sv[k].rec == carry || secs[sv[k].v.slot].type == 2) continue;
+		sv_pos(k, &x, &y);
+		inv_primer(x, y, pr_fr);
+	}
+	for (uint8_t i = 0; i < CARGO_ITEMS; i++)            // плашка предупреждения (48, 176) — поверх них
+		if (BIT(g_pr, i) && gl_pos(i, &x, &y) && !(bm_wt && y > 172 && x > 44 && x < 272)) inv_primer(x, y, pr_fr);
 }
 
 // Обойма оружия под курсором (InventoryState::invMouseOver): рамка 2x3 клетки цветом сетки, внутри
@@ -597,24 +630,8 @@ static void carry_set(uint16_t rec, uint16_t item)
 
 // --- время и предупреждения (бой)
 
-#define WARN_X 48
-#define WARN_Y 176
-#define WARN_W 224
-#define WARN_H 24
-
-// WarningMessage: плашка цветом battlescape.warning.color2, текст — color, ~1.5 с
-static void draw_warn(void)
-{
-	tbox_t b;
-	char s[48];
-	gfx_fill(WARN_X, WARN_Y, WARN_W, WARN_H, ui_color_in(UI_SCR_BATTLESCAPE, UI_EL_WARNING, 1));
-	str_copy(bm_warn, s, sizeof s);
-	b.x = WARN_X; b.y = WARN_Y + 8; b.w = WARN_W; b.h = 9; b.font = FNT_SMALL; b.flags = TX_CENTER;
-	b.color = b.color2 = ui_color_in(UI_SCR_BATTLESCAPE, UI_EL_WARNING, 0);
-	uint8_t old3 = pg_win3();
-	text_draw(&b, s);
-	pg_map3(old3);
-}
+// WarningMessage (плашка 224x24 в (48, 176), scr_inv2.c), ~1.5 с
+#define draw_warn() inv_warn_draw(bm_warn)
 
 static void warn(uint16_t str)
 {
@@ -651,30 +668,6 @@ static uint8_t tu_spend(uint8_t cost)
 
 // --- перекладывание: груз корабля («земля») <-> слоты бойца
 
-// Совместима ли обойма с оружием (items.compatibleAmmo)
-static uint8_t ammo_fits(uint16_t weapon, uint16_t ammo)
-{
-	rtab_t t;
-	rlist_t l;
-	uint16_t v[8];
-	rtab_open(RES_RULE_ITEMS, &t);
-	far_read(t.base + 8 + (uint32_t)weapon * t.size + offsetof(r_items_t, compatible_ammo), &l, sizeof l);
-	uint8_t n = l.n > 8 ? 8 : l.n;
-	if (!n) return 0;
-	rtab_tail(&t, l.off, v, n * 2);
-	for (uint8_t i = 0; i < n; i++) if (v[i] == ammo) return 1;
-	return 0;
-}
-
-// Патронов в обойме (clipSize; -1 — бесконечно)
-static uint16_t clip_rounds(uint16_t item)
-{
-	rtab_t t;
-	rtab_open(RES_RULE_ITEMS, &t);
-	int16_t c = (int16_t)rtab_word(&t, item, offsetof(r_items_t, clip_size));
-	return c < 0 ? 999 : (uint16_t)c;
-}
-
 // Взятый — назад в груз корабля (заряженное оружие — с обоймой); запись освобождается
 static void carry_to_ground(inv_t *v)
 {
@@ -686,8 +679,8 @@ static void carry_to_ground(inv_t *v)
 		b.owner = BI_GROUND; b.slot = INV_GROUND; b.x = u.x; b.y = u.y; b.z = u.z;
 		far_write(bi_far(carry), &b, sizeof b);
 	} else {
-		ground_add((uint8_t)v->item);
-		if (v->ammo != NONE16) ground_add((uint8_t)v->ammo);
+		inv_cargo_add((uint8_t)v->item);
+		if (v->ammo != NONE16) inv_cargo_add((uint8_t)v->ammo);
 		v->soldier = NONE8;
 		inv_put(carry, v);
 	}
@@ -737,7 +730,7 @@ static uint8_t unload_weapon(void)
 // берётся под левой верхней клеткой несомого предмета, мимо секций — у земли по курсору
 static void click_at(int16_t px, int16_t py)
 {
-	uint8_t cx, cy, slot;
+	uint8_t cx, cy, slot, pw;
 	if (sel_sol == NONE8) return;                // экипажа нет — записи на «бойца 255» не заводить
 	if (carry == INV_NONE) {                     // взять
 		slot = hit_slot(px, py, &cx, &cy);
@@ -747,14 +740,10 @@ static void click_at(int16_t px, int16_t py)
 			uint16_t it = ground_item(cx, cy, &ci), rec = INV_NONE;
 			if (it == NONE16) return;
 			if (bm) {                            // в бою — сам предмет с клетки: несёт боец
-				unit_t u;
 				bitem_t b;
-				unit_get(&u);
-				for (uint16_t i = 0; i < BI_MAX && rec == INV_NONE; i++) {
-					far_read(bi_far(i), &b, sizeof b);
-					if (on_tile(&b, &u) && b.item == it) rec = i;
-				}
+				rec = ground_rec(ci);
 				if (rec == INV_NONE) return;
+				far_read(bi_far(rec), &b, sizeof b);
 				b.owner = sel_sol; b.slot = INV_GROUND; b.x = b.y = 0;
 				far_write(bi_far(rec), &b, sizeof b);
 			} else {
@@ -767,13 +756,16 @@ static void click_at(int16_t px, int16_t py)
 			}
 			gqty[ci]--;
 			carry_set(rec, it);
+			pw = BIT(g_pr, ci);
 		} else {
 			uint8_t k = item_at(slot, cx, cy);
 			if (k == 0xFF) return;
 			carry_set(sv[k].rec, sv[k].v.item);
+			pw = BIT(sv_pr, k);
 		}
 		part |= P_SEC(slot);
 		sol_load();
+		if (pw) warn(STR_GRENADE_IS_ACTIVATED);   // взята взведённая (Inventory.cpp:608)
 		return;
 	}
 	slot = hit_slot(px - HAND_W * SLOT_W / 2 + (HAND_W - carry_w) * SLOT_W / 2 + SLOT_W / 2,
@@ -797,11 +789,11 @@ static void click_at(int16_t px, int16_t py)
 		rtab_open(RES_RULE_ITEMS, &t);
 		far_t ca = t.base + 8 + (uint32_t)w.item * t.size + offsetof(r_items_t, compatible_ammo) + 2;
 		if (!far_byte(ca)) return;               // не оружие с обоймой — молча (Inventory.cpp:665)
-		if (!ammo_fits(w.item, v.item)) { warn(STR_WRONG_AMMUNITION_FOR_THIS_WEAPON); return; }
+		if (!inv_ammo_fits(w.item, v.item)) { warn(STR_WRONG_AMMUNITION_FOR_THIS_WEAPON); return; }
 		if (w.ammo != NONE16) { warn(STR_WEAPON_IS_ALREADY_LOADED); return; }
 		if (!tu_spend(15)) return;
 		w.ammo = v.item;
-		w.rounds = v.rounds ? v.rounds : clip_rounds(v.item);
+		w.rounds = v.rounds ? v.rounds : inv_clip(v.item);
 		rec_put(sv[k].rec, &w);
 		v.soldier = NONE8;                       // обойма ушла в оружие
 		rec_put(carry, &v);
@@ -814,6 +806,76 @@ static void click_at(int16_t px, int16_t py)
 	carry = INV_NONE;
 	part |= P_SEC(slot);
 	sol_load();
+}
+
+// --- гранаты: правая кнопка без предмета в руке (Inventory::mouseClick, Inventory.cpp:737-786)
+
+// Окно таймера PrimeGrenadeState(inInventoryView = true) поверх инвентаря (рисует bgren.c, банк 38;
+// палитра та же — PAL_BATTLESCAPE, PrimeGrenadeState.cpp:61)
+static void pr_draw(void)
+{
+	uint8_t old3 = pg_win3();                    // текст оставляет в Win3 страницу экрана, а ST — там
+	gr_draw();
+	pg_map3(old3);
+}
+
+// Перед боем (tu = false; на базе — ничего: _base без includePrimeStateInSavedLayout): граната —
+// окно таймера, бесконтактная — сразу таймер 0 («граната активирована»), взведённая — снять взвод
+// («граната деактивирована»), всё даром. В бою (tu = true) — закрыть инвентарь (Inventory.cpp:783)
+static void right_click(int16_t px, int16_t py)
+{
+	uint8_t cx, cy, ci, slot;
+	uint16_t rec;
+	bitem_t b;
+	if (!bm) return;
+	if (bm_tu) { UI_GO(A_POP, 0); return; }
+	slot = hit_slot(px, py, &cx, &cy);
+	if (slot == 0xFF) return;
+	if (secs[slot].type == 2) {                  // getItem(slot, x + _groundOffset, y)
+		if (ground_item(cx, cy, &ci) == NONE16) return;
+		rec = ground_rec(ci);
+	} else {
+		uint8_t k = item_at(slot, cx, cy);
+		if (k == 0xFF) return;
+		rec = sv[k].rec;
+	}
+	if (rec == INV_NONE) return;
+	far_read(bi_far(rec), &b, sizeof b);
+	uint8_t g = inv_grenade(b.item);
+	if (!g) return;
+	if (!b.rounds && g == 1) {                   // PrimeGrenadeState: таймер — кнопкой окна
+		pr_win = 1;
+		pr_rec = rec;
+		pr_draw();
+		return;
+	}
+	warn(b.rounds ? STR_GRENADE_IS_DEACTIVATED : STR_GRENADE_IS_ACTIVATED);
+	b.rounds = b.rounds ? 0 : 1;                 // setFuseTimer(-1) / setFuseTimer(0)
+	far_write(bi_far(rec), &b, sizeof b);
+	ground_arrange();                            // arrangeGround(false): взведённая — из стопки
+	sol_load();
+	part |= P_SEC(slot) | P_SEC(INV_GROUND);
+}
+
+// Окно таймера закрыто: кнопка h — setFuseTimer(h) (PrimeGrenadeState::btnClick), #FF — отмена
+// правой кнопкой. Дальше InventoryState::init: земля — с первой страницы (setSelectedUnit:
+// _groundOffset 999), всё заново; здесь — фон и кукла под окном, секции с подписями
+static void pr_close(uint8_t h)
+{
+	bitem_t b;
+	if (h != 0xFF) {
+		far_read(bi_far(pr_rec), &b, sizeof b);
+		b.rounds = h + 1;
+		far_write(bi_far(pr_rec), &b, sizeof b);
+	}
+	pr_win = 0;
+	gfx_bg(RES_TAC01_SCR, PR_X, PR_Y, PR_W, PR_H);
+	draw_soldier(PR_X, PR_Y, PR_W, PR_H);
+	ground_x = 0;
+	ground_arrange();
+	sol_load();
+	part |= P_ALL | P_LABELS;
+	ui_dirty(7);                                 // «патронов осталось» задевает окно справа
 }
 
 // --- экран
@@ -867,32 +929,16 @@ static void weight_colors(void)
 	ui_raw[1][1] = ui_color_in(UI_SCR_INVENTORY, UI_EL_WEIGHT, over ? 1 : 0);
 }
 
-// Исследованы ли все требования предмета (SavedGame::isResearched): иначе его имя — «артефакт»
-static uint8_t item_known(uint16_t item)
-{
-	rtab_t t;
-	r_items_t it;
-	uint16_t v[8];
-	rtab_open(RES_RULE_ITEMS, &t);
-	if (item >= t.n) return 1;
-	rtab_get(&t, item, &it);
-	uint8_t n = it.requires.n > 8 ? 8 : it.requires.n;
-	if (n) rtab_tail(&t, it.requires.off, v, n * 2);
-	for (uint8_t i = 0; i < n; i++)
-		if (v[i] >= RES_BITS * 8 || !((ST->discovered[v[i] >> 3] >> (v[i] & 7)) & 1)) return 0;
-	return 1;
-}
-
 void inv_scr_text(uint8_t id, uint8_t slot, uint8_t row, char *buf) __banked
 {
 	(void)id; (void)row;
 	soldier_t so;
 	buf[0] = 0;
 	if (sel_sol == NONE8 && (slot <= 1 || (slot >= 3 && slot <= 6))) return;   // экипажа нет
-	if (bm && slot != 2 && slot != 7) {          // бой: имя солдата юнита, время; характеристик нет
+	if (bm && slot != 2 && slot != 7) {          // бой: имя юнита (getName), время; характеристик нет
 		unit_t u;
 		unit_get(&u);
-		if (slot == 0 && u.sol != 0xFF) { soldier_get(u.sol, &so); strcpy(buf, so.name); }
+		if (slot == 0) inv_unit_name(bm_u, buf);
 		if (slot == 1 && bm_tu) {                // STR_TIME_UNITS_SHORT (_txtTus->setVisible(_tu))
 			fmt_num(t1, u.tu, 0);
 			str_fmt(buf, str_get(STR_TIME_UNITS_SHORT), t1, "");
@@ -905,8 +951,7 @@ void inv_scr_text(uint8_t id, uint8_t slot, uint8_t row, char *buf) __banked
 		strcpy(buf, so.name);
 		break;
 	case 2:                                      // предмет под курсором
-		if (hover_item != NONE16)
-			str_copy(item_known(hover_item) ? rec_name_items(hover_item) : STR_ALIEN_ARTIFACT, buf, 40);
+		if (hover_item != NONE16) str_copy(inv_item_str(hover_item), buf, 40);
 		break;
 	case 7:                                      // патронов в оружии под курсором
 		if (hover_ammo == NONE16) break;
@@ -933,16 +978,15 @@ void inv_scr_text(uint8_t id, uint8_t slot, uint8_t row, char *buf) __banked
 	}
 }
 
-// Экипаж корабля: номер бойца в state по его месту в списке
+// Экипаж корабля: номер бойца в state по его месту в списке. В бою — юниты игрока с инвентарём
+// по порядку юнитов (selectNextPlayerUnit(checkInventory)): бойцы и захваченные разумом пришельцы
 static uint8_t crew_nth(uint8_t n)
 {
 	soldier_t so;
 	uint8_t k = 0;
-	if (bm) {                                    // бой: живые бойцы отряда (номер юнита)
-		unit_t u;
-		for (uint8_t i = 0; i < bm_ns; i++) {
-			far_read(UNITS_FAR + (uint16_t)i * sizeof u, &u, sizeof u);
-			if (!u.alive) continue;
+	if (bm) {
+		for (uint8_t i = 0; i < bm_n; i++) {
+			if (!inv_has(i)) continue;
 			if (k == n) return i;
 			k++;
 		}
@@ -957,9 +1001,14 @@ static uint8_t crew_nth(uint8_t n)
 	return NONE8;
 }
 
+// Сколько их; в бою — за один проход по юнитам (crew_nth каждый раз перебирает всех)
 static uint8_t crew_count(void)
 {
 	uint8_t k = 0;
+	if (bm) {
+		for (uint8_t i = 0; i < bm_n; i++) if (inv_has(i)) k++;
+		return k;
+	}
 	while (crew_nth(k) != NONE8) k++;
 	return k;
 }
@@ -979,11 +1028,12 @@ uint8_t inv_scr_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 		part = 0;
 		ground_x = 0;
 		bm_wt = 0;
+		pr_win = 0;
+		pr_fr = pr_q = 0;
+		pr_tm = (uint8_t)frames;
 		hover_item = hover_ammo = NONE16;
-		if (bm) {                                // бой: начать с выбранного бойца
-			while (crew_nth(crew_i) != bm_u && crew_nth(crew_i) != NONE8) crew_i++;
-			if (crew_nth(crew_i) == NONE8) crew_i = 0;
-		}
+		if (bm && inv_has(bm_u))                 // бой: начать с выбранного (без инвентаря — с первого)
+			for (uint8_t i = 0; i < bm_u; i++) if (inv_has(i)) crew_i++;
 		sel_sol = crew_nth(crew_i);
 		if (bm && sel_sol != NONE8) bm_u = sel_sol;
 		sol_load();
@@ -993,16 +1043,20 @@ uint8_t inv_scr_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 	case EVT_DRAW: {
 		// Слои как в InventoryState: кукла, затем инвентарь — сетка с чёрными клетками (стирает
 		// прежние предметы) и предметы; несомый — последним, поверх всего
+		// и значки взведённых гранат; окно таймера — поверх всего
 		uint16_t m = part;
 		uint8_t full = !m;
 		part = 0;
+		if (pr_win && !full) break;              // под окном таймера ничего не меняется
 		carry_hide();
-		if (full) { draw_soldier(); m = P_ALL; }
-		draw_grid(m, full);
+		if (full) { draw_soldier(0, 0, 320, 200); m = P_ALL; }
+		draw_grid(m, full || (m & P_LABELS));
 		draw_items(m);
+		draw_primers();
 		if (full) draw_ammo();
 		if (bm_wt) draw_warn();
-		carry_show();
+		if (pr_win) pr_draw();
+		else carry_show();
 		break;
 	}
 	case EVT_CLOSE:                              // бой: руки на спрайтах, кадры пуль и пол — заново
@@ -1014,10 +1068,25 @@ uint8_t inv_scr_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 		}
 		break;
 	case EVT_TICK: {                             // подпись предмета под курсором и несомый за ним
+		if (pr_win) break;                       // окно таймера поверх: инвентарь стоит
 		if (bm_wt && !--bm_wt) {                 // предупреждение погасло — земля под ним заново
 			carry_hide();
 			part |= P_SEC(INV_GROUND) | P_CARRY;
 			ui_dirty(9);
+		}
+		uint8_t f = (uint8_t)frames, d = f - pr_tm;
+		pr_tm = f;
+		if (d > 7) d = 7;
+		pr_q += d * 4;                           // _animTimer 125 мс = 6.25 кадра 50 Гц
+		if (pr_q >= 25) {
+			uint8_t any = 0;
+			pr_q -= 25;
+			pr_fr = (pr_fr + 1) & 7;
+			for (uint8_t i = 0; i < sizeof sv_pr; i++) any |= sv_pr[i] | g_pr[i];
+			if (any) {                           // несомый — поверх значков: снова в EVT_DRAW
+				if (carry_on) { carry_hide(); part |= P_CARRY; ui_dirty(9); }
+				draw_primers();
+			}
 		}
 		uint16_t it = hover_item, am = hover_ammo;
 		uint8_t rn = hover_rounds;
@@ -1048,10 +1117,23 @@ uint8_t inv_scr_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 		break;
 	}
 	case EVT_BUTTON:
+		if (pr_win) {                            // окно таймера: кнопка — взвести, правая кнопка (и ESC) —
+			uint8_t h = 0xFF;                    //   закрыть (PrimeGrenadeState::handle, btnClick)
+			if (!ui_arrow_max && arg != 6) {
+				if (arg != 1) break;
+				h = gr_hit(ui_click_x, ui_click_y);
+				if (h == 0xFF) break;
+			}
+			pr_close(h);
+			ui_dirty(9);
+			break;
+		}
 		carry_hide();                            // экран под несомым меняется: он снова — в EVT_DRAW
 		if (arg == 1) {                          // клик по кукле, слотам или земле
-			if (ui_arrow_max) carry_cancel();
-			else click_at(ui_click_x, ui_click_y);
+			if (ui_arrow_max) {
+				if (carry != INV_NONE) carry_cancel();
+				else right_click(ui_click_x, ui_click_y);
+			} else click_at(ui_click_x, ui_click_y);
 			weight_colors();
 			ui_dirty(1);
 		} else if (arg == 4) {
