@@ -215,6 +215,10 @@ void st_brief_text(uint8_t slot, char *buf, uint16_t dep, uint16_t craft) __bank
 		if (brief(dep, &d)) str_copy(slot ? d.briefing_desc : d.briefing_title, buf, slot ? 1024 : 64);
 		return;
 	}
+	if ((craft & 0xFF00) == 0x8000) {            // оборона базы: цели нет, «Base> {0}» (BriefingState.cpp:131-134)
+		if (slot == 2) str_fmt(buf, str_get(STR_BASE_UC_), ST->base[(uint8_t)craft].name, "");
+		return;
+	}
 	if (craft >= MAX_CRAFTS || ST->craft[(uint8_t)craft].type == NONE8) return;
 	const craft_t *cr = &ST->craft[(uint8_t)craft];
 	if (slot == 1) { target_name(cr->dest_kind, cr->dest, buf); return; }

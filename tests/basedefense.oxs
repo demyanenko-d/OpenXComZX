@@ -1,10 +1,12 @@
 # Штурм баз (TFTD, 14_todo §3.11): отладочный штурм (poke _geo_dbg_attack <база + 1>,
 # подставное НЛО типа _df_dbg_type). 1) База 0 с торпедной обороной и щитом
 # (fac[34] = 6 STR_TORPEDO_DEFENSES, fac[35] = 12 STR_BOMBARDMENT_SHIELD): BaseDefense —
-# выстрелы, щит — второй круг; OK — солдаты есть: бой на базе (не перенесён). НЛО
-# уничтожено в любом случае. 2) База 1 (poke — без построек и людей): BaseDestroyed,
-# база удалена. Смещения state_t: base[0].fac #0A3D + 3k, base[1] #0BEE (pos +16),
-# ufo[0] #26CD (status +1). Снимки — tmp/shots/basedefense/.
+# выстрелы, щит — второй круг; OK — солдаты есть: бой на базе (GeoscapeState::handleBaseDefense ->
+# BriefingState(0, base) -> карта из построек базы, 26 §5). Пришельцы «убраны» (poke _nunits 8 — в бою
+# только 8 бойцов базы), конец хода — разбор BASE IS SAVED, OK — геоскейп. НЛО уничтожено в любом
+# случае. 2) База 1 (poke — без построек и людей): BaseDestroyed, база удалена. Смещения state_t:
+# base[0].fac #0A3D + 3k, base[1] #0BEE (pos +16), ufo[0] #26CD (status +1). Поражение в бою на базе —
+# tests/bat_basedef_lost.oxs. Снимки — tmp/shots/basedefense/.
 # Запуск: powershell -File tools\run.ps1 -Script tests\basedefense.oxs -Headless
 
 waitmark 1 600
@@ -40,11 +42,37 @@ shot tmp/shots/basedefense/01_defense.png
 wait 300
 shot tmp/shots/basedefense/02_defense_end.png
 key SPACE
-waitmark 7 300
-shot tmp/shots/basedefense/03_not_ported.png
+# НЛО цело, солдаты есть — брифинг обороны базы («Base> atlantis»)
+waitmark 246 900
 expect 06:26CE 3
-key SPACE
-waitmark 32 300
+shot tmp/shots/basedefense/03_briefing.png
+key ENTER
+waitmark 198 3000
+pokew _cursor_x 250
+pokew _cursor_y 10
+click L
+waitmark 249 300
+key ENTER
+waitmark 248 900
+wait 200
+pokew _cursor_x 160
+pokew _cursor_y 100
+wait 30
+shot tmp/shots/basedefense/04_battle.png
+# в бою — 8 бойцов базы
+expect _nsold 8
+poke _nunits 8
+pokew _cursor_x 250
+pokew _cursor_y 150
+click L
+waitmark 254 600
+wait 100
+shot tmp/shots/basedefense/05_saved.png
+# новобранцы без опыта — повышений нет, OK — геоскейп
+key ENTER
+waitmark 32 900
+# база на месте
+expect 06:0A25 0x61
 
 # --- 2: база 1 без обороны и людей — уничтожена
 poke 06:0BEE 0x62
@@ -53,10 +81,10 @@ pokew 06:0C00 0xF800
 pokew 06:0C04 0x0800
 poke _geo_dbg_attack 2
 waitmark 71 300
-shot tmp/shots/basedefense/04_destroyed.png
+shot tmp/shots/basedefense/06_destroyed.png
 key SPACE
 waitmark 32 300
 expect 06:0BEE 0
-shot tmp/shots/basedefense/05_after.png
+shot tmp/shots/basedefense/07_after.png
 echo basedefense scenario OK
 exit 0

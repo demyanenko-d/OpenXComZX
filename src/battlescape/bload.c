@@ -58,7 +58,8 @@ uint8_t bat_load(bload_t *q) __banked
 		uint16_t d = mapgen_deploy(q->deploy, &mods, &levels);
 		if (d != 0xFFFF) terrain = d;
 	}
-	mapgen_set_extra(q->craft != 0xFFFF ? q->craft : mapgen_find_kind(1),
+	// оборона базы (отряд #8000 | база): вместо корабля — постройки базы (mapgen.c base_map)
+	mapgen_set_extra((q->crew & 0xFF00) == 0x8000 ? q->crew : q->craft != 0xFFFF ? q->craft : mapgen_find_kind(1),
 			 q->ufo != 0xFFFF ? q->ufo : mapgen_find_kind(2));
 	if (!mapgen_run(terrain, mods, levels)) return 0;
 	q->terrain = terrain;                // каким террейном собрана (мирные жители — deploy.c)

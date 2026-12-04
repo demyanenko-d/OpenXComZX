@@ -18,6 +18,8 @@
 #include "units.h"
 #include "bitems.h"
 #include "bequip.h"
+#include "bbase.h"
+extern uint16_t mis_crew;                // отряд миссии (scr_battle.c): #8000 | база — оборона базы
 #include "bfx.h"
 #include "bfire.h"
 #include "game.h"
@@ -88,7 +90,7 @@ uint8_t bi_crew(uint8_t page, const uint8_t *sol, uint8_t n) __banked
 	uint16_t ninv = ST->ninv;
 	pg_map3(old);
 	uint8_t rh = sec_named(STR_RIGHT_HAND);
-	uint8_t who[MAX_UNITS], craft = NONE8;
+	uint8_t who[MAX_UNITS], craft = CREW_BASE(mis_crew) ? 0x80 | (uint8_t)mis_crew : NONE8;
 	for (uint8_t u = 0; u < n; u++) {
 		uint8_t got = 0, s = sol[u];
 		if (s != 0xFF && craft == NONE8)     // корабль отряда — по первому солдату

@@ -66,6 +66,7 @@ uint8_t st_recovery(uint8_t page, uint8_t ufo, uint16_t craft, strow_t *out, uin
 	if (!rtab_open(RES_RULE_ITEMS, &ti)) return 0;
 	uint8_t k = 0, b = NONE8;
 	if (craft < MAX_CRAFTS && ST->craft[(uint8_t)craft].type != NONE8) b = ST->craft[(uint8_t)craft].base;
+	else if ((craft & 0xFF00) == 0x8000) b = (uint8_t)craft;   // оборона базы — на её склад
 	for (uint16_t i = 0; i < ti.n && k < max; i++) {
 		uint8_t sp = (uint8_t)rtab_word(&ti, i, offsetof(r_items_t, special_type));
 		if (sp < 2 || sp > 15 || !cnt[sp] || sp == sk) continue;

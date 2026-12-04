@@ -106,6 +106,14 @@ namespace OxzConv
 					F("labs", "u16", "0"), F("workshops", "u16", "0"), F("psiLabs", "u8", "0"),
 					F("radarRange", "u16", "0"), F("radarChance", "u8", "0"),
 					F("defense", "u16", "0"), F("hitRatio", "u8", "0"), F("fireSound", "i16", "0"), F("hitSound", "i16", "0"),
+					// mapName (BattlescapeGenerator::generateBaseMap :2361-2368): блок карты обороны — имя без двух
+					// последних цифр + (число + номер модуля). Блоки XBASE / XBASES в terrains.rul идут подряд
+					// _00.._20, поэтому число и есть номер блока в террейне; #FF — нет карты
+					Fn("mapNum", "u8", (e, k, rs) =>
+					{
+						string m = Y.Str(Y.Get(e, "mapName"));
+						return m != null && m.Length >= 2 && int.TryParse(m.Substring(m.Length - 2), out int v) ? v.ToString() : "255";
+					}, "номер блока карты постройки в террейне обороны базы (mapName), #FF — нет"),
 				},
 				Flags = { "lift", "hyper", "mind", "grav" },
 			});

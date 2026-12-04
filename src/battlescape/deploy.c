@@ -23,6 +23,7 @@
 #include "doors.h"
 #include "loader.h"
 #include "deploy.h"
+#include "str_ids.h"
 
 // Node::nodeRank (REF/OpenXcom/src/Savegame/Node.cpp:57): в каком порядке ранг пришельца ищет ранги
 // узлов; 0 — разведчик (снаружи НЛО) — запасной у всех
@@ -256,7 +257,10 @@ uint8_t aliens_deploy(const adreq_t *r, uint8_t nsold, uint8_t sx, uint8_t sy) _
 		s->x = b.x; s->y = b.y; s->z = b.z; s->type = b.type; s->rank = b.rank; s->priority = b.priority;
 		s->idx = i;
 	}
-	if (r->stage) stage_crew(u, nsold, sx, sy);
+	// оборона базы — отряд тоже на узлы ранга NR_XCOM (addXCOMUnit :946-959; без узла — у первого,
+	// как в nextStage: оригинал такого бойца не ставит вовсе)
+	uint8_t crew = r->stage || d.name == STR_BASE_DEFENSE;
+	if (crew) stage_crew(u, nsold, sx, sy);
 	dbg_puts("aliens: deploy "); dbg_dec(dep); dbg_puts(" race "); dbg_dec(race);
 	dbg_puts(" nodes "); dbg_dec(nn); dbg_puts(" spawn "); dbg_dec(nsn);
 	uint8_t n0 = n;
@@ -331,7 +335,7 @@ uint8_t aliens_deploy(const adreq_t *r, uint8_t nsold, uint8_t sx, uint8_t sy) _
 	}
 	dbg_puts("\n");
 	if (n > n0) far_write(FAR(q->page + 2, TV_AUNITS), du + n0, (uint16_t)(n - n0) * sizeof(unit_t));
-	if (r->stage) far_write(FAR(q->page + 1, TL_UNITS), du, (uint16_t)nsold * sizeof(unit_t));   // отряд на новых местах
+	if (crew) far_write(FAR(q->page + 1, TL_UNITS), du, (uint16_t)nsold * sizeof(unit_t));   // отряд на новых местах
 	far_write(FAR(q->page + 1, TL_ADEP), &dep, 2);
 	n0 = n - n0;
 	far_write(FAR(q->page + 1, TL_ANUM), &n0, 1);
