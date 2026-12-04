@@ -67,8 +67,11 @@ static uint8_t __at(0xBC40) em_x[MAX_BUNITS];
 static uint8_t __at(0xBC68) em_y[MAX_BUNITS];   // до #BC8F
 static uint8_t __at(0xBC90) rl_l[80];    // relight: свет ряда (местность, затем и бойцы)
 static uint8_t __at(0xBD00) rl_f[80];    //   крыша ряда (этаж самой высокой, 0 — нет)
-static uint8_t __at(0xBD50) rl_s[80];    //   тень ·16 на открытом
-static uint8_t __at(0xBDA0) rl_t[80];    //   тень ·16 этажа z (днём, с крышами), до #BDEF
+static uint8_t __at(0xBD50) rl_s[80];    //   тень ·16 этажа (lt_map), до #BD9F
+static uint8_t __at(0xBE00) lt_so[32];   // тень ·16 по свету 0..15: на открытом, с #BE10 — под крышей
+static uint8_t __at(0xBF35) lt_z;        // lt_map: этаж (#FF — без крыш)
+// blight_s.s: тени ·16 ряда по свету src и крышам rl_f (под крышей, если rl_f > lt_z), lt_nn штук
+void lt_map(uint8_t *dst, const uint8_t *src);
 // Строки круга личного света: [dy][dx + 15] = max(0, 15 − Round(sqrt(dx² + dy²))), dy 0..14 (до #B7D1)
 static uint8_t __at(0xB600) lt_lrow[15 * 31];
 static uint8_t __at(0xBF30) lt_nn;       // lt_add, lt_put: клеток
@@ -380,12 +383,13 @@ static void mark(uint8_t x, uint8_t y, uint8_t z)
 // Tile.cpp:445-456): солнце 15 − g, под крышей при g ≤ 4 — на 2 меньше (calculateSunShading :88-111),
 // местность (LT_LS), бойцы — круг 15 − Round(d) от каждого (calculateUnitLighting :163-188, addLight
 // :196-221: один свет на все этажи). Сменившаяся — в старшую тетраду байта тумана и в прямоугольник
-// Тени клеток ряда этажа z — в туман (lt_put, blight_s.s, кусками в пределах страницы): крайние
-// сменившиеся — в прямоугольник
-static void put_row(uint8_t x0, uint8_t y, uint8_t z, uint8_t w, const uint8_t *s)
+// Тени ряда (клетка номер i тумана, w штук) — в туман (lt_put, blight_s.s, кусками в пределах
+// страницы); крайние сменившиеся — в rw_j0 / rw_j1
+static uint8_t __at(0xBF36) rw_j0;
+static uint8_t __at(0xBF37) rw_j1;
+static uint8_t put_row(uint16_t i, uint8_t w, const uint8_t *s)
 {
-	uint16_t i = ((uint16_t)z * lt_sy + y) * lt_sx + x0;
-	uint8_t j = 0;
+	uint8_t j = 0, any = 0;
 	while (j < w) {
 		uint16_t o = i & 0x3FFF, rem = 0x4000 - o;
 		uint8_t k = (uint16_t)(w - j) < rem ? (uint8_t)(w - j) : (uint8_t)rem;
@@ -394,11 +398,14 @@ static void put_row(uint8_t x0, uint8_t y, uint8_t z, uint8_t w, const uint8_t *
 		uint8_t c = lt_put((uint8_t *)0xC000 + o, s + j);
 		if (c) {
 			lt_cells += c;
-			mark((uint8_t)(x0 + lt_jmin), y, z);
-			mark((uint8_t)(x0 + lt_jmax), y, z);
+			uint8_t a = lt_jmin, b = lt_jmax;
+			if (!any || a < rw_j0) rw_j0 = a;
+			if (!any || b > rw_j1) rw_j1 = b;
+			any = 1;
 		}
 		j += k; i += k;
 	}
+	return any;
 }
 
 static void relight(uint8_t x0, uint8_t y0, uint8_t x1, uint8_t y1)
@@ -409,32 +416,55 @@ static void relight(uint8_t x0, uint8_t y0, uint8_t x1, uint8_t y1)
 	uint16_t n = (uint16_t)sx * lt_sy;
 	uint8_t old = pg_win3();
 	const uint8_t *const ram = (const uint8_t *)0xC000;
-	uint8_t so[16], sr[16];              // тень (·16) по свету 0..15: на открытом и под крышей
-	for (uint8_t l = 0; l < 16; l++) {
+	for (uint8_t l = 0; l < 16; l++) {   // тень ·16 по свету 0..15: на открытом и под крышей
 		int8_t m = (int8_t)l > sun ? (int8_t)l : sun, mr = (int8_t)l > sun - c2 ? (int8_t)l : (int8_t)(sun - c2);
-		so[l] = m >= 15 ? 0 : (uint8_t)((15 - m) << 4);
-		sr[l] = mr >= 15 ? 0 : (uint8_t)((15 - mr) << 4);
+		lt_so[l] = m >= 15 ? 0 : (uint8_t)((15 - m) << 4);
+		lt_so[16 + l] = mr >= 15 ? 0 : (uint8_t)((15 - mr) << 4);
 	}
-	for (uint8_t y = y0; ; y++) {
-		uint16_t ro = (uint16_t)y * sx + x0;
+	uint8_t ur = (uint8_t)r;             // r ≥ 0 (lt_units)
+	uint16_t ro = (uint16_t)y0 * sx + x0;
+	for (uint8_t y = y0; ; y++, ro += sx) {
 		pg_map3(lp);
 		memcpy(rl_l, ram + ro, w);           // свет местности
 		if (c2) memcpy(rl_f, ram + n + ro, w);   // крыши
 		for (uint8_t k = 0; k < ne; k++) {   // свет бойцов (lt_lrow — строка круга на расстоянии dy)
-			int8_t dy = (int8_t)(y - em_y[k]);
-			if (dy < 0) dy = -dy;
-			if (dy > r) continue;
-			int16_t ex = em_x[k], a = ex - r, b = ex + r;
-			if (a < x0) a = x0;
-			if (b > x1) b = x1;
+			uint8_t ey = em_y[k], ex = em_x[k];
+			uint8_t dy = y > ey ? (uint8_t)(y - ey) : (uint8_t)(ey - y);
+			if (dy > ur) continue;
+			uint8_t a = ex > (uint8_t)(x0 + ur) ? (uint8_t)(ex - ur) : x0;
+			uint8_t b = (uint8_t)(ex + ur) < x1 ? (uint8_t)(ex + ur) : x1;
 			if (a > b) continue;
 			lt_nn = (uint8_t)(b - a + 1);
-			lt_add(rl_l + (uint8_t)(a - x0), lt_lrow + (uint16_t)dy * 31 + (uint8_t)(a - ex + 15));
+			lt_add(rl_l + (uint8_t)(a - x0), lt_lrow + (uint16_t)(dy * 31) + (uint8_t)(a + 15 - ex));
 		}
-		for (uint8_t j = 0; j < w; j++) rl_s[j] = so[rl_l[j]];
-		for (uint8_t z = 0; z < sz; z++) {
-			if (c2) for (uint8_t j = 0; j < w; j++) rl_t[j] = rl_f[j] > z ? sr[rl_l[j]] : rl_s[j];
-			put_row(x0, y, z, w, c2 ? rl_t : rl_s);
+		lt_nn = w;
+		lt_z = 0xFF;                     // без крыш: тень на всех этажах одна
+		if (!c2) lt_map(rl_s, rl_l);
+		uint16_t i = ro;
+		uint8_t j0 = 0xFF, j1 = 0, z0 = 0xFF, z1 = 0;
+		for (uint8_t z = 0; z < sz; z++, i += n) {
+			if (c2) { lt_z = z; lt_nn = w; lt_map(rl_s, rl_l); }
+			uint8_t a, b;
+			uint16_t o = i & 0x3FFF;
+			if (o + w <= 0x4000) {           // ряд в одной странице тумана — сразу
+				pg_map3((uint8_t)(lt_fog + (uint8_t)(i >> 14)));
+				lt_j0 = 0; lt_nn = w;
+				uint8_t c = lt_put((uint8_t *)0xC000 + o, rl_s);
+				if (!c) continue;
+				lt_cells += c;
+				a = lt_jmin; b = lt_jmax;
+			} else {
+				if (!put_row(i, w, rl_s)) continue;
+				a = rw_j0; b = rw_j1;
+			}
+			if (a < j0) j0 = a;
+			if (b > j1) j1 = b;
+			if (z0 == 0xFF) z0 = z;
+			z1 = z;
+		}
+		if (z0 != 0xFF) {                // ряд: крайние клетки и этажи — в прямоугольник
+			mark((uint8_t)(x0 + j0), y, z0);
+			mark((uint8_t)(x0 + j1), y, z1);
 		}
 		if (y == y1) break;
 	}

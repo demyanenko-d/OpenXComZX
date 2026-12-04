@@ -10,7 +10,7 @@
 	.optsdcc -mz80 sdcccall(1)
 
 	.globl	_lt_world, _lt_pers, _lt_pg
-	.globl	_sh_get, b_sh_get, _sh_run, _pg_map3, _lt_add, _lt_put
+	.globl	_sh_get, b_sh_get, _sh_run, _pg_map3, _lt_add, _lt_put, _lt_map
 
 b_sh_get	= 41
 
@@ -23,6 +23,10 @@ LT_J0	= 0xBF31		;   lt_j0
 LT_JMIN	= 0xBF32		;   lt_jmin
 LT_JMAX	= 0xBF33		;   lt_jmax
 LT_CH	= 0xBF34		; lt_put: сменившихся
+LT_Z	= 0xBF35		; blight.c lt_z: этаж для крыш (#FF — без крыш)
+LT_CNT	= 0xBF38		; lt_map: осталось клеток
+LT_SO	= 0xBE00		; blight.c lt_so: тень ·16 по свету (с #BE10 — под крышей)
+RL_F	= 0xBD00		; blight.c rl_f: крыши ряда
 SH_Q	= 0xB000
 SH_QN	= 0xBF10		; blight.c: sh_qn
 SH_CNT	= 0xBF12		;   sh_cnt
@@ -265,6 +269,34 @@ _sh_run::
 	djnz	2$
 	dec	c
 	jr	nz, 2$
+	ret
+
+;; void lt_map(uint8_t *dst /*HL*/, const uint8_t *src /*DE*/) — тень ·16 клеток ряда по свету src[i]
+;; (0..15): таблица LT_SO, под крышей (крыша ряда RL_F[i] > LT_Z) — LT_SO + 16; LT_NN штук
+_lt_map::
+	push	ix
+	ld	ix, #RL_F
+	ld	a, (LT_NN)
+	ld	(LT_CNT), a
+1$:	ld	a, (de)				; свет
+	ld	c, a
+	ld	a, (LT_Z)
+	cp	a, 0 (ix)			; этаж − крыша: перенос — под крышей
+	jr	nc, 2$
+	ld	a, c
+	add	a, #16
+	ld	c, a
+2$:	ld	b, #0xBE			; LT_SO >> 8
+	ld	a, (bc)
+	ld	(hl), a
+	inc	hl
+	inc	de
+	inc	ix
+	ld	a, (LT_CNT)
+	dec	a
+	ld	(LT_CNT), a
+	jr	nz, 1$
+	pop	ix
 	ret
 
 ;; void lt_add(uint8_t *dst /*HL*/, const uint8_t *src /*DE*/) — dst[i] = max(dst[i], src[i]), LT_NN
