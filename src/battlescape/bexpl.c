@@ -476,7 +476,7 @@ static void blast_at(int16_t vx, int16_t vy, int16_t vz, uint16_t power, uint8_t
 		unit_t v;
 		u_get(i, &v);
 		if (!v.hp) ba_morale(i, 0xFF, Q->n);
-		ba_kill(Q->page, i, Q->n);
+		ba_kill(Q->page, i, Q->n, type);     // HE — без падения (UnitDieBState)
 	}
 }
 

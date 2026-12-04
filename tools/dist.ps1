@@ -24,8 +24,11 @@ $root = Split-Path -Parent $PSScriptRoot
 $dist = Join-Path $root 'distr'
 $img = Join-Path $root 'oxz_card.img'
 $sd = Join-Path $root 'tmp\sd\OXZ'
-$wc = Join-Path $root 'unreal\soft\WC\exe'
-$robimg = Join-Path $root 'unreal\tools\robimg\robimg.exe'
+# эмулятор (загрузчик WC и robimg) — в основном дереве; полоса (tmp\lanes\N) берёт его оттуда
+$shared = $root
+if ($root -match '^(.*)\\tmp\\lanes\\[^\\]+$') { $shared = $Matches[1] }
+$wc = Join-Path $shared 'unreal\soft\WC\exe'
+$robimg = Join-Path $shared 'unreal\tools\robimg\robimg.exe'
 # Пакеты, которые игра читает с карты (sdres.c pack_name + music.c + globe_view.s)
 $packs = @('BACK', 'UFOP', 'ITEMS', 'CUTS', 'BATUI', 'BATTLE', 'MAPS', 'TILES', 'UNITS',
            'MUSIC', 'MUSICAY', 'MUSICFM', 'GVIEW', 'GEO')   # GEO.PAK вшит в SPG, на карте — копия: бой занимает его страницы, после боя он перечитывается (sdres.c sd_geo_reload)
