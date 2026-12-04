@@ -865,8 +865,10 @@ failed» (экран 51) → главное меню; `defeatScore`/`defeatFunds
 
 ### 3.16 Музыка геоскейпа
 
-- [ ] в `src` нет ни одного вызова музыки: GMGEO1..N (до первой базы — GMGEO1),
-      GMINTER при перехвате, GMLOSE; поток OPL3 конвертер уже делает (11_sound.md).
+- [x] вызовы музыки (проверено 2026-12-04): меню — `scr_menu.c` (mus_kind MK_MENU), геоскейп —
+      `scr_geo.c` (GMGEO1 до первой базы, дальше группа MG_GEO, при перехвате MG_INTER), бой —
+      `scr_battle.c` (MK_TACTIC), брифинг — `bstage.c` (briefing_music), заставки и концовки —
+      `scr_end.c` (musicId), плеер — `src/kernel/music.c` (20_music_player.md).
 
 ### 3.17 Конвертер: новые таблицы
 
