@@ -2112,6 +2112,51 @@
   сам). Полоса: OxzConv.csproj берёт REF из основного дерева (`RefDir`), dist.ps1 — WC и robimg.
 - Замер в `bat_xdie`: шаги пируэта через 2, 1, 2, 2 кадра (33 мс), фазы по 5 кадров.
 
+## 2026-12-04 — цели миссий, мирные многофазной миссии
+
+- **Данные целей** (AlienDeployment.cpp:170-183): в стандартных правилах — только у UFO
+  `STR_ALIEN_BASE_ASSAULT` (objectiveType 3 = UFO_NAVIGATION, все такие части; objectiveComplete
+  [STR_ALIEN_BASE_CONTROL_DESTROYED, 500], popup STR_CONTROL_CENTER_DESTROYED),
+  `STR_MARS_THE_FINAL_ASSAULT` (14 MUST_DESTROY, 1), у TFTD `STR_ARTIFACT_SITE_P2` (3, 1;
+  Synomium device ±750, P1 — только objectiveFailed −750), `STR_ALIEN_COLONY_P2` (3; как база UFO),
+  `STR_TLETH_P3` (14, 8). turnLimit, chronoTrigger, cheatTurn, escapeType нигде не заданы
+  (REF/OpenXcom/bin/standard/xcom1|xcom2/alienDeployments.rul) — в порт не переносились.
+- **Счёт целей** (BattlescapeGenerator.cpp:2988-3022): части пола, стен и объекта с targetType ==
+  objectiveType по всей карте; нашлись — нужно objectivesRequired (0 или больше найденных — все).
+  Следующая фаза без целей прежний счёт не трогает (setObjectiveType зовётся только при находке).
+  addDestroyedObjective (SavedBattleGame.cpp:1202-1219) зовётся **раз на detonate клетки**
+  (TileEngine.cpp:1468-1471, detonate возвращает bool) — одна граната, снёсшая две части цели в
+  одной клетке, засчитывает одну. Все снесены: MUST_DESTROY — autoEndBattle (при выключенном
+  battleAutoEnd — ничего), бой кончается в конце хода победой (BattlescapeGame.cpp:483); прочие —
+  missionComplete: InfoboxOKState в очередь, показ после хода (showInfoBoxQueue :510, окно хода
+  NextTurnState кладётся поверх — сперва оно). Бой при этом идёт дальше.
+- **Разбор** (DebriefingState.cpp): success = !aborted || allObjectivesDestroyed (:806), потеря
+  корабля — провал (:1305-1318); база пришельцев уничтожается, если не (прервали или все погибли) или
+  цели снесены (:1110-1116) — тогда строка objectiveComplete с очками (:1127-1130); у прочих целей
+  (не НЛО, не база) — objectiveComplete при успехе (escapeType нет — количество 1, :1343-1365),
+  objectiveFailed при провале не с потерей корабля (:1424-1432). Трофеи с карты — только если не
+  прерывали (:1368-1393; при прерывании — пол START_POINT), части с targetType == objectiveType — не
+  трофей (nonRecoverType :1372-1384; у UFO база — навигация). Мирные: «провал» для них — прервали или
+  все погибли (:1291-1302), не success.
+- **Мирные прошлых фаз**: nextStage (BattlescapeGenerator.cpp:225-262) отправляет всех не-бойцов в
+  goToTimeOut, юниты остаются в списке — разбор в конце миссии считает живых спасёнными или убитыми
+  по её итогу. Раньше порт засчитывал их в конце фазы.
+- **Порт**: состояние целей — память банка 39 (bexpl.c, #8D:3D63 тип, #3D64 нужно, #3D66 снесено,
+  #3D68 окно ждёт, #3D69 первая клетка с целью — для сценариев). Окно InfoboxOKState (рамка 261x89 в
+  (30, 48) толщиной 3, цвета infoBoxOK — рамка border 57, фон color2 63, OK 120x18 в (100, 112)) —
+  третий вид SCR_BRIEFING (bstage.c), открывается тактом боя после окна хода. Банк 37 (bdeb.c) был
+  полон (код до #AFE2 при ram = #B000): память банка сдвинута на #B800 (строки разбора — #EE:3800,
+  опыт бойцов — #EE:3900; сценарии поправлены).
+- **Проверка на UFO** (сборка -Game UFO, отладочный бой): база пришельцев (развёртывание 9) — тип 3,
+  целей 16 (навигация U_WALL02.MCD 33–38), первая в (25, 35, 1); граната в этой клетке сносит её, окно
+  objectivePopup — цветами UFO (infoBoxOK 15/27/20). Марс, финал (12) — тип 14, нужна 1 (мозг BRAIN.MCD).
+  В отладочном бою на карте базы корабля нет — при прерывании бойцы пропадают, успех по целям с
+  прерыванием проверен только кодом (в кампании корабль на карте базы есть).
+- **T'лет P3 (TFTD 21) в отладочном бою**: поле собирается не по TLETH_P2_P3 (сетка блоков gen_t
+  другая), блока CRYPT05 с восемью частями CRYPT3.MCD 7 (targetType 14) нет — целей 0 (14_todo).
+- **Мирных на картах судов TFTD нет**: у CARGO/LINER узлов ранга 0 нет, «civilians 0 of 16»; тест
+  bat_stciv делает пришельца фазы 1 мирным записью в память.
+
 ## 2026-12-04 — режимы ИИ: бегство и засады
 
 - **Режимы AIModule перенесены** (`src/battlescape/bthink.c`, банк 16; оценка клеток — `bcover.c`,

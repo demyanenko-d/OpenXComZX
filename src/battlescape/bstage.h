@@ -32,10 +32,13 @@ uint8_t st_zone(uint8_t page, uint8_t i) __banked;
 // Части НЛО на карте (DebriefingState.cpp:1378-1392): число частей клеток (пол, стены, объект) со
 // specialType 2..15 — в cnt[16] (буфер вызывающего на стеке)
 void st_specials(uint8_t page, uint16_t *cnt) __banked;
+// Частей (пол, стены, объект) с targetType type на карте (setupObjectives); первая клетка — в at[3]
+uint16_t st_objcount(uint8_t page, uint8_t type, uint8_t *at) __banked;
 // Строки разбора «части НЛО» (как dstat_t bdeb.c) — в out (до max), вернёт их число; предметы —
-// на склад базы корабля craft
+// на склад базы корабля craft; части с targetType skip (nonRecoverType — objectiveType развёртывания)
+// не берутся
 typedef struct { uint16_t str; uint8_t qty; int16_t score; } strow_t;
-uint8_t st_recovery(uint8_t page, uint8_t ufo, uint16_t craft, strow_t *out, uint8_t max) __banked;
+uint8_t st_recovery(uint8_t page, uint8_t ufo, uint16_t craft, strow_t *out, uint8_t max, uint8_t skip) __banked;
 // Окно BriefingState (SCR_BRIEFING) развёртывания dep: тексты DYN(0..3) — заголовок, цель корабля
 // craft, корабль, брифинг. st_brief_stage(1) — брифинг следующей фазы поверх боя (OK — назад в бой),
 // 0 — перед боем (OK — бой)
@@ -47,6 +50,10 @@ uint8_t st_get(uint8_t id, sdef_t *s, wdef_t *w, uint8_t page, uint16_t dep) __b
 // Начало миссии с геоскейпа: развёртывание (у НЛО — по его типу), брифинг — перед боем
 uint16_t st_mission(uint8_t utype, uint16_t deploy) __banked;
 void st_brief_text(uint8_t slot, char *buf, uint16_t dep, uint16_t craft) __banked;
+// 1 — нажата кнопка брифинга (не окна целей: после него бой идёт дальше без инвентаря)
 uint8_t st_brief_event(uint8_t ev, uint8_t arg, uint16_t dep) __banked;
+// Снесены цели миссии: окно objectivePopup (InfoboxOKState, третий вид SCR_BRIEFING) — 1, если пора
+// его открыть (после окна хода; bexpl.c ex_obj_pop)
+uint8_t st_popup(uint16_t dep) __banked;
 
 #endif

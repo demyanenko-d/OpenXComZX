@@ -359,6 +359,15 @@ namespace OxzConv
 					// AlienDeployment::_shade (AlienDeployment.cpp:116, 143): -1 — тень с геоскейпа (место миссии),
 					// иначе своя (BattlescapeGenerator::run :587-590; nextStage :421 — без условия)
 					F("shade", "i8", "-1", comment: "тень боя 0..15 (день..ночь); -1 — по глобусу"),
+					// цели миссии (AlienDeployment.cpp:170-183; BattlescapeGenerator::setupObjectives,
+					// DebriefingState.cpp:822-833): targetType частей карты, сколько нужно, строки разбора с очками
+					F("objectiveType", "i8", "-1", comment: "SpecialTileType целей (MapData.h: 3 UFO_NAVIGATION, 14 MUST_DESTROY); -1 — нет"),
+					F("objectivesRequired", "u8", "0", comment: "сколько целей снести (0 — все на карте)"),
+					Fn("objectiveCompleteStr", "str", (e, k, rs) => Y.List(Y.Get(e, "objectiveComplete"))?.ElementAtOrDefault(0)),
+					Fn("objectiveCompleteScore", "i16", (e, k, rs) => Y.List(Y.Get(e, "objectiveComplete"))?.ElementAtOrDefault(1) ?? "0"),
+					Fn("objectiveFailedStr", "str", (e, k, rs) => Y.List(Y.Get(e, "objectiveFailed"))?.ElementAtOrDefault(0)),
+					Fn("objectiveFailedScore", "i16", (e, k, rs) => Y.List(Y.Get(e, "objectiveFailed"))?.ElementAtOrDefault(1) ?? "0"),
+					F("objectivePopup", "str", comment: "окно InfoboxOKState, когда цели снесены (BattlescapeGame::missionComplete)"),
 				},
 			});
 
