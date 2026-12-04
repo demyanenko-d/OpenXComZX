@@ -47,9 +47,9 @@ $banks = @(
     @{ n = 4; page = 0x33; files = @('geoscape\earth\scr_geo2', 'geoscape\earth\scr_graph') }
     @{ n = 5; page = 0x34; files = @('geoscape\base\scr_base') }
     @{ n = 6; page = 0x35; files = @('geoscape\base\scr_base2') }
-    @{ n = 7; page = 0x36; files = @('geoscape\save', 'geoscape\newgame', 'geoscape\base\econ', 'kernel\bios') }   # bios — только для save.c
+    @{ n = 7; page = 0x36; files = @('geoscape\save', 'geoscape\newgame', 'geoscape\base\econ') }
     @{ n = 8; page = 0x37; files = @('geoscape\gtime', 'geoscape\base\lab') }
-    @{ n = 9; page = 0x38; files = @('geoscape\base\scr_lab') }
+    @{ n = 9; page = 0x38; files = @('geoscape\base\scr_lab', 'battlescape\bsave', 'kernel\bios'); ram = 0xBF00 }   # исследования: окна; сохранение боя (bsave.c, 12 §3.2; с #BF00 — чем собрана карта); служба BIOS (bios.c) — для save.c и bsave.c
     @{ n = 10; page = 0x39; files = @('geoscape\base\scr_craft', 'geoscape\base\scr_inv2'); ram = 0xBF00 }   # корабль и снаряжение; инвентарь — вспомогательное (scr_inv2.c: банк 27 полон; с #BF00 — кадр значка гранаты)
     @{ n = 11; page = 0x3A; files = @('kernel\gfx', 'kernel\cursor', 'kernel\boot'); ram = 0xBC00 }   # графика, опрос ввода, запуск; с #BC00 — палитра на время вспышки взрыва, с #BF00 — фон под всплывающими окнами (gfx.c)
     @{ n = 12; page = 0x3B; files = @('kernel\fat', 'kernel\sdres', 'kernel\music'); ram = 0xBB00 }   # музыка: состояние плеера с #BF00, каталог и кэш SD (sdres.c) — с #BB00
@@ -231,4 +231,4 @@ $winmap = @('--win', "0:$KERNEL_PAGE", '--win', "1:$DATA_PAGE") + $bankMap
 Invoke-Tool node (@((Join-Path $root 'tools\mkspg.js'), $ihx, (Join-Path $out 'oxz.spg'),
     '--pc', $ENTRY, '--sp', $STACK_TOP) + $winmap + $dataArgs)
 Invoke-Tool node (@((Join-Path $root 'tools\mklabels.js'), (Join-Path $out 'oxz.noi'),
-    (Join-Path $out 'oxz.labels'), '--cdb', (Join-Path $out 'oxz.cdb')) + $winmap)
+    (Join-Path $out 'oxz.labels'), '--cdb', (Join-Path $out 'oxz.cdb'), '--map', (Join-Path $out 'oxz.map')) + $winmap)

@@ -26,5 +26,9 @@ typedef struct { uint16_t deploy, race; uint8_t ufo, page; uint16_t terrain; uin
 uint8_t aliens_deploy(const adreq_t *r, uint8_t nsold, uint8_t sx, uint8_t sy) __banked;
 void aliens_free(void) __banked;
 void aliens_reset(void) __banked;          // вход в бой: листов нет (память банка не обнулена)
+// Загрузка боя (bsave.c): ресурсы загруженных листов брони по порядку (до ASH_MAX) — вернёт их число;
+// загрузить лист ещё одного юнита (sheet_of расстановки) — номер листа (0 — нет)
+uint8_t aliens_sheets(uint16_t *res) __banked;
+uint8_t aliens_sheet(uint8_t page, uint16_t res, uint8_t size) __banked;
 
 #endif

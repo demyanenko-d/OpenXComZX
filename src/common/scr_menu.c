@@ -491,7 +491,11 @@ uint8_t menu_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 			if (arg < SAVE_SLOTS && slot_state[arg] == SAVE_OK) { ctx.item = arg; UI_GO(A_PUSH, SCR_DELETE_SAVE); }
 		} else if (ev == EVT_LIST && arg < SAVE_SLOTS && slot_state[arg] == SAVE_OK) {
 			uint8_t r = st_load(arg);
-			if (r == SAVE_OK) { after_load(); UI_GO(A_SET, SCR_GEOSCAPE); }
+			if (r == SAVE_OK) {
+				after_load();
+				UI_GO(A_SET, SCR_GEOSCAPE);
+				if (st_bslot) ui_request = SCR_BATTLE;   // посреди боя: геоскейп и сразу бой (LoadGameState.cpp:134-145)
+			}
 			else {
 				strcpy(ui_msg, r == SAVE_VERSION ? "WRONG SAVE VERSION" : r == SAVE_OTHERGAME ? "SAVE OF OTHER GAME" : "SAVE IS DAMAGED");
 				if (r == SAVE_BAD) ctx.in_game = 0;

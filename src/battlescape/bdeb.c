@@ -37,6 +37,7 @@
 #define DS_ALL 24
 typedef struct { uint16_t str; uint8_t qty; int16_t score; } dstat_t;
 // Память банка (tools/build.ps1 ram = #B800; до #B800 — код)
+// сохранение боя (bsave.c reg[]) копирует эту память по адресу — двигать только вместе с ним (#B800..#B88B, опыт #B900)
 static dstat_t __at(0xB800) ds[DS_ALL];  // строки в порядке _stats оригинала (до #B878)
 static uint8_t __at(0xB880) ds_n;
 static uint16_t __at(0xB881) d_title;

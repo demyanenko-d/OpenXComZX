@@ -62,6 +62,7 @@ static uint8_t __at(0xBCCA) bb_on;
 static uint8_t __at(0xBCCB) fog_pg;     // первая страница тумана (PG_NONE — нет, видно всё)
 static uint8_t __at(0xBCCC) fog_np;
 static uint8_t __at(0xBCCD) fog_all;    // пересчитать сектора всех (дверь сменила обзор, загрузка)
+// сохранение боя (bsave.c reg[]) копирует эту память по адресу — двигать только вместе с ним (vis_fog_n; fog_all #BCCD и dk_st #B943 — пишет)
 uint16_t __at(0xBCCE) vis_fog_n;        // открытых клеток (FOG_C); сценарии — 0A:3CCE
 // Замер для сценариев: сколько кадров занял последний пересчёт тумана и сколько секторов в нём
 static uint16_t __at(0xBCD0) fog_frames;   // 0A:3CD0
