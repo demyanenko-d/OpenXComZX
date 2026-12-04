@@ -565,6 +565,7 @@ static uint8_t load_gen(uint16_t terrain)
 	bv_load(&v);
 	for (uint8_t i = 0; i < nunits; i++) ru_put(i);
 	bv_sync(nunits);
+	ex_obj_setup(pf_page, bt_dep, !bt_stage);   // цели миссии (setupObjectives) — до взрывов крушения
 	if (mis_crash && !bt_stage) {            // сбитый НЛО: источники питания взрываются (bexpl.c)
 		exreq_t e;
 		e.page = pf_page; e.cells = cells; e.sx = m_sx; e.sy = m_sy; e.sz = m_sz; e.n = nunits;
@@ -596,21 +597,9 @@ static uint8_t load_gen(uint16_t terrain)
 	return 1;
 }
 
-// Панель (bhud.c, банк 33): показатели выбранного бойца, предметы в руках, нажатые кнопки
-static void draw_panel(void)
-{
-	bhud_t p;
-	uint8_t i = sel;
-	const unit_t *u = &units[i];
-	p.on = nsold && u->alive;
-	p.level = bv_level();
-	p.tu = u->tu; p.tu_max = u->tu_max; p.en = u->en; p.en_max = u->en_max;
-	p.hp = u->hp; p.hp_max = u->hp_max; p.stun = u->stun; p.mor = u->mor;
-	p.sol = u->sol; p.unit = i; p.kneel = u->kneel;
-	p.reserve = bt_reserve; p.res_kneel = bt_res_kneel;
-	p.page = pf_page;
-	hud_draw(&p);
-}
+// Панель (bhud.c, банк 33): показатели выбранного бойца, предметы в руках, нажатые кнопки; запись
+// панели из юнита — bpanel.c (банк 42: этот банк полон)
+#define draw_panel() bp_panel(nsold, sel, bt_reserve, bt_res_kneel, pf_page)
 
 // ---------------------------------------------------------------- ход сторон
 // BattlescapeGame::endTurn / SavedBattleGame::endTurn: X-COM -> пришельцы -> (мирные) -> X-COM,
@@ -693,14 +682,15 @@ static void hidden_show(uint8_t on)
 }
 
 // Конец боя (BattlescapeGame::checkForCasualties -> finishBattle): живых пришельцев или бойцов
-// не осталось, или миссию прервали — разбор (bdeb.c). 1 — бой кончился
+// не осталось, снесены цели MUST_DESTROY (BattlescapeGame.cpp:483: finishBattle(false)), или миссию
+// прервали — разбор (bdeb.c). 1 — бой кончился
 static uint8_t battle_end(uint8_t aborted)
 {
 	uint8_t xc, al = st_alive(nunits, &xc);
-	if (!aborted && al && xc) return 0;
+	if (!aborted && al && xc && ex_obj() != (OB_ALL | OB_MUST)) return 0;
 	debreq_t q;
 	q.page = pf_page; q.n = nunits; q.nsold = nsold; q.aborted = aborted; q.ufo = mis_ufo != 0xFFFF;
-	q.craft = mis_crew;
+	q.craft = mis_crew; q.dep = bt_dep;
 	// Многофазная миссия (finishBattle: nextStage и inExitArea — живые при победе, на END_POINT при
 	// прерывании): итог фазы копится, карта — следующей фазы, отряд — с собой (bstage.c)
 	uint16_t nx = st_next(bt_dep);
@@ -993,9 +983,9 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 {
 	if (id == SCR_DEBRIEFING) return deb_event(id, ev, arg);
 	if (id == SCR_MEDIKIT) return md_event(ev, arg);
-	if (id == SCR_BRIEFING) {
-		if (ev == EVT_BUTTON && !bt_intro) bt_intro = 1;   // в бою — сперва инвентарь и окно хода
-		return st_brief_event(ev, arg, bt_dep);
+	if (id == SCR_BRIEFING) {                // OK брифинга (не окна целей): в бою — сперва инвентарь и окно хода
+		if (st_brief_event(ev, arg, bt_dep) && !bt_intro) bt_intro = 1;
+		return 0;
 	}
 	if (id == SCR_NEXT_TURN) {
 		if (ev == EVT_BUTTON || ev == EVT_KEY) next_turn_close();
@@ -1068,6 +1058,12 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 			bv_pause();
 			marks_show(0, 0);
 			UI_GO(A_PUSH, SCR_NEXT_TURN);
+			break;
+		}
+		if (st_popup(bt_dep)) {              // цели снесены: окно objectivePopup (InfoboxOKState, bstage.c)
+			bv_snapshot();
+			marks_show(0, 0);
+			UI_GO(A_PUSH, SCR_BRIEFING);
 			break;
 		}
 		if (bz_u != 0xFF) {                  // берсерк: выстрел за такт, до 10; потом время 0

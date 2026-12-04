@@ -55,18 +55,20 @@ void st_specials(uint8_t page, uint16_t *cnt) __banked
 
 // Части НЛО на карте (DebriefingState.cpp:788-799, 1378-1392, 1446-1463): предметы со specialType > 1
 // — строкой каждый, в порядке правил; клетка — recoveryPoints; сплавы (ALIEN_ALLOYS, 10) — /10 у
-// НЛО, иначе /150; на склад базы корабля craft
-uint8_t st_recovery(uint8_t page, uint8_t ufo, uint16_t craft, strow_t *out, uint8_t max) __banked
+// НЛО, иначе /150; на склад базы корабля craft. Части цели миссии (nonRecoverType = objectiveType
+// развёртывания, :1372-1384) — не трофей
+uint8_t st_recovery(uint8_t page, uint8_t ufo, uint16_t craft, strow_t *out, uint8_t max, uint8_t skip) __banked
 {
 	uint16_t cnt[16];
 	rtab_t ti;
+	uint8_t sk = skip;                      // копия (SDCC 4.5: параметр-байт после вызовов)
 	st_specials(page, cnt);
 	if (!rtab_open(RES_RULE_ITEMS, &ti)) return 0;
 	uint8_t k = 0, b = NONE8;
 	if (craft < MAX_CRAFTS && ST->craft[(uint8_t)craft].type != NONE8) b = ST->craft[(uint8_t)craft].base;
 	for (uint16_t i = 0; i < ti.n && k < max; i++) {
 		uint8_t sp = (uint8_t)rtab_word(&ti, i, offsetof(r_items_t, special_type));
-		if (sp < 2 || sp > 15 || !cnt[sp]) continue;
+		if (sp < 2 || sp > 15 || !cnt[sp] || sp == sk) continue;
 		uint16_t n = cnt[sp], div = sp == 10 ? (ufo ? 10 : 150) : 1;
 		int16_t v = (int16_t)((int32_t)n * (int16_t)rtab_word(&ti, i, offsetof(r_items_t, recovery_points)) / div);
 		n /= div;
@@ -76,4 +78,36 @@ uint8_t st_recovery(uint8_t page, uint8_t ufo, uint16_t craft, strow_t *out, uin
 		if (b < MAX_BASES && i < MAX_ITEMS) ST->base[b].items[i] += n;
 	}
 	return k;
+}
+
+// BattlescapeGenerator::setupObjectives (BattlescapeGenerator.cpp:2995-3008): части пола, стен и
+// объекта с targetType == type по всей карте; первая клетка (x, y, z) — в at (сценарии)
+uint16_t st_objcount(uint8_t page, uint8_t type, uint8_t *at) __banked
+{
+	uint8_t m[32], buf[128];
+	uint8_t ty = type;                       // копия (SDCC 4.5: параметр-байт после вызовов)
+	memset(m, 0, sizeof m);                  // части миссии с этим targetType
+	for (uint16_t p = 1; p < 256; p++)
+		if (special(page, (uint8_t)p) == ty) m[p >> 3] |= (uint8_t)(1 << (p & 7));
+	far_t c = mapgen_cells();
+	uint8_t sx = (uint8_t)mapgen_sx(), sy = (uint8_t)mapgen_sy();
+	uint16_t n = 0, i = 0, all = (uint16_t)sx * sy * mapgen_sz();
+	while (i < all) {                        // клетки — по 32 за чтение, 4 части в каждой
+		uint8_t k = all - i > 32 ? 32 : (uint8_t)(all - i);
+		far_read(c, buf, (uint16_t)k * 4);
+		for (uint8_t j = 0; j < (uint8_t)(k * 4); j++) {
+			uint8_t p = buf[j];
+			if (!(m[p >> 3] & (uint8_t)(1 << (p & 7)))) continue;
+			if (!n) {
+				uint16_t cc = i + (j >> 2);
+				at[0] = (uint8_t)(cc % sx);
+				at[1] = (uint8_t)(cc / sx % sy);
+				at[2] = (uint8_t)(cc / ((uint16_t)sx * sy));
+			}
+			n++;
+		}
+		c += (uint16_t)k * 4;
+		i += k;
+	}
+	return n;
 }

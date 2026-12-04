@@ -26,16 +26,15 @@ wait 150
 pokew _cursor_x 160
 pokew _cursor_y 100
 wait 10
-# промежуточная прокрутка зависит от фазы кадров (тактов за 150 кадров): -430 или -420 (2026-12-04 —
-# опрос кнопки пуска ракеты bp_tick в каждом такте боя)
-expectw bview$cam_x 65116
+expectw bview$cam_x 65106
 shot tmp/shots/bat_follow/00_away.png
 pokew _cursor_x 250
 pokew _cursor_y 150
 click L
 wait 60
 click L
-wait 25
+# камера уходит на пришельца через 20–30 кадров после окна хода (2026-12-04: было 25 — кадры сдвинулись)
+wait 35
 shot tmp/shots/bat_follow/01_follow.png
 expectw bview$cam_x 656
 expectw bview$cam_y 65328

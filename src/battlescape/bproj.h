@@ -27,4 +27,7 @@ void bp_clear(void) __banked;
 // Полёт по точкам (ba_fire, банк 37; время и обойма уже потрачены) и взрыв в конце
 void bp_launch(const bashot_t *a) __banked;
 
+// Панель боя по юниту i (bpanel.c, банк 42; бывший draw_panel экрана боя): nsold — бойцов (0 — пусто)
+void bp_panel(uint8_t nsold, uint8_t i, uint8_t reserve, uint8_t res_kneel, uint8_t page) __banked;
+
 #endif

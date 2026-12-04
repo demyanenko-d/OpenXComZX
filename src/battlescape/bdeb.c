@@ -7,8 +7,10 @@
 // (только если поле осталось за отрядом), погибший боец — минус value, отряд не вернулся — корабль
 // потерян; мирный житель: убит пришельцами (или бой проигран) — минус value, отрядом — минус
 // value + 2·(value/3), спасён — value; прервали — боец вне корабля пропал без вести (минус value).
-// Итог кампании — campaign() ниже. Чего нет: второй страницы (рост характеристик бойцов), частей
-// НЛО на карте.
+// Цели миссии (:806, 822-833, 1104-1137, 1340-1432): прервали, но цели снесены (allObjectivesDestroyed) —
+// успех; строки objectiveComplete / objectiveFailed развёртывания с очками. Мирные прошлых фаз —
+// по итогу всей миссии (nextStage ставит их в goToTimeOut, разбор считает живых спасёнными или
+// убитыми). Итог кампании — campaign() ниже. Чего нет: второй страницы (рост характеристик бойцов).
 #include <stdint.h>
 #include <string.h>
 #include <stddef.h>
@@ -29,22 +31,26 @@
 #include "bdeb.h"
 #include "bact.h"
 #include "bstage.h"
+#include "bexpl.h"
 
-#define DS_MAX 10                        // постоянные строки; за ними — части НЛО (specialType)
-#define DS_ALL 22
+#define DS_MAX 12                        // постоянные строки; за ними — части НЛО (specialType)
+#define DS_ALL 24
 typedef struct { uint16_t str; uint8_t qty; int16_t score; } dstat_t;
-// Память банка (tools/build.ps1 ram = #B000)
-static dstat_t __at(0xB000) ds[DS_ALL];  // строки в порядке _stats оригинала (до #B06E)
-static uint8_t __at(0xB080) ds_n;
-static uint16_t __at(0xB081) d_title;
-static int16_t __at(0xB083) d_total;
-static uint8_t __at(0xB085) d_page;      // 1 — окно повышений (PromotionsState) вместо разбора
-static uint8_t __at(0xB086) d_prom;      // повышенных в этой миссии
+// Память банка (tools/build.ps1 ram = #B800; до #B800 — код)
+static dstat_t __at(0xB800) ds[DS_ALL];  // строки в порядке _stats оригинала (до #B878)
+static uint8_t __at(0xB880) ds_n;
+static uint16_t __at(0xB881) d_title;
+static int16_t __at(0xB883) d_total;
+static uint8_t __at(0xB885) d_page;      // 1 — окно повышений (PromotionsState) вместо разбора
+static uint8_t __at(0xB886) d_prom;      // повышенных в этой миссии
+// #B887 — DEB_ACC (bdeb.h)
+static uint8_t __at(0xB888) cv_n;        // живые мирные прошлых фаз (goToTimeOut): сколько и их value
+static int16_t __at(0xB889) cv_v;
 static const uint16_t rank_str[6] = { STR_ROOKIE, STR_SQUADDIE, STR_SERGEANT, STR_CAPTAIN, STR_COLONEL, STR_COMMANDER };
 
 static const uint16_t ds_str[DS_MAX] = {
 	STR_ALIENS_KILLED, STR_ALIEN_CORPSES_RECOVERED, STR_LIVE_ALIENS_RECOVERED,
-	STR_ALIEN_ARTIFACTS_RECOVERED, STR_CIVILIANS_KILLED_BY_ALIENS, STR_CIVILIANS_KILLED_BY_XCOM_OPERATIVES,
+	STR_ALIEN_ARTIFACTS_RECOVERED, 0, 0, STR_CIVILIANS_KILLED_BY_ALIENS, STR_CIVILIANS_KILLED_BY_XCOM_OPERATIVES,
 	STR_CIVILIANS_SAVED, STR_XCOM_OPERATIVES_KILLED, STR_XCOM_OPERATIVES_MISSING_IN_ACTION,
 	STR_XCOM_CRAFT_LOST,
 };
@@ -52,12 +58,14 @@ static const uint16_t ds_str[DS_MAX] = {
 #define D_CORPSE 1
 #define D_LIVE   2
 #define D_ART    3
-#define D_CIV_A  4
-#define D_CIV_X  5
-#define D_CIV_OK 6
-#define D_XKIA   7
-#define D_MIA    8
-#define D_CRAFT  9
+#define D_OBJ_OK 4                       // objectiveComplete, objectiveFailed — строки развёртывания
+#define D_OBJ_NO 5
+#define D_CIV_A  6
+#define D_CIV_X  7
+#define D_CIV_OK 8
+#define D_XKIA   9
+#define D_MIA    10
+#define D_CRAFT  11
 
 // Запись i — упавший в бою предмет (BI_DROP) и не труп: 1 — да, сама запись — в *b
 static uint8_t dropped(const debreq_t *q, uint16_t i, bitem_t *b, const rtab_t *ti)
@@ -218,21 +226,22 @@ static void loot(const debreq_t *q)
 	}
 }
 
-static void campaign(const debreq_t *q, uint8_t alive_x, uint8_t success)
+// field — поле за отрядом (трофеи), kb — база пришельцев уничтожена
+static void campaign(const debreq_t *q, uint8_t alive_x, uint8_t field, uint8_t kb)
 {
 	uint8_t c = (uint8_t)q->craft;
 	craft_t *cr = &ST->craft[c];
 	if (cr->type == NONE8) return;
 	uint8_t dk = cr->dest_kind, di = cr->dest;
 	geo_t pos = cr->pos;
-	if (success) loot(q);
+	if (field) loot(q);
 	if (alive_x) craft_return(c);                             // returnToBase: цель кораблю меняет — взята раньше
 	if (dk == DK_SITE && di < MAX_SITES && ST->site[di].id) { ST->site[di].id = 0; ST->nsites--; }
 	if (dk == DK_UFO && di < MAX_UFOS && ST->ufo[di].type != NONE8) {
 		if (ST->ufo[di].status == US_LANDED && (q->aborted || !alive_x)) ST->ufo[di].secs = 5;
 		else ufo_free(di);
 	}
-	if (dk == DK_ALIENBASE && success && di < MAX_ALIEN_BASES) {   // база пришельцев уничтожена (:1104-1137):
+	if (dk == DK_ALIENBASE && kb && di < MAX_ALIEN_BASES) {   // база пришельцев уничтожена (:1104-1137):
 		ST->abase[di].id = 0;                    //   её миссии снабжения — без базы (ClearAlienBase)
 		for (uint8_t m = 0; m < MAX_MISSIONS; m++) if (ST->mission[m].abase == di) ST->mission[m].abase = NONE8;
 	}
@@ -266,18 +275,21 @@ static void campaign(const debreq_t *q, uint8_t alive_x, uint8_t success)
 static void ds_reset(void)
 {
 	if (DEB_ACC) return;
+	cv_n = 0; cv_v = 0;
 	for (uint8_t k = 0; k < DS_ALL; k++) { ds[k].str = k < DS_MAX ? ds_str[k] : 0; ds[k].qty = 0; ds[k].score = 0; }
 }
 
-// Части НЛО на карте — строки за постоянными (bstage.c st_recovery: подсчёт, склад базы)
-static void recovery(const debreq_t *q)
+// Части НЛО на карте — строки за постоянными (bloot.c st_recovery: подсчёт, склад базы); части
+// типа skip (цели миссии) — нет
+static void recovery(const debreq_t *q, uint8_t skip)
 {
-	strow_t r[DS_ALL - DS_MAX];                  // на стеке: память банка 37 банку 32 не видна
-	uint8_t n = st_recovery(q->page, q->ufo, q->craft, r, DS_ALL - DS_MAX);
+	strow_t r[DS_ALL - DS_MAX];                  // на стеке: память банка 37 банку 40 не видна
+	uint8_t n = st_recovery(q->page, q->ufo, q->craft, r, DS_ALL - DS_MAX, skip);
 	memcpy(&ds[DS_MAX], r, (uint16_t)n * sizeof r[0]);
 }
 
-// Очки по юнитам с i0 и упавшим предметам (prepareDebriefing); success — поле за отрядом
+// Очки по юнитам с i0 и упавшим предметам (prepareDebriefing); success — поле за отрядом; i0 > 0 —
+// конец фазы: живые мирные — до итога миссии (cv_n, cv_v)
 static void score(const debreq_t *q, uint8_t success, uint8_t i0)
 {
 	rtab_t tu, ti, ta;
@@ -291,7 +303,8 @@ static void score(const debreq_t *q, uint8_t success, uint8_t i0)
 		if (f == FACTION_NEUTRAL) {              // мирный (:1199-1205, :1291-1302)
 			int16_t value = u.type < tu.n ? (int16_t)rtab_word(&tu, u.type, offsetof(r_units_t, value)) : 0;
 			if (u.alive || u.hp) {               // жив (оглушённый — тоже): бой проигран — погиб
-				if (success) add_stat(D_CIV_OK, value);
+				if (i0) { cv_n++; cv_v += value; }   // фаза: судьба — по итогу миссии (:1291-1302)
+				else if (success) add_stat(D_CIV_OK, value);
 				else add_stat(D_CIV_A, -value);
 			} else if (u.done) add_stat(D_CIV_X, -value - 2 * (value / 3));   // убит отрядом
 			else add_stat(D_CIV_A, -value);
@@ -358,8 +371,15 @@ void deb_start(const debreq_t *q) __banked
 		}
 		if (u.alive) alive_x++;
 	}
-	uint8_t success = !q->aborted && alive_x;
-	score(q, success, 0);
+	uint8_t field = !q->aborted && alive_x;      // поле за отрядом: трофеи, мирные спасены (:1291-1302)
+	uint8_t obj = ex_obj() & OB_ALL;             // allObjectivesDestroyed (bexpl.c)
+	// успех (:806): не прервали или снесли цели; отряд не вернулся (lostCraft :1305-1318) — провал
+	uint8_t success = alive_x && (!q->aborted || obj);
+	score(q, field, 0);
+	if (cv_n) {                                  // живые мирные прошлых фаз — по итогу всей миссии
+		if (field) { ds[D_CIV_OK].qty += cv_n; ds[D_CIV_OK].score += cv_v; }
+		else { ds[D_CIV_A].qty += cv_n; ds[D_CIV_A].score -= cv_v; }
+	}
 	if (!alive_x) {                              // отряд не вернулся: корабль потерян — минус crafts.score
 		int16_t sc = 0;
 		rtab_t tc;
@@ -368,10 +388,28 @@ void deb_start(const debreq_t *q) __banked
 		add_stat(D_CRAFT, -sc);
 	}
 	uint8_t ab = q->craft < MAX_CRAFTS && ST->craft[(uint8_t)q->craft].dest_kind == DK_ALIENBASE;   // цель — база пришельцев
+	uint8_t kb = ab && (field || obj);           // база уничтожена (:1104-1137)
+	// Цели миссии — строки развёртывания с очками (:822-833): база пришельцев уничтожена —
+	// objectiveComplete (:1127-1130); прочие (не НЛО): успех — objectiveComplete (escapeType нет —
+	// одна, :1343-1365), провал (не потеря корабля) — objectiveFailed (:1424-1432)
+	int8_t ot = -1;
+	rtab_t td;
+	if (q->dep != 0xFFFF && rtab_open(RES_RULE_ALIENDEPLOYMENTS, &td) && q->dep < td.n) {
+		r_alienDeployments_t d;
+		rtab_get(&td, q->dep, &d);
+		ot = d.objective_type;
+		ds[D_OBJ_OK].str = d.objective_complete_str;
+		ds[D_OBJ_NO].str = d.objective_failed_str;
+		uint8_t k = 0xFF;
+		if (ab) { if (kb) k = D_OBJ_OK; }
+		else if (!q->ufo) k = success ? D_OBJ_OK : alive_x ? D_OBJ_NO : 0xFF;
+		if (k != 0xFF && ds[k].str != NOSTR)
+			add_stat(k, k == D_OBJ_OK ? d.objective_complete_score : d.objective_failed_score);
+	}
 	if (success) d_title = q->ufo ? STR_UFO_IS_RECOVERED : ab ? STR_ALIEN_BASE_DESTROYED : STR_ALIENS_DEFEATED;
 	else if (!alive_x) d_title = STR_CRAFT_IS_LOST;
 	else d_title = q->ufo ? STR_UFO_IS_NOT_RECOVERED : ab ? STR_ALIEN_BASE_STILL_INTACT : STR_TERROR_CONTINUES;
-	if (success) recovery(q);                    // части НЛО: поле за отрядом
+	if (field) recovery(q, (uint8_t)ot);         // части НЛО: поле за отрядом (не прервали), кроме целей
 	ds_n = 0;                                    // ненулевые строки — подряд в начало
 	d_total = 0;
 	for (uint8_t k = 0; k < DS_ALL; k++) {
@@ -380,7 +418,7 @@ void deb_start(const debreq_t *q) __banked
 		ds[ds_n++] = ds[k];
 	}
 	d_page = d_prom = 0;
-	if (q->craft < MAX_CRAFTS) campaign(q, alive_x, success);
+	if (q->craft < MAX_CRAFTS) campaign(q, alive_x, field, kb);
 }
 
 // k-й повышенный солдат (порядок записей), #FF — нет

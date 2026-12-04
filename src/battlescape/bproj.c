@@ -51,6 +51,24 @@ uint8_t bp_shot(const bashot_t *a, const shot_t *s) __banked
 	return 1;
 }
 
+// Граната b (запись a) взрывается: со склада (removeItem) — и ExplosionBState в середине клетки на высоте
+// z · 24 ∓ T_Level (up — знак «+», как у бесконтактной); автора взрыва (getPreviousOwner) у нас нет
+static void det(const exreq_t *q, far_t a, const bitem_t *b, uint8_t up)
+{
+	far_fill(a, BI_NONE, 1);
+	fl_rebuild(q->page);
+	bv_sync(q->n);
+	bv_cell(b->x, b->y, b->z);
+	uint8_t c[4];
+	far_read(q->cells + ((uint32_t)((uint16_t)b->z * q->sy + b->y) * q->sx + b->x) * 4, c, 4);
+	int8_t tl = c[0] ? (int8_t)far_byte(FAR(q->page, PF_TLEVEL) + c[0]) : 0;
+	if (c[3]) { int8_t o = (int8_t)far_byte(FAR(q->page, PF_TLEVEL) + c[3]); if (o < tl) tl = o; }
+	int16_t p[3];
+	p[0] = (int16_t)b->x * 16 + 8; p[1] = (int16_t)b->y * 16 + 8;
+	p[2] = (int16_t)b->z * 24 + (up ? tl : -tl);
+	ex_item(q, p, b->item, 0xFF);
+}
+
 // Бесконтактная граната взведена — таймер 0 (rounds 1, bitems.h; ActionMenuState взводит её сразу на 0).
 // Записи предметов перебираются раз за проверку (кандидаты рядом с юнитом), порядок клеток — по кандидатам
 #define CAND_MAX 8
@@ -86,22 +104,41 @@ uint8_t bp_prox(const exreq_t *q, uint8_t u) __banked
 						far_t a = tb + (uint16_t)cand[k] * sizeof b;
 						far_read(a, &b, sizeof b);
 						if (b.x != (uint8_t)(v.x + x + tx) || b.y != (uint8_t)(v.y + y + ty)) continue;
-						far_fill(a, BI_NONE, 1);     // removeItem
-						fl_rebuild(q->page);
-						bv_sync(q->n);
-						bv_cell(b.x, b.y, b.z);
 						bv_walk_done();              // идущий — стойкой (шаг кончился)
-						// точка — z · 24 + T_Level клетки (:2155; у гранат конца хода знак другой, :385)
-						uint8_t c[4];
-						far_read(q->cells + ((uint32_t)((uint16_t)b.z * q->sy + b.y) * q->sx + b.x) * 4, c, 4);
-						int8_t tl = c[0] ? (int8_t)far_byte(FAR(q->page, PF_TLEVEL) + c[0]) : 0;
-						if (c[3]) { int8_t o = (int8_t)far_byte(FAR(q->page, PF_TLEVEL) + c[3]); if (o < tl) tl = o; }
-						int16_t p[3];
-						p[0] = (int16_t)b.x * 16 + 8; p[1] = (int16_t)b.y * 16 + 8; p[2] = (int16_t)b.z * 24 + tl;
-						ex_item(q, p, b.item, 0xFF); // getPreviousOwner — у нас не хранится
+						det(q, a, &b, 1);            // z · 24 + T_Level (:2155)
 						return 1;
 					}
 	return 0;
+}
+
+// BattlescapeGame::endTurn (BattlescapeGame.cpp:374-416): гранаты на земле с таймером 0 взрываются по
+// одной (камера на взрыв), точка — z · 24 − T_Level (:385); таймеры остальных гранат — на ход меньше
+// (:410-416). Вынесено из bexpl.c (банк 39 полон)
+uint8_t ex_turn(const exreq_t *q) __banked
+{
+	rtab_t t;
+	bitem_t b;
+	uint8_t any = 0;
+	far_t tb = FAR(q->page + 1, TL_BITEMS);
+	if (!rtab_open(RES_RULE_ITEMS, &t)) return 0;
+	for (uint16_t i = 0; i < BI_MAX; i++) {  // горячие гранаты на земле
+		far_t a = tb + i * sizeof b;
+		far_read(a, &b, sizeof b);
+		if (b.owner != BI_GROUND || b.rounds != 1 || b.item >= t.n) continue;
+		if ((uint8_t)rtab_word(&t, b.item, offsetof(r_items_t, battle_type)) != BT_GRENADE) continue;
+		det(q, a, &b, 0);
+		any = 1;
+	}
+	for (uint16_t i = 0; i < BI_MAX; i++) {  // таймеры прочих — на ход меньше
+		far_t a = tb + i * sizeof b;
+		far_read(a, &b, sizeof b);
+		if (b.owner == BI_NONE || b.rounds < 2 || b.item >= t.n) continue;
+		uint8_t bt = (uint8_t)rtab_word(&t, b.item, offsetof(r_items_t, battle_type));
+		if (bt != BT_GRENADE && bt != BT_PROXIMITYGRENADE) continue;
+		b.rounds--;
+		far_write(a, &b, sizeof b);
+	}
+	return any;
 }
 
 // ---------------------------------------------------------------- пуск ракеты (BA_LAUNCH)

@@ -46,7 +46,7 @@ uint16_t ba_fire(bafire_t *q) __banked;
 #define EXP_BRAVE  4           // устоял от паники (prepareNewTurn)
 #define EXP_KILLS  5           // убил (updateGeoscapeStats: kills)
 #define EXP_N      6
-#define BA_XP ((uint8_t *)0xB100)   // MAX_UNITS x EXP_N — только код банка 37
+#define BA_XP ((uint8_t *)0xB900)   // MAX_UNITS x EXP_N — только код банка 37
 void ba_exp(uint8_t unit, uint8_t kind) __banked;
 void ba_exp_reset(void) __banked;
 // Бегство паникующего i: путь (до max шагов) в path — Win1 или стек; вернёт число шагов

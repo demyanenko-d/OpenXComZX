@@ -43,9 +43,9 @@ shot tmp/shots/bat_he/3_blast.png
 wait 500
 shot tmp/shots/bat_he/4_after.png
 expect *scr_battle$pf_page:6D08 7
-# боец 1 убит (alive #38B4, здоровье #38B8), выжжено 37 клеток; опыта за своего нет (EE:3100)
+# боец 1 убит (alive #38B4, здоровье #38B8), выжжено 37 клеток; опыта за своего нет (EE:3900)
 expect 4E:38B4 0
 expect 4E:38B8 0
 expect 8D:3D30 37
-expect EE:3100 0
+expect EE:3900 0
 exit 0
