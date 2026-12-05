@@ -17,6 +17,7 @@
 #include "game.h"
 #include "scrdef.h"
 #include "../../battlescape/blight.h"
+#include "sfx.h"
 
 static char t1[80], t2[80];
 
@@ -127,7 +128,7 @@ static void bd_step(void)
 	if (!bd_cycles) { bd_cycles = 1; ui_dirty(2); return; }   // «Base defenses initiated»
 	switch (bd_action) {
 	case BD_DESTROY:
-		if (!bd_expl) bd_add(BDR_DEAD);
+		if (!bd_expl) { bd_add(BDR_DEAD); sfx_const(SFX_GEO, SC_UFO_EXPLODE); }   // BaseDefenseState.cpp:140
 		if (++bd_expl == 3) bd_action = BD_END;
 		return;
 	case BD_END:                                 // OK видна
@@ -150,6 +151,8 @@ static void bd_step(void)
 		bd_action = BD_FIRE;
 		return;
 	case BD_FIRE:
+		rtab_open(RES_RULE_FACILITIES, &t);         // :188 — звук постройки
+		sfx_play(SFX_GEO, (int16_t)rtab_word(&t, type, offsetof(r_facilities_t, fire_sound)));
 		bd_row[r].fire = 1;
 		ui_dirty_row(1, r);
 		bd_wait = 17;
@@ -160,6 +163,7 @@ static void bd_step(void)
 		rtab_open(RES_RULE_FACILITIES, &t);
 		rtab_get(&t, type, &f);
 		uint8_t hit = rng_percent(f.hit_ratio);
+		if (hit) sfx_play(SFX_GEO, f.hit_sound);   // :200
 		bd_row[r].res = hit ? 2 : 1;
 		ui_dirty_row(1, r);
 		ufo_t *u = &ST->ufo[ctx.ufo];

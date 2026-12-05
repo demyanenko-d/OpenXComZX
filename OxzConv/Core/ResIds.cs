@@ -58,6 +58,8 @@ namespace OxzConv
 			S("TERRAINS", 0x01D0); S("MAPSCRIPTS", 0x01D1); S("DEPLOYS", 0x01D2); S("LOFTEMPS", 0x01D3);
 			// листы спрайтов брони X-COM: их движок грузит по имени сам (остальные — по правилам)
 			S("UNIT_XCOM_0", 0x01D8); S("UNIT_TDXCOM_0", 0x01D9);
+			// звуковые эффекты (SFX.PAK на SD, SoundFx.cs): наборы OpenXcom и номера служебных звуков
+			S("SFX", 0x01E0); S("SFXCONST", 0x01E1);
 			// строить после заполнения: инициализаторы полей выполняются раньше тела конструктора
 			staticMap = Static.ToDictionary(kv => kv.Key.ToUpperInvariant(), kv => kv.Value);
 		}

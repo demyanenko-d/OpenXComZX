@@ -25,7 +25,7 @@ function Res([string]$rel) {
 function IsLocal([string]$rel) { return ($shared -eq $root -or (Test-Path (Join-Path $root $rel))) }
 
 $KERNEL_PAGE = '0x04'; $DATA_PAGE = '0x05'
-$CODE_LOC = '0x0100'; $CODE_END = '0x2000'   # общий код в Win0 (занято до #1CC7, запас — десятки байт)
+$CODE_LOC = '0x0100'; $CODE_END = '0x2200'   # общий код в Win0 (до #2000 было занято до #1FBE; +512 байт — проигрыватель эффектов sfx_s.s)
 $DATA_LOC = '0x4000'; $DATA_END = '0x7C00'   # данные в Win1
 $DMABUF_LOC = '0x7C00'; $DMABUF_END = '0x7FE0' # буферы DMA (чётная база); #7FE0-#7FF0 — заглушка входа
 $ENTRY = '0x7FE0'; $STACK_TOP = '0x3EF0'   # впритык под векторы IM2 (#3EFB)
@@ -33,11 +33,11 @@ $ENTRY = '0x7FE0'; $STACK_TOP = '0x3EF0'   # впритык под вектор�
 # читать кольцо ему неоткуда. Ниже #3010 — стек ядра: в геоскейпе он проседает на два
 # килобайта, до кольца остаётся меньше полутора, поэтому в прерывании стоит сторож
 # (crt0.s, STACK_GUARD). Вынести кольцо в свою страницу — 14 §todo.
-$MUSIC_LOC = '0x2000'; $MUSIC_END = '0x3010'
+$MUSIC_LOC = '0x2200'; $MUSIC_END = '0x3010'   # кольцо 3584 байта (было 4096 с #2000)
 $RES_PAGE = 0x50; $RES_LAST = 0x8C          # пакеты данных (map.h RES_PAGE..RES_LAST; #8D — банк 39, #8E–#8F — банки кода 33–34, #90–#AF — холсты боя)
 
 # Общий код (Win0): ассемблер ядра и C-модули без банка.
-$asm_common = @('kernel\win0\crt0', 'kernel\win0\bank', 'kernel\dmabuf', 'kernel\win0\glyph', 'kernel\win0\mul32', 'kernel\win0\div32', 'kernel\sd', 'kernel\win0\pages', 'kernel\win0\far', 'kernel\win0\res', 'kernel\win0\dbg', 'kernel\win0\input', 'kernel\win0\music_s', 'kernel\win0\scrutil', 'kernel\win0\text')   # crt0 — первым: порядок областей; kernel\win0 — код окна 0; dmabuf (буферы DMA в Win1) и sd (код в банке 12) — ассемблер ядра вне Win0
+$asm_common = @('kernel\win0\crt0', 'kernel\win0\bank', 'kernel\dmabuf', 'kernel\win0\glyph', 'kernel\win0\mul32', 'kernel\win0\div32', 'kernel\sd', 'kernel\win0\pages', 'kernel\win0\far', 'kernel\win0\res', 'kernel\win0\dbg', 'kernel\win0\input', 'kernel\win0\music_s', 'kernel\win0\sfx_s','kernel\win0\scrutil', 'kernel\win0\text')   # crt0 — первым: порядок областей; kernel\win0 — код окна 0; dmabuf (буферы DMA в Win1) и sd (код в банке 12) — ассемблер ядра вне Win0
 $c_common   = @()   # Win0 — только ассемблер (14_todo.md §1.3)
 
 # Банки кода (Win2): номер -> физическая страница и файлы C.
@@ -54,7 +54,7 @@ $banks = @(
     @{ n = 9; page = 0x38; files = @('geoscape\base\scr_lab', 'battlescape\bsave', 'kernel\bios'); ram = 0xBF00 }   # исследования: окна; сохранение боя (bsave.c, 12 §3.2; с #BF00 — чем собрана карта); служба BIOS (bios.c) — для save.c и bsave.c
     @{ n = 10; page = 0x39; files = @('geoscape\base\scr_craft', 'geoscape\base\scr_inv2'); ram = 0xBF00 }   # корабль и снаряжение; инвентарь — вспомогательное (scr_inv2.c: банк 27 полон; с #BF00 — кадр значка гранаты)
     @{ n = 11; page = 0x3A; files = @('kernel\gfx', 'kernel\cursor', 'kernel\boot'); ram = 0xBC00 }   # графика, опрос ввода, запуск; с #BC00 — свободно (была палитра вспышки взрыва — теперь crt0.s), с #BF00 — фон под всплывающими окнами (gfx.c)
-    @{ n = 12; page = 0x3B; files = @('kernel\fat', 'kernel\sdres', 'kernel\music'); ram = 0xBB00 }   # музыка: состояние плеера с #BF00, каталог и кэш SD (sdres.c) — с #BB00
+    @{ n = 12; page = 0x3B; files = @('kernel\fat', 'kernel\sdres', 'kernel\music', 'kernel\sfx'); ram = 0xBB00 }   # музыка и запуск звуковых эффектов (sfx.c): состояние плеера с #BF00, каталог и кэш SD (sdres.c) — с #BB00
     @{ n = 13; page = 0x3C; files = @('common\scr_ufop') }
     @{ n = 14; page = 0x3E; files = @('test\bank_a', 'test\mathtest', 'kernel\sddiag', 'battlescape\bbase'); ram = 0xB000 }   # служебный: самотест джампера, диагностика SD (с #B000 — её результаты); оборона базы X-COM — снаряжение со склада (bbase.c, 26 §5: банки боя полны)
     @{ n = 15; page = 0x3F; files = @('test\bank_b', 'common\screens', 'battlescape\bequip', 'battlescape\breact'); ram = 0xB000 }   # самотест джампера; диспетчер экранов (зовёт ui.c; банк 1 переполнился); снаряжение боя из груза корабля и пришельцам (bequip.c; с #B300 — его рабочая память); огонь в ответ и помощники ИИ (breact.c, из банка 36)
@@ -89,7 +89,7 @@ $banks = @(
 
 # Пакеты данных игры: выход конвертера OxzConv (tmp\sd\OXZ\<игра>), вшиваются в SPG.
 # MCD — наборы частей карт, террейны и mapScripts для генератора миссий (16 §3)
-$packs = @('PAL', 'LANG', 'RULES', 'MCD', 'GEO')   # GEO — последним: в бою его страницы отданы бою, поиск ресурсов его пропускает (res.h GEO_PACK)
+$packs = @('PAL', 'LANG', 'RULES', 'MCD', 'SFX', 'GEO')   # SFX — звуковые эффекты, одна страница (sfx.c); GEO — последним: в бою его страницы отданы бою, поиск ресурсов его пропускает (res.h GEO_PACK)
 
 function Invoke-Tool([string]$exe, [string[]]$argv) {
     # Вывод перехватывается ради предупреждения SDCC 112 (неявное объявление функции): в банке
@@ -146,7 +146,9 @@ $utf8 = New-Object System.Text.UTF8Encoding $false
 # конвертера переписываются каждый раз), флаги, игра. Состояние прошлой удачной сборки —
 # tmp\build\inc_state.txt (пишется после компоновки). -Full — собрать всё заново.
 $sha = [System.Security.Cryptography.SHA1]::Create()
-$hdrs = @(Get-ChildItem $src -Recurse -File -Include *.h, *.inc) + @(Get-ChildItem $gen -File -Include *.h -ErrorAction SilentlyContinue)
+# (заголовки конвертера — маской в пути: -Include без -Recurse не находит ничего, и смена rules.h
+# раньше не пересобирала модули со старым размером записей)
+$hdrs = @(Get-ChildItem $src -Recurse -File -Include *.h, *.inc) + @(Get-ChildItem (Join-Path $gen '*.h') -File -ErrorAction SilentlyContinue)
 $hsb = New-Object System.Text.StringBuilder
 [void]$hsb.Append($Game + '|' + ($cflags -join ' ') + '|')
 foreach ($h in ($hdrs | Sort-Object FullName)) {

@@ -50,6 +50,7 @@ namespace OxzConv
 			BattleUi();
 			BattleMaps();
 			MusicStep();
+			SfxStep();
 			Lang();
 			Cutscenes();
 			Rules();
@@ -381,6 +382,31 @@ namespace OxzConv
 		// ------------------------------------------------------------ музыка (MUSIC.PAK)
 		// ADLIB.CAT (+ AINTRO.CAT у UFO за его концом) -> покадровый поток OPL3.
 		// Номер ресурса = #0300 + номер типа в Data/music_types.txt.
+		// ------------------------------------------------------------ звуковые эффекты (SoundFx.cs)
+		void SfxStep()
+		{
+			var sets = SoundFx.LoadSets(gfs, ox, RuleFolder, Game == "TFTD", out var consts);
+			if (sets.Count == 0) return;
+			var pak = new PakWriter(Game);
+			// пакет вшивается в SPG одной страницей: блоб с запасом под заголовок и каталог пакета
+			var blob = SoundFx.EncodeAll(sets, 15 * 1024, out int maxF, out int nSnd);
+			pak.Add(ids.Id("SFX"), ResType.Blob, blob, SoundFx.SetNames.Length);
+			pak.Add(ids.Id("SFXCONST"), ResType.Blob, consts.Select(c => (byte)(c < 0 || c > 254 ? 255 : c)).ToArray(), consts.Length);
+			var r = pak.Write(Path.Combine(OutDir, "SFX.PAK"));
+			report.Add($"SFX.PAK: {string.Join(", ", sets.Select(kv => kv.Key + " " + kv.Value.Count))}; {nSnd} distinct sounds, max {maxF} frames, {Kb(r.bytes)} KB");
+			if (prevDir == null) return;
+			string pdir = Path.Combine(prevDir, "sfx");
+			Directory.CreateDirectory(pdir);
+			foreach (var kv in sets)
+			{
+				var sounds = kv.Value.Select(p => SoundFx.Analyse(p).Take(maxF).ToList()).ToList();
+				string name = "SFX_" + kv.Key.Replace(".CAT", "");
+				for (int i = 0; i < sounds.Count; i++)
+					if (sounds[i].Count > 0) SoundFx.Preview(Path.Combine(pdir, $"{name}_{i:D3}.wav"), sounds[i]);
+				File.WriteAllLines(Path.Combine(pdir, name + ".txt"), sounds.Select((sd, i) => $"{i,3} {sd.Count,3}: " + string.Join(" ", sd.Take(16).Select(q => $"{q.vol}{(q.tone ? "T" + q.tp : "")}{(q.noise ? "N" + q.np : "")}"))));
+			}
+		}
+
 		void MusicStep()
 		{
 			if (!gfs.Has("SOUND/ADLIB.CAT")) return;

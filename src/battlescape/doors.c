@@ -11,6 +11,7 @@
 #include "pathfind.h"
 #include "loader.h"
 #include "doors.h"
+#include "sfx.h"
 
 #define AN_MAX 4                         // створок в движении разом (дверь и соседние)
 uint8_t door_an_n;                            // сколько створок едет (обнуляет загрузка миссии, loader.c)
@@ -148,6 +149,7 @@ uint8_t doors_close_ufo(const dmap_t *m, uint8_t *list, uint8_t maxcells) __bank
 	k = 0;
 	far_write(FAR(m->page, PF_UFOOPEN), &k, 1);
 	door_an_n = 0;                            // закрылись — ехать нечему
+	if (n) sfx_batc(SC_SLIDING_CLOSE);        // BattlescapeGame.cpp:367-369 (у TFTD звука нет)
 	return n;
 }
 
@@ -223,6 +225,7 @@ uint8_t door_open(const dmap_t *m, uint8_t x, uint8_t y, uint8_t z, uint8_t dir,
 		if (cost == 255) cost = 0;
 		if (tu < cost) return 1;
 		door_swap(m, (uint8_t)cx, (uint8_t)cy, z, slot, t, alt, as, list, maxcells, &cnt);
+		sfx_batc(as & 0x80 ? SC_SLIDING_DOOR : SC_DOOR);   // UnitWalkBState.cpp:360-364
 		if (as & 0x80) door_adjacent(m, (uint8_t)cx, (uint8_t)cy, z, slot, list, maxcells, &cnt);
 		*spent = cost;
 		return cnt ? 0 : 2;

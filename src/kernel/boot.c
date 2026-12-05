@@ -15,6 +15,7 @@
 #include "ui.h"
 #include "game.h"
 #include "screens.h"
+#include "sfx.h"
 #include "rules.h"      // сгенерирован OxzConv; _Static_assert проверяют размеры записей таблиц
 #include "../test/banktest.h"
 
@@ -99,6 +100,7 @@ void boot(void) __banked
 	input_on = 1;
 	opt.music = 1;
 	opt.sfx = 1;
+	sfx_init();                         // эффекты: чип по режиму звука (sfx.c)
 
 	// 14 МГц, кэш окон 0-2 (Win3 — экран и дальние данные, DMA туда пишет)
 	TS_SYSCONFIG = SYSCONF_ZCLK_14M;

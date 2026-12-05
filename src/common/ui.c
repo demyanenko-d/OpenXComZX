@@ -20,6 +20,7 @@
 #include "ui.h"
 #include "screens.h"
 #include "dbg.h"
+#include "sfx.h"
 
 #define STACK_MAX 8
 #define MAX_EL    48
@@ -844,6 +845,7 @@ static void do_push(uint8_t id)
 		if (w->flags & (WF_POPH | WF_POPV)) {
 			apply_palette();
 			wcolors(w);
+			sfx_const(SFX_GEO, SC_POPUP0 + (uint8_t)frames % 3);   // Window::popup: один из трёх наугад
 			gfx_popup(w->x, w->y, w->w, w->h, col, S.bg, w->flags);
 		}
 	}
@@ -945,6 +947,7 @@ static void activate(uint8_t i)
 	const wdef_t *w = &W[i];
 	switch (w->type) {
 	case W_BUTTON:
+		sfx_const(SFX_GEO, SC_BUTTON);       // TextButton::mousePress (soundPress)
 		wcolors(w);
 		draw_button(w, 1);
 		wait_frames(3);

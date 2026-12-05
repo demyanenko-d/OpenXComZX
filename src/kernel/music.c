@@ -19,10 +19,11 @@
 #include "fat.h"
 #include "game.h"
 #include "music.h"
+#include "sfx.h"
 #include "res_ids.h"
 #include "dbg.h"
 
-#define RING_SIZE   4096
+#define RING_SIZE   3552        // music_s.s (кольцо с #2200)
 #define RING_END    (RING_SIZE - 1)
 #define MUS_AHEAD   96                   // целевой задел, кадров (~2 с)
 #define MUS_LIMIT   120                  // предел задела: разность считается байтом
@@ -195,6 +196,7 @@ void mus_set_mode(uint8_t mode) __banked
 	if (mode == opt.sound) return;
 	mus_stop();
 	opt.sound = mode;
+	sfx_init();                          // эффекты — на другой чип или канал
 	M.opened = 0;
 	M.id = 0;
 	if (id) mus_play(id);

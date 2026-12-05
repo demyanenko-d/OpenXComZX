@@ -8,6 +8,11 @@
 #include "bview.h"
 #include "bwalk.h"
 #include "bsprite.h"
+#include "loader.h"
+#include "mapgen.h"
+#include "sfx.h"
+
+extern uint8_t pf_page;                  // scr_battle.c (Win1)
 
 // Снимок окна карты в экран (bview.c bv_snapshot; вынесено из банка 28): строки окна VIEW_H из
 // холста pg кольца 512x512 с позиции (gx, gy), по X — с заворотом
@@ -107,6 +112,20 @@ void bv_walk_done(void) __banked
 
 // Фаза раз в 30 мс, кадр — 20 мс; отставшая перерисовка не копит фазы — не больше одной за такт.
 // На середине юнит переходит в новую клетку, на последней — уже стоит в ней.
+// UnitWalkBState::playMovementSound (:559-594): шаг по полу клетки, где юнит сейчас числится, — на фазах
+// 3 и 7 звуки WALK_OFFSET + 2 · Footstep + 0/1 (Tile::getFootstepSound: пол, его перекрывает объект с
+// Big_Wall <= 1), если юнит на экране. Свой звук движения (moveSound) и полёт — не сделаны
+static void step_sound(uint8_t k)
+{
+	uint8_t x = wk_ph < wk_mid ? wk_lx : wk_dx, y = wk_ph < wk_mid ? wk_ly : wk_dy, c[4];
+	if (!bv_on_screen(x, y, wk_z, 0)) return;
+	far_read(mapgen_cells() + ((uint32_t)((uint16_t)wk_z * mapgen_sy() + y) * mapgen_sx() + x) * 4, c, 4);
+	far_t pr = FAR(pf_page + 2, TV_PROPS + 4);
+	int16_t fs = c[0] ? far_byte(pr + (uint16_t)c[0] * TV_PSIZE) : -1;
+	if (c[3] && far_byte(FAR(pf_page + 1, TL_BIGW) + c[3]) <= 1) fs = far_byte(pr + (uint16_t)c[3] * TV_PSIZE);
+	if (fs >= 0) sfx_batk(SC_WALK, (uint8_t)(fs * 2 + k));
+}
+
 uint8_t bv_walk_tick(void) __banked
 {
 	if (wk_u == 0xFF) return 0;
@@ -120,6 +139,7 @@ uint8_t bv_walk_tick(void) __banked
 		wk_ph++;
 		uint8_t ph = wk_ph, mid = wk_mid;    // сравнения — с копиями (SDCC 4.5)
 		if (ph == mid) { bv_walk_mid(wk_u, wk_dx, wk_dy); r = 1; }
+		if (ph == 3 || ph == 7) step_sound(ph == 7);
 		if (ph >= wk_end) {                  // стойку не рисуем: дальше bv_walk или bv_walk_done
 			wk_u = 0xFF;
 			wk_pend = 1;

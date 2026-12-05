@@ -26,6 +26,8 @@
 #include "bview.h"
 #include "bfx.h"
 #include "bact.h"
+#include "bstats.h"
+#include "sfx.h"
 
 extern volatile uint16_t frames;         // crt0.s: кадры по 20 мс
 extern uint8_t hid_on;                   // scr_battle.c: вместо карты — «Hidden Movement»
@@ -64,6 +66,25 @@ static void show(uint8_t page, uint8_t i, uint8_t n, const unit_t *u, uint8_t fa
 		bv_cell((uint8_t)(u->x + (k & 1)), (uint8_t)(u->y + (k >> 1)), u->z);
 }
 
+// UnitDieBState::playDeathSound (:339-350): боец — deathMale / deathFemale правил солдата (один из
+// подряд идущих наугад: счётчик кадров, не ГСЧ боя), прочие — deathSound вида
+static void die_sound(const unit_t *v)
+{
+	rtab_t t;
+	uint8_t id = 0xFF, k = 1;
+	if (v->type == 0xFFFF) {
+		char nm[48];
+		uint8_t fem = stats_name(v->sol, 0xFFFF, 0, nm);
+		if (!rtab_open(RES_RULE_SOLDIERS, &t) || !t.n) return;
+		r_soldiers_t s;
+		rtab_get(&t, 0, &s);
+		id = fem ? s.death_female : s.death_male;
+		k = fem ? s.death_female_n : s.death_male_n;
+	} else if (rtab_open(RES_RULE_UNITS, &t) && v->type < t.n)
+		id = (uint8_t)rtab_word(&t, v->type, offsetof(r_units_t, death_sound));
+	if (id != 0xFF) sfx_bat((int16_t)id + (k > 1 ? (uint8_t)frames % k : 0));
+}
+
 void ba_kill(uint8_t page, uint8_t i, uint8_t n, uint8_t type) __banked
 {
 	unit_t v;
@@ -88,6 +109,7 @@ void ba_kill(uint8_t page, uint8_t i, uint8_t n, uint8_t type) __banked
 			v.dir = (v.dir + 1) & 7;
 			if (vis) show(page, i, n, &v, 0);
 		}
+		die_sound(&v);                       // startFalling
 		for (uint8_t p = 1; p <= df; p++) {  // startFalling, keepFalling: фаза на такт
 			ms += 100;
 			wait_until(f0, ms);
@@ -96,6 +118,7 @@ void ba_kill(uint8_t page, uint8_t i, uint8_t n, uint8_t type) __banked
 		ms += 100;                           // фаза дошла до deathFrames: выбыл
 		wait_until(f0, ms);
 	}
+	if (type == DT_HE && !v.hp) die_sound(&v);     // :216-219 (оглушённого — без крика)
 	v.dir = 3;
 	far_write(a + offsetof(unit_t, dir), &v.dir, 1);
 	{                                        // со сцены (не рисуется: alive уже 0)

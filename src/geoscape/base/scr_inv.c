@@ -49,6 +49,7 @@
 #include "../../battlescape/bgren.h"
 #include "str_ids.h"
 #include "scr_inv2.h"
+#include "sfx.h"
 
 extern volatile uint16_t frames;         // crt0.s
 
@@ -778,6 +779,7 @@ static void click_at(int16_t px, int16_t py)
 	rec_get(carry, &v);
 	if (secs[slot].type == 2) {                  // на землю — в груз корабля (в бою — на клетку)
 		if (!tu_spend(move_cost(v.slot, slot))) return;
+		sfx_batc(SC_ITEM_DROP);                  // Inventory.cpp:591-726 (звуки раскладки)
 		carry_to_ground(&v);
 		sol_load();
 		return;
@@ -797,11 +799,13 @@ static void click_at(int16_t px, int16_t py)
 		rec_put(sv[k].rec, &w);
 		v.soldier = NONE8;                       // обойма ушла в оружие
 		rec_put(carry, &v);
+		sfx_batc(SC_ITEM_RELOAD);
 	} else {
 		if (!fits(slot, cx, cy)) return;
 		if (!tu_spend(move_cost(v.slot, slot))) return;
 		v.slot = slot; v.x = cx; v.y = cy;
 		rec_put(carry, &v);
+		sfx_batc(SC_ITEM_DROP);
 	}
 	carry = INV_NONE;
 	part |= P_SEC(slot);

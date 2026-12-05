@@ -19,6 +19,7 @@
 	.globl	_pack_count
 	.globl	input_isr
 	.globl	mus_isr
+	.globl	sfx_isr
 	.globl	_mus_state
 	.globl	_frames
 	.globl	_input_on
@@ -303,6 +304,7 @@ frame_count:
 	ld	a, (_mus_state)
 	dec	a
 	call	z, mus_isr		; 1 — играет: отдать чипу кадр музыки
+	call	sfx_isr			; эффекты (sfx_s.s): после музыки — канал C общего AY за ними
 frame_done:
 	pop	hl
 	pop	de

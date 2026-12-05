@@ -1,0 +1,102 @@
+// Звуковые эффекты: запуск (банк 12, рядом с музыкой). Вывод — кадровое прерывание (sfx_s.s): оно
+// каждый кадр берёт у активных каналов по 3 байта из страницы эффектов и пишет регистры AY.
+// Здесь — выбор чипа по режиму звука и канала под новый звук.
+//
+// Режимы (11_sound.md): музыка OPL3 — эффекты на весь AY (чип 0, три канала); один AY — канал C у
+// музыки (микшер берётся с чипа); два AY — второй чип; два YM2203 — SSG-часть первого (FM включён).
+// Пакет SFX.PAK вшит в SPG одной страницей перед GEO.PAK и в бою остаётся на месте (res.h GEO_PACK).
+#include <stdint.h>
+#include "res.h"
+#include "res_ids.h"
+#include "far.h"
+#include "game.h"
+#include "sfx.h"
+#include "tsconf.h"
+
+// Переменные прерывания (Win0, область _MUSIC: писать их могут только ядро и банк 12)
+extern uint8_t sfx_ch[9];
+extern uint8_t sfx_act, sfx_page, sfx_sel, sfx_shared;
+
+static void quiet(void)
+{
+	__critical {
+		sfx_act = 0;
+		AY_ADDR = sfx_sel;
+		for (uint8_t k = 0; k < 3; k++) {
+			if (sfx_shared && k != 2) continue;
+			AY_ADDR = 8 + k;
+			AY_DATA = 0;
+		}
+	}
+}
+
+void sfx_init(void) __banked
+{
+	res_t r;
+	sfx_act = 0;
+	sfx_page = res_find(RES_SFX, &r) ? FAR_PAGE(r.phys) : 0;
+	uint8_t m = opt.sound;
+	sfx_shared = m == SND_AY;
+	sfx_sel = m == SND_2AY ? 0xFF : m == SND_2YM ? 0xF8 : 0xFE;
+	quiet();
+}
+
+void sfx_stop(void) __banked
+{
+	quiet();
+}
+
+void sfx_play(uint8_t set, int16_t id) __banked
+{
+	res_t r;
+	if (!opt.sfx || id < 0 || !sfx_page || !res_find(RES_SFX, &r) || set >= far_byte(r.phys)) return;
+	uint16_t so = far_word(r.phys + 1 + set * 2);
+	if (!so || (uint16_t)id >= far_byte(r.phys + so)) return;
+	uint16_t o = far_word(r.phys + so + 1 + (uint16_t)id * 2);
+	if (!o) return;
+	uint8_t n = far_byte(r.phys + o);
+	uint16_t at = 0xC000 + FAR_OFFS(r.phys) + o + 1;
+	// канал: общий AY — только C; иначе свободный, а нет — тот, которому осталось меньше всех
+	uint8_t k = 2;
+	if (!sfx_shared) {
+		uint8_t best = 0xFF;
+		for (uint8_t c = 0; c < 3; c++) {
+			uint8_t left = (sfx_act & (1 << c)) ? sfx_ch[c * 3 + 2] : 0;
+			if (left < best) { best = left; k = c; }
+		}
+	}
+	__critical {
+		sfx_ch[k * 3] = (uint8_t)at;
+		sfx_ch[k * 3 + 1] = (uint8_t)(at >> 8);
+		sfx_ch[k * 3 + 2] = n;
+		sfx_act |= (uint8_t)(1 << k);
+	}
+}
+
+static uint8_t bset(void) { return res_game() == 2 ? SFX_BATTLE2 : SFX_BATTLE; }
+
+void sfx_bat(int16_t id) __banked
+{
+	sfx_play(bset(), id);
+}
+
+void sfx_batc(uint8_t k) __banked
+{
+	sfx_const(bset(), k);
+}
+
+void sfx_batk(uint8_t k, uint8_t add) __banked
+{
+	res_t r;
+	if (!res_find(RES_SFXCONST, &r) || k >= r.a) return;
+	uint8_t id = far_byte(r.phys + k);
+	if (id != 0xFF) sfx_play(bset(), (int16_t)id + add);
+}
+
+void sfx_const(uint8_t set, uint8_t k) __banked
+{
+	res_t r;
+	if (!res_find(RES_SFXCONST, &r) || k >= r.a) return;
+	uint8_t id = far_byte(r.phys + k);
+	if (id != 0xFF) sfx_play(set, id);
+}

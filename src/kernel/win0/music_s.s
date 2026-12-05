@@ -26,7 +26,8 @@
 	.globl	_mus_out_ay
 	.globl	_mus_out_ym
 
-RING_SIZE	= 4096
+RING_SIZE	= 3552		; с #2200 (tools/build.ps1 MUSIC_LOC): 512 байт до #2200 — коду эффектов, за переменными
+				; музыки — переменные эффектов (sfx_s.s), всё до #3010
 
 	.area	_CODE
 

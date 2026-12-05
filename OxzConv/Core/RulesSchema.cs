@@ -195,6 +195,11 @@ namespace OxzConv
 					F("costBuy", "u32", "0"), F("costSalary", "u32", "0"),
 					F("standHeight", "u8", "0"), F("kneelHeight", "u8", "0"), F("floatHeight", "u8", "0"),
 					F("femaleFrequency", "u8", "50"), F("value", "u8", "20"), F("transferTime", "u8", "0"),
+					// звуки гибели (RuleSoldier deathMale / deathFemale): первый номер и сколько подряд — один наугад
+					Fn("deathMale", "u8", (e, k, rs) => SoundFirst(Y.Get(e, "deathMale")), "первый звук гибели мужчины, #FF — нет"),
+					Fn("deathMaleN", "u8", (e, k, rs) => SoundCount(Y.Get(e, "deathMale")), "их число"),
+					Fn("deathFemale", "u8", (e, k, rs) => SoundFirst(Y.Get(e, "deathFemale")), "первый звук гибели женщины"),
+					Fn("deathFemaleN", "u8", (e, k, rs) => SoundCount(Y.Get(e, "deathFemale")), "их число"),
 				},
 			});
 
@@ -215,6 +220,7 @@ namespace OxzConv
 						"по уровням предметов: [n, предметы] x уровней (Unit::getBuiltInWeapons)"),
 					Fn("livingWeaponItem", "u16", (e, k, rs) => LivingWeapon(rs, e),
 						"предмет живого оружия: race без STR_ + _WEAPON (BattlescapeGenerator::deployAliens); #FFFF — нет"),
+					Fn("deathSound", "u8", (e, k, rs) => SoundFirst(Y.Get(e, "deathSound")), "звук гибели (BATTLE.CAT), #FF — нет"),
 				},
 				Flags = { "livingWeapon", "capturable=true" },
 			});
@@ -633,6 +639,10 @@ namespace OxzConv
 		}
 
 		// Unit::isLivingWeapon: оружие — предмет «раса без STR_» + "_WEAPON"
+		// Звук из правил: число или список (loadSoundOffset) — первый номер и их число; 255 / 0 — нет
+		static object SoundFirst(object v) { var l = Y.List(v); if (l != null) v = l.Count > 0 ? l[0] : null; return v == null ? "255" : Y.Int(v).ToString(); }
+		static object SoundCount(object v) { var l = Y.List(v); return l != null ? l.Count.ToString() : v == null ? "0" : "1"; }
+
 		static object LivingWeapon(RuleSet rs, object e)
 		{
 			if (!Y.Bool(Y.Get(e, "livingWeapon"))) return 0xFFFF;

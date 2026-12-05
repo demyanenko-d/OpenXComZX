@@ -12,7 +12,7 @@
 #define FXH_SIZE (2 + HIT_N * TE_SIZE)        // слот TV_FXH: ключ и кадры вспышки
 
 // Что летит и как вспыхивает (bfx.c fx_params): кадр пули, вспышка, скорость, explosionSpeed, площадной ли
-typedef struct { int16_t bs, anim; uint8_t speed, es, aoe; } fxp_t;
+typedef struct { int16_t bs, anim; uint8_t speed, es, aoe; int16_t fsnd, hsnd; } fxp_t;   // звуки выстрела и попадания
 void fx_params(const rtab_t *t, uint16_t weapon, uint16_t ammo, fxp_t *p) __banked;
 // Кадр FLOOROB fs (на полу и в полёте) — запись для блита te; 0 — нет места
 uint8_t fl_frame(uint8_t page, int16_t fs, uint8_t *te) __banked;

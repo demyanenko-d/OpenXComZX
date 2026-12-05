@@ -20,6 +20,7 @@
 #include "screens.h"
 #include "dogfight.h"
 #include "dbg.h"
+#include "sfx.h"
 
 // Журнал боя в консоль эмулятора (проверка сценариев): «df: что a b»
 static void log2(const char *s, uint16_t a, uint16_t b)
@@ -167,6 +168,9 @@ static void fire(dogfight_t *d, uint8_t i)
 	p->hpos = i ? 1 : -1;
 	if (p->type >= CWPT_BEAM) p->state = 8;
 	d->dirty |= DR_BATTLE | DR_AMMO;
+	rtab_t t;                                    // звук оружия (DogfightState.cpp:1197, craftWeapons sound)
+	if (rtab_open(RES_RULE_CRAFTWEAPONS, &t) && ST->craft[d->craft].weap[i].type < t.n)
+		sfx_play(SFX_GEO, (int16_t)rtab_word(&t, ST->craft[d->craft].weap[i].type, offsetof(r_craftWeapons_t, sound)));
 }
 
 // ufoFireWeapon: плазменный луч, точность 60
@@ -181,6 +185,7 @@ static void ufo_fire(dogfight_t *d)
 	p->type = CWPT_PLASMA; p->acc = 60; p->dmg = d->upower;
 	p->dir = D_DOWN; p->state = 8;
 	p->pos = d->dist;
+	sfx_const(SFX_GEO, SC_UFO_FIRE);            // :1244
 }
 
 // minimumDistance / maximumDistance: наибольшая / наименьшая дальность с боезапасом
@@ -240,10 +245,10 @@ static void shot_down(dogfight_t *d)
 	geo_t pos = uf->pos;
 	uint8_t mine = uf->shot_by == c;
 	if (ufo_destroyed(d)) {
-		if (mine) { add_activity(&pos, d->uscore * 2, 1); set_status(d, STR_UFO_DESTROYED); }
+		if (mine) { add_activity(&pos, d->uscore * 2, 1); set_status(d, STR_UFO_DESTROYED); sfx_const(SFX_GEO, SC_UFO_EXPLODE); }
 		d->flags |= DFF_KILLUFO;
 	} else {
-		if (mine) { set_status(d, STR_UFO_CRASH_LANDS); add_activity(&pos, d->uscore, 1); }
+		if (mine) { set_status(d, STR_UFO_CRASH_LANDS); add_activity(&pos, d->uscore, 1); sfx_const(SFX_GEO, SC_UFO_CRASH); }
 		if (!inside_land(&pos)) {
 			ST->ufo[u].status = US_DESTROYED;
 			d->flags |= DFF_KILLUFO;
@@ -286,6 +291,7 @@ static uint8_t projectiles(dogfight_t *d, uint8_t *fin)
 					}
 					if (!d->hit) { d->flags |= DFF_ANIMHIT; d->hit = 3; }
 					set_status(d, STR_UFO_HIT);
+					sfx_const(SFX_GEO, SC_UFO_HIT);      // :855
 					p->flags |= PF_REMOVE;
 				} else if (beam)
 					p->flags |= PF_REMOVE;
@@ -302,6 +308,7 @@ static uint8_t projectiles(dogfight_t *d, uint8_t *fin)
 					log2("df: craft hit dist/damage ", d->dist, ST->craft[d->craft].damage);
 					d->dirty |= DR_DAMAGE;
 					set_status(d, STR_INTERCEPTOR_DAMAGED);
+					sfx_const(SFX_GEO, SC_ICPT_HIT);     // :895
 					if (d->mode == 1 && dmg_pct(d) >= 50) d->target = STANDOFF;
 				}
 			}
@@ -413,6 +420,7 @@ static void update(dogfight_t *d)
 	if (!(d->flags & DFF_END)) {
 		if (dead) {
 			set_status(d, STR_INTERCEPTOR_DESTROYED);
+			sfx_const(SFX_GEO, SC_ICPT_EXPLODE);     // :1045
 			d->timeout += 30;
 			fin = 1;
 			d->flags |= DFF_KILLCRAFT;

@@ -28,6 +28,7 @@
 #include "bview.h"
 #include "bfxv.h"
 #include "bfx.h"
+#include "sfx.h"
 
 extern volatile uint16_t frames;         // crt0.s
 extern uint8_t split_on;                 // crt0.s: сплит боя включён
@@ -155,6 +156,7 @@ void fx_shot(const fxshot_t *q) __banked
 	fxp_t p;
 	if (!rtab_open(RES_RULE_ITEMS, &t) || q->weapon >= t.n) return;
 	fx_params(&t, q->weapon, q->ammo, &p);
+	sfx_bat(p.fsnd);                             // выстрел (ProjectileFlyBState.cpp:353-359)
 	rect_t prev, cur;
 	prev.lo = 1; prev.hi = 0;
 	uint8_t te[TE_SIZE], fol = in_fov(q->shooter);
@@ -212,6 +214,7 @@ void fx_shot(const fxshot_t *q) __banked
 		bv_draw();
 		fv_begin();
 	}
+	sfx_bat(p.hsnd);                             // попадание (ExplosionBState.cpp:168-172)
 	uint8_t hk = p.anim >= 0 ? slot_of(t3 + TV_FXH, FXH_SIZE, FXH_MAX, p.anim) : 0xFF;
 	if (hk == 0xFF) return;
 	int16_t sx = (q->ex - q->ey + 16 - 15) & ~1, sy = ((q->ex + q->ey + 40) >> 1) - q->ez - 15;
@@ -240,6 +243,7 @@ void fx_throw(const fxthrow_t *q) __banked
 	int16_t fs = (int16_t)rtab_word(&t, q->item, offsetof(r_items_t, floor_sprite));
 	uint8_t te[TE_SIZE];
 	if (!fl_frame(q->page, fs, te)) return;  // кадр FLOOROB (bfx.c, банк 32)
+	sfx_batc(SC_ITEM_THROW);                 // ProjectileFlyBState.cpp:329
 	rect_t prev, cur;
 	prev.lo = 1; prev.hi = 0;
 	uint8_t fol = in_fov(q->shooter);
@@ -265,6 +269,7 @@ void fx_throw(const fxthrow_t *q) __banked
 	}
 	cur.lo = 1; cur.hi = 0;
 	show(q->page, 0, &cur, &prev);
+	sfx_batc(SC_ITEM_DROP);                  // упал (ProjectileFlyBState.cpp:519)
 }
 
 // Площадной взрыв (ExplosionBState::init :115-140, Explosion::animate, Map.cpp:1203-1229): power/5 облаков
@@ -277,6 +282,7 @@ void fx_throw(const fxthrow_t *q) __banked
 void fx_blast(uint8_t page, int16_t x, int16_t y, int16_t z, uint16_t power, int16_t start) __banked
 {
 	res_t r;
+	sfx_batc(power <= 80 ? SC_SMALL_EXPL : SC_LARGE_EXPL);   // ExplosionBState.cpp:131-135
 	if (!res_find(RES_X1_PCK, &r)) return;
 	uint16_t nfr = far_word(r.phys);
 	for (uint8_t f = 0; f < EXP_N; f++) {

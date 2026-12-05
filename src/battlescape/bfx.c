@@ -36,6 +36,10 @@ void fx_params(const rtab_t *t, uint16_t weapon, uint16_t ammo, fxp_t *p) __bank
 	sp += w.bullet_speed;
 	p->speed = sp < 1 ? 1 : sp > 255 ? 255 : (uint8_t)sp;
 	p->anim = a.hit_animation;
+	// звук выстрела — обоймы, иначе оружия (ProjectileFlyBState.cpp:353-359); попадания — того, чем
+	// стреляют (ExplosionBState.cpp:149)
+	p->fsnd = a.fire_sound != -1 ? a.fire_sound : w.fire_sound;
+	p->hsnd = a.hit_sound;
 	p->es = a.explosion_speed;
 	// Снаряд со взрывчаткой (ExplosionBState::init :78-80, getExplosionRadius — RuleItem.cpp:541-571):
 	// вспышки пули нет — взрывается площадным взрывом (bexpl.c ex_shot)
