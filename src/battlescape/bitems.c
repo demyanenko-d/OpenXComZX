@@ -22,6 +22,7 @@
 #include "bfire.h"
 #include "blight.h"
 #include "game.h"
+#include "bsprite.h"
 
 static uint8_t bi_n;                     // занято записей
 
@@ -124,7 +125,7 @@ uint8_t bi_crew(uint8_t page, const uint8_t *sol, uint8_t n) __banked
 		bi_n = be_auto(&q);
 	}
 	bi_n = be_aliens(page, bi_n, n);         // предметы пришельцев (bequip.c)
-	hands_build(page, n);
+	hands_build(page, n + far_byte(FAR(page + 1, TL_ANUM)));   // руки бойцов, пришельцев и мирных
 	fx_build(page, n + far_byte(FAR(page + 1, TL_ANUM)));   // кадры пуль и вспышек (bfx.c)
 	return bi_n;
 }
@@ -182,41 +183,48 @@ uint8_t bi_stage(uint8_t page, uint8_t n) __banked
 	}
 	far_fill(bi_at(page, k), BI_NONE, (uint16_t)(BI_MAX - k) * sizeof(bitem_t));
 	bi_n = be_aliens(page, k, n);
-	hands_build(page, n);
+	hands_build(page, n + far_byte(FAR(page + 1, TL_ANUM)));
 	fx_build(page, n + far_byte(FAR(page + 1, TL_ANUM)));
 	return bi_n;
 }
 
-// Оружие в руках для вида (UnitSprite::drawRoutine0: itemR / itemL — кадр HANDOB.PCK
-// handSprite + направление): у бойца — слоты кадров предметов в руках (loader.h TL_UHS), кадры
-// слота — 8 направлений; пиксели нужных кадров копируются подряд в свою страницу (TL_HANDPG):
-// весь HANDOB TFTD (440 кадров) держать в бою не на что. HANDOB читается в слот кэша SD.
+// Оружие в руках для вида (UnitSprite::setBattleUnit :92-101: itemR / itemL, встроенное isFixed —
+// нет; кадр HANDOB.PCK handSprite + направление): у юнита — слоты кадров предметов в руках
+// (loader.h TL_UHS), кадры слота — 8 направлений; пиксели нужных кадров копируются подряд в свою
+// страницу (TL_HANDPG): весь HANDOB TFTD (440 кадров) держать в бою не на что. HANDOB читается в
+// слот кэша SD. n — юнитов всего (бойцы, пришельцы, мирные). Слоты сменились — спрайты юнитов
+// собираются заново (bsprite.c)
 static void hands_build(uint8_t page, uint8_t n)
 {
 	far_t t = FAR(page + 1, 0);
 	uint8_t hp;
 	sh_reset();                          // пиксели кадров в руках переписываются — затенённые копии устарели
 	far_read(t + TL_HANDPG, &hp, 1);
-	far_fill(t + TL_UHS, 0, MAX_UNITS * 2);
+	far_fill(t + TL_UHS, 0, MAX_BUNITS * 2);
 	far_fill(t + TL_HAND, 0, HAND_MAX * 8 * TE_SIZE);
+	us_reset(page);
 	res_t r;
 	if (hp == PG_NONE || !res_find(RES_HANDOB_PCK, &r)) return;
 	uint16_t nfr = far_word(r.phys), pos = 0;
 	far_t fdata = r.phys + 4 + (uint32_t)nfr * 6;
 	int16_t spr[HAND_MAX];
 	uint8_t ns = 0;
-	if (n > MAX_UNITS) n = MAX_UNITS;
-	for (uint8_t u = 0; u < n; u++) {
-		uint8_t hs[2];
-		hs[0] = hs[1] = 0;
-		for (uint8_t side = 0; side < 2; side++) {   // 0 — правая рука, 1 — левая
-			bitem_t b;
-			rtab_t it_t;
-			r_items_t it;
-			if (!bi_hand(page, u, side == 0, &b) || !rtab_open(RES_RULE_ITEMS, &it_t) || b.item >= it_t.n) continue;
+	if (n > MAX_BUNITS) n = MAX_BUNITS;
+	// Один проход по предметам: юнитов с пришельцами до 40, поиск руки каждого (bi_hand) — секунды
+	uint8_t rh = sec_named(STR_RIGHT_HAND), lh = sec_named(STR_LEFT_HAND);
+	rtab_t it_t;
+	if (!rtab_open(RES_RULE_ITEMS, &it_t)) return;
+	for (uint8_t i = 0; i < bi_n; i++) {
+		bitem_t b;
+		r_items_t it;
+		far_read(bi_at(page, i), &b, sizeof b);
+		uint8_t o = b.owner, sl = b.slot;        // сравнения — с копиями (SDCC 4.5)
+		if (o >= n || (sl != rh && sl != lh) || b.item >= it_t.n) continue;
+		uint8_t side = sl == rh ? 0 : 1;         // 0 — правая рука, 1 — левая
+		{
 			rtab_get(&it_t, b.item, &it);
 			int16_t hsp = it.hand_sprite;
-			if (hsp < 0) continue;
+			if (hsp < 0 || (it.flags & ITEMS_F_FIXED_WEAPON)) continue;
 			uint8_t s = 0;
 			while (s < ns && spr[s] != hsp) s++;
 			if (s == ns) {
@@ -240,9 +248,9 @@ static void hands_build(uint8_t page, uint8_t n)
 				}
 				spr[ns++] = hsp;
 			}
-			hs[side] = (uint8_t)(s + 1) | ((it.flags & ITEMS_F_TWO_HANDED) ? 0x80 : 0);
+			uint8_t v = (uint8_t)(s + 1) | ((it.flags & ITEMS_F_TWO_HANDED) ? 0x80 : 0);
+			far_write(t + TL_UHS + o * 2 + side, &v, 1);
 		}
-		far_write(t + TL_UHS + u * 2, hs, 2);
 	}
 }
 

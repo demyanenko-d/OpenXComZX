@@ -8,7 +8,9 @@
 // (getWalkingPhase = _walkPhase % 8), статус STATUS_STANDING / STATUS_WALKING, kneeled,
 // movementType (ховертанк, дисплейсер), forcedTorso, _helmet (глубина боя у TFTD), часть
 // большого юнита (_part) и общий такт анимации карты _animationFrame (Map::animate, 0..7).
-// Чего нет: предметы в руках (HANDOB, руки «с оружием» — состояние «без предмета»), башни
+// Чего нет: предметы в руках (HANDOB, руки «с оружием» — состояние «без предмета»; юнитов,
+// держащих предмет, — процедуры 0, 1, 6 — движок собирает сам по листу частей UNIT_*,
+// BattleData.ArmorParts и src/battlescape/bsprite.c; процедуре 4 предмет кладётся поверх кадра), башни
 // танков (тип башни задаёт оружие юнита, не броня: turretType предмета; кадры 64+turret*8 у
 // drawRoutine2 и 256+turret*8 у drawRoutine11), женский торс по полу бойца (только
 // forcedTorso брони), прицеливание, парение стоя (legsFloat), перекраска

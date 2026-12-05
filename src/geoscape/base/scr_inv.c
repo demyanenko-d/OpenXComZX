@@ -1061,7 +1061,7 @@ uint8_t inv_scr_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 	}
 	case EVT_CLOSE:                              // бой: руки на спрайтах, кадры пуль и пол — заново
 		if (bm) {
-			bi_hands(bm_page, bm_ns);
+			bi_hands(bm_page, bm_n);         // руки всех юнитов: слоты кадров сквозные (bitems.c)
 			fx_build(bm_page, bm_n);
 			bv_sync(bm_n);
 			bm = 0;

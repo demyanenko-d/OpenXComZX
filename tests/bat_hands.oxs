@@ -1,0 +1,134 @@
+# Оружие в руках и поза прицеливания (bsprite.c — UnitSprite по частям, sortRifles, STATUS_AIMING):
+# сцена bat_ai (боец у пришельца — Shift+J, пришелец лицом к нему: units[6].dir, #39A3 страницы #4E).
+# 00 — пришелец с оружием в руке (TFTD: акватоид, рука rarm1H и кадр HANDOB); боец стреляет из
+# одноручного (дротиковое ружьё) — 01..03 в полёте пули: у одноручного поза не меняется (UnitSprite.cpp:
+# 376-428). Затем бойцу и пришельцу — двуручное (предмет 21 в записях предметов боя #2D00 второй
+# рабочей страницы #D1: бойца — 0-я, пришельца — 6-я), инвентарь открыть и закрыть — руки заново
+# (bi_hands): 10 — руки larm2H/rarm2H. Выстрел — 11..13: rarmShoot и кадр предмета (dir + 2) % 8 со
+# сдвигом offX/offY; 14 — опустил. Конец хода — пришелец стреляет: 20..29 — его прицел.
+# Проверки: слоты рук (TL_UHS, #3720 страницы #D1: боец, пришелец — #372C) и число частей спрайта
+# (TV_UPD, #3400 третьей страницы #D2 + 64·юнит).
+# Снимки — tmp/shots/bat_hands/.
+# Запуск: powershell -File tools\run.ps1 -Script tests\bat_hands.oxs -Headless
+waitmark 1 600
+poke _alien_off 1
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _bat_still 1
+poke _ui_request 248
+waitmark 248 900
+wait 150
+key j
+wait 60
+key x
+wait 10
+key CS+J
+poke 4E:3898 120
+poke 4E:39A8 120
+poke 4E:3888 120
+# у пришельца нет времени — не отвечает огнём в ход X-COM (стреляет в свой ход)
+poke 4E:39A6 0
+wait 60
+poke 4E:39A3 2
+wait 10
+shot tmp/shots/bat_hands/00_alien.png
+expect D1:372C 2
+expect D2:3580 5
+# правая рука -> навскидку -> клик по пришельцу
+pokew _cursor_x 296
+pokew _cursor_y 172
+click L
+waitmark 250 200
+wait 30
+pokew _cursor_x 160
+pokew _cursor_y 135
+click L
+waitmark 248 200
+wait 40
+pokew _cursor_x 176
+pokew _cursor_y 96
+wait 20
+click L
+wait 3
+shot tmp/shots/bat_hands/01_aim1h.png
+wait 3
+shot tmp/shots/bat_hands/02_aim1h.png
+wait 3
+shot tmp/shots/bat_hands/03_aim1h.png
+wait 60
+# двуручное обоим, руки заново — через инвентарь
+pokew D1:2D04 21
+pokew D1:2D40 21
+pokew _cursor_x 158
+pokew _cursor_y 150
+click L
+waitmark 198 300
+wait 30
+pokew _cursor_x 250
+pokew _cursor_y 10
+click L
+waitmark 248 300
+wait 60
+pokew _cursor_x 160
+pokew _cursor_y 100
+wait 10
+shot tmp/shots/bat_hands/10_rifle.png
+expect D1:3720 129
+expect D1:372C 129
+pokew _cursor_x 296
+pokew _cursor_y 172
+click L
+waitmark 250 200
+wait 30
+pokew _cursor_x 160
+pokew _cursor_y 135
+click L
+waitmark 248 200
+wait 40
+pokew _cursor_x 176
+pokew _cursor_y 96
+wait 20
+click L
+wait 3
+shot tmp/shots/bat_hands/11_aim2h.png
+wait 3
+shot tmp/shots/bat_hands/12_aim2h.png
+# целится: запись вида бойца (TL_RUNITS — #1AC0 страницы #D1), флаги RU_ALIVE | RU_AIM
+expect D1:1AC4 9
+wait 3
+shot tmp/shots/bat_hands/13_aim2h.png
+wait 320
+expect D1:1AC4 1
+pokew _cursor_x 160
+pokew _cursor_y 100
+wait 10
+shot tmp/shots/bat_hands/14_down.png
+# конец хода: пришелец отвечает
+pokew _cursor_x 250
+pokew _cursor_y 150
+click L
+wait 60
+click L
+wait 2
+shot tmp/shots/bat_hands/20.png
+wait 3
+shot tmp/shots/bat_hands/21.png
+wait 3
+shot tmp/shots/bat_hands/22.png
+wait 3
+shot tmp/shots/bat_hands/23.png
+wait 3
+shot tmp/shots/bat_hands/24.png
+wait 3
+shot tmp/shots/bat_hands/25.png
+wait 3
+shot tmp/shots/bat_hands/26.png
+wait 3
+shot tmp/shots/bat_hands/27.png
+wait 3
+shot tmp/shots/bat_hands/28.png
+wait 3
+shot tmp/shots/bat_hands/29.png
+wait 100
+shot tmp/shots/bat_hands/30_end.png
+exit 0

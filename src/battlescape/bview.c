@@ -22,6 +22,7 @@
 #include "vision.h"
 #include "bview.h"
 #include "bwalk.h"
+#include "bsprite.h"
 #include "blight.h"
 
 #define VIEW_H     144               // окно карты; ниже — панель ICONS (56 строк)
@@ -53,21 +54,16 @@ static uint8_t __at(0xBEA0) fog_pg;      // страница тумана (bv_lo
 //   [5] dx, [6] dy (угол кадра в ячейке), [7] ширина
 static uint8_t __at(0xB400) tile_tab[256 * TE_SIZE];
 
-// Юниты (runit_t, bview.h): их приносит логика через рабочую страницу (bv_sync). Спрайт бойца
-// X-COM собирается как в UnitSprite::drawRoutine0 — ноги, торс и руки по направлению (draw_unit).
+// Юниты (runit_t, bview.h): их приносит логика через рабочую страницу (bv_sync). Спрайт юнита —
+// список частей (руки, ноги, торс, предметы в руках, как UnitSprite), его собирает bsprite.c
+// (банк 20) в TV_UPD; вид только выкладывает части (draw_pd).
 // Память банка (build.ps1 ram = #B190): код вида кончается ниже, с #B300 — рабочие таблицы.
 static runit_t __at(0xB190) units[MAX_BUNITS];
 static uint8_t __at(0xB2D0) rl[MAX_BUNITS];   // юниты текущего ряда сборки (build_range)
 static uint8_t __at(0xB2F8) rn;
 static uint8_t nunits;
 static uint8_t sel;                      // выбранный боец: над ним стрелка
-static uint8_t __at(0xBF00) unit_tab[32 * TE_SIZE];   // кадры листа в виде для блита
-// Ноги на колене — восемь кадров листа (32..39), они идут после позы стоя
-#define KNEEL_DY       4                 // всё, кроме ног, опускается на 4 точки (offYKneel)
-static uint8_t __at(0xBEB0) kneel_tab[8 * TE_SIZE];
-// Бойцы TFTD рисуются правилом 13 (armors.rul STR_NONE_UC drawingRoutine): на колене всё, кроме
-// ног, ниже на offYKneel + 1, при ходьбе торс качается на YoffWalk + 1 (UnitSprite.cpp:341, 493)
-static uint8_t u_tftd;
+// #BEB0..#BEEF и #BF00..#BFFF свободны (были кадры листа бойца: стойка и колено)
 // Стрелка над выбранным бойцом (Map::init, Map::drawTerrain): жёлтая (блок 1 палитры) с чёрной
 // каймой, качается с кадром анимации боя (100 мс, arrowBob). Пиксели — в рабочей странице
 // (TL_ARROW), запись для блита — в памяти банка; рисуется последней в сборке вида.
@@ -274,70 +270,21 @@ static uint8_t unit_no(uint8_t z, uint8_t y, uint8_t x)
 	return 0;
 }
 
-// Части бойца в порядке наложения по направлению (UnitSprite::drawRoutine0, без предметов в
-// руках): 0 — левая рука, 1 — правая, 2 — ноги, 3 — торс, 4 — предмет в правой, 5 — в левой;
-// у направлений 3, 5, 7 с двуручным в руках — свой порядок (ряды 8..10)
-static const uint8_t part_order[11][6] = {
-	{ 4, 5, 0, 2, 3, 1 }, { 0, 2, 5, 3, 4, 1 }, { 0, 2, 3, 5, 4, 1 }, { 2, 3, 0, 1, 4, 5 },
-	{ 2, 1, 3, 0, 4, 5 }, { 1, 2, 4, 5, 3, 0 }, { 1, 4, 5, 2, 3, 0 }, { 4, 5, 0, 1, 2, 3 },
-	{ 2, 3, 0, 4, 5, 1 }, { 1, 2, 3, 0, 4, 5 }, { 1, 4, 5, 0, 2, 3 },
-};
-// Руки, держащие предмет (кадры листа 232.. в TL_HARMS, номер — от 232): rarm1H, larm2H, rarm2H;
-// у UFO 232, 240, 248, у TFTD (правило 13) 248, 232, 240
-static const uint8_t harm_ufo[3] = { 0, 8, 16 }, harm_tftd[3] = { 16, 0, 8 };
-// Предмет в левой руке: сдвиг кадра (offX2/offY2, у двуручного — offX6/offY6)
-static const int8_t lh_x[2][8] = { { -8, 3, 5, 12, 6, -1, -5, -13 }, { 0, 6, 6, 12, -4, -5, -5, -13 } };
-static const int8_t lh_y[2][8] = { { 1, -4, -2, 0, 3, 3, 5, 0 }, { -4, -4, -1, 0, 5, 0, 1, 0 } };
-static const int8_t walk_bob[8] = { 1, 0, -1, 0, 1, 0, -1, 0 };   // YoffWalk: торс при ходьбе
-
-// Боец (кадр в точке px, py): стоя — руки, ноги и торс листа; на колене — свои ноги, остальное
-// ниже; идущий — кадры фазы ходьбы (40 + 24·d: руки и ноги по восемь фаз, читаются из рабочей
-// страницы), торс качается, всё обрезано маской клетки [cx0, cx1) x [cy0, cy0 + 72)
-// Юнит с собранным листом (пришельцы, мирные): один кадр на позу; у крупного — четверть q
-static void draw_sheet(const runit_t *u, uint8_t walking, uint8_t q, int16_t px, int16_t py, int16_t cx0, int16_t cx1, int16_t cy0)
+// Юнит i: части его спрайта по порядку наложения (bsprite.c собрал их в TV_UPD: запись для блита и
+// сдвиг от угла клетки) — все, у крупного — только четверть q; идущий обрезан маской клетки
+// [cx0, cx1) x [cy0, cy0 + 72)
+static void draw_pd(uint8_t i, uint8_t q, uint8_t walking, int16_t px, int16_t py, int16_t cx0, int16_t cx1, int16_t cy0)
 {
-	uint8_t d = u->dir & 7, e[TE_SIZE], f;
-	if (u->flags & RU_BIG) f = (uint8_t)(d * 4 + q);
-	else f = walking ? (uint8_t)(8 + d * 8 + (wk_ph & 7)) : (u->flags & RU_KNEEL) ? (uint8_t)(72 + d) : d;
-	far_read(FAR(pf_page + 1, TL_ASH) + (uint16_t)((u->sheet - 1) * ASH_N + f) * TE_SIZE, e, TE_SIZE);
-	if (walking) dl_blit_clip(e, px, py, cx0, cx1, cy0, cy0 + 72);
-	else dl_blit(e, px, py);
-}
-
-// Оружие в руках (u->pad: слоты кадров предметов правой и левой руки, loader.h TL_UHS): рука с
-// предметом — свой кадр, не машет при ходьбе, качается с торсом; предмет — кадр HANDOB поверх
-static void draw_unit(const runit_t *u, uint8_t walking, int16_t px, int16_t py, int16_t cx0, int16_t cx1, int16_t cy0)
-{
-	if (u->sheet) { draw_sheet(u, walking, 0, px, py, cx0, cx1, cy0); return; }
-	uint8_t d = u->dir & 7, ph = wk_ph & 7, kn = u->flags & RU_KNEEL, e[TE_SIZE];
-	int16_t dy = walking ? walk_bob[ph] + u_tftd : kn ? KNEEL_DY + u_tftd : 0;
-	uint8_t hr = u->pad[0], hl = u->pad[1], two = (hr | hl) & 0x80;
-	const uint8_t *hm = u_tftd ? harm_tftd : harm_ufo;
-	uint8_t held_l = hl || (hr & 0x80);
-	const uint8_t *ord = part_order[two && (d & 1) && d >= 3 ? 8 + ((d - 3) >> 1) : d];
-	for (uint8_t k = 0; k < 6; k++) {
-		uint8_t p = ord[k];
-		const uint8_t *f = e;
-		int16_t x = px, y = py;
-		if (p >= 4) {                                // предмет: кадр слота по направлению
-			uint8_t h = p == 4 ? hr : hl;
-			if (!h) continue;
-			far_read(FAR(pf_page + 1, TL_HAND) + (uint16_t)(((h & 0x7F) - 1) * 8 + d) * TE_SIZE, e, TE_SIZE);
-			if (!e[7]) continue;
-			y += dy;
-			if (p == 5) { uint8_t t2 = (hl & 0x80) != 0; x += lh_x[t2][d]; y += lh_y[t2][d]; }
-		} else if (p == 3) { f = unit_tab + (uint16_t)(24 + d) * TE_SIZE; y += dy; }
-		else if (p < 2 && (p ? hr : held_l)) {       // рука держит предмет
-			uint8_t a = p ? hm[(hr & 0x80) ? 2 : 0] : hm[1];
-			far_read(FAR(pf_page + 1, TL_HARMS) + (uint16_t)(a + d) * TE_SIZE, e, TE_SIZE);
-			y += dy;
-		} else if (walking) {                        // машет; при двуручном в другой — качается
-			far_read(FAR(pf_page + 1, TL_SHEET) + (uint16_t)(40 + p * 8 + 24 * d + ph) * TE_SIZE, e, TE_SIZE);
-			if (p == 1 && (hl & 0x80)) y += dy;
-		} else if (p == 2) f = kn ? kneel_tab + (uint16_t)d * TE_SIZE : unit_tab + (uint16_t)(16 + d) * TE_SIZE;
-		else { f = unit_tab + (uint16_t)(p * 8 + d) * TE_SIZE; y += dy; }
-		if (walking) dl_blit_clip(f, x, y, cx0, cx1, cy0, cy0 + 72);
-		else dl_blit(f, x, y);
+	uint8_t qq = q, wk = walking;            // параметры сравниваются после вызовов — копии (SDCC 4.5)
+	far_t a = FAR(pf_page + 2, TV_UPD) + (uint16_t)i * UPD_SIZE;
+	uint8_t n = far_byte(a), e[UPD_PART];
+	if (units[i].flags & RU_BIG) { if (qq >= n) return; a += qq * UPD_PART; n = 1; }
+	for (a++; n; n--, a += UPD_PART) {
+		far_read(a, e, UPD_PART);
+		int16_t x = px + (int8_t)e[8], y = py + (int8_t)e[9];
+		if (!wk) dl_blit(e, x, y);
+		// часть целиком вне колонки — мимо (обрезка иначе перебирает её строки впустую)
+		else if (x + e[5] < cx1 && x + e[5] + e[7] > cx0) dl_blit_clip(e, x, y, cx0, cx1, cy0, cy0 + 72);
 	}
 }
 
@@ -372,17 +319,35 @@ static void draw_units_cell(uint8_t y, uint8_t x, int16_t px, int16_t py, uint8_
 		int8_t ax = (int8_t)(u->x - x), ay = (int8_t)(u->y - y);
 		if (i != wu) {
 			if (back) continue;
-			if (!ax && !ay) draw_unit(u, 0, px, py, 0, 0, 0);
 			// крупный (2x2): клетка рисует свою четверть (Map::drawTerrain, part по смещению клетки)
-			else if ((u->flags & RU_BIG) && ax <= 0 && ax >= -1 && ay <= 0 && ay >= -1)
-				draw_sheet(u, 0, (uint8_t)(-ax - ay * 2), px, py, 0, 0, 0);
+			if ((!ax && !ay) || ((u->flags & RU_BIG) && ax <= 0 && ax >= -1 && ay <= 0 && ay >= -1))
+				draw_pd(i, (uint8_t)(-ax - ay * 2), 0, px, py, 0, 0, 0);
 			continue;
 		}
 		if (ax < -1 || ax > 1 || ay < -1 || ay > 1 || !((set >> ((ay + 1) * 3 + ax + 1)) & 1)) continue;
 		uint8_t m = walk_mask(x, y, u->dir & 7);
 		if (!m) continue;
-		draw_unit(u, 1, px + (ax - ay) * 16 + wk_ox, py + (ax + ay) * 8 + wk_oy,
-			  m == 3 ? px + 16 : px, m == 2 ? px + 16 : px + TILE_W, py - 32);
+		draw_pd(i, 0, 1, px + (ax - ay) * 16 + wk_ox, py + (ax + ay) * 8 + wk_oy,
+			m == 3 ? px + 16 : px, m == 2 ? px + 16 : px + TILE_W, py - 32);
+	}
+}
+
+// Стоящий юнит в клетке (x, y) сразу за краем отрезка ряда: спрайт юнита двойной ширины (UnitSprite,
+// offXSprite = 16) — предмет в руке и рука прицела выходят за клетку до 16 точек и ложатся в
+// прямоугольник [lo, hi], хотя клетка его не задевает. Рисуется только юнит, обрезанный по нему
+static void side_unit(uint8_t z, uint8_t y, int16_t x, int16_t px, int16_t py, int16_t lo, int16_t hi)
+{
+	if (x < 0 || x >= m_sx) return;
+	uint8_t wu = wk_u, yy = y, zz = z, xx = (uint8_t)x;   // сравнения — с копиями (SDCC 4.5)
+	for (uint8_t k = 0; k < rn; k++) {
+		uint8_t i = rl[k];
+		const runit_t *u = &units[i];
+		uint8_t ux = u->x, uy = u->y;
+		if (i == wu || (u->flags & RU_BIG) || ux != xx || uy != yy) continue;
+		// тень — его клетки (Map::drawUnit tileShade, :456): её байта тумана в ряду нет
+		dl_sh = fog_pg != PG_NONE
+			? far_byte(FAR(fog_pg, 0) + (uint16_t)(((uint16_t)zz * m_sy + yy) * m_sx + xx)) >> 4 : 0;
+		draw_pd(i, 0, 1, px, py, lo, hi + 1, py - 32);
 	}
 }
 
@@ -436,6 +401,7 @@ static void build_range(int16_t lo, int16_t hi, int16_t top, int16_t bot)
 				if ((u->flags & RU_ALIVE) && u->z == z && (uy == y || ((i == wu || (u->flags & RU_BIG)) && uy + 1 == y) || (i == wu && uy == y + 1))) rl[ru++] = i;
 			}
 			rn = ru;
+			if (ru) side_unit(z, (uint8_t)y, x0 - 1, px - 16, py - 8, lo, hi);
 			for (int16_t x = x0; x <= x1; x++, p += 4, px += 16, py += 8) {
 				uint8_t cx = cur_cx, cy = cur_cy;   // сравнения байтов — с копиями (SDCC 4.5)
 				uint8_t here = cur_on && z == level && (uint8_t)x == cx && (uint8_t)y == cy;
@@ -466,6 +432,7 @@ static void build_range(int16_t lo, int16_t hi, int16_t top, int16_t bot)
 				if (ru) draw_units_cell((uint8_t)y, (uint8_t)x, px, py, 0);
 				if (here) dl_blit(cur_tab + cf * TE_SIZE, px, py);    // передняя половина
 			}
+			if (ru) side_unit(z, (uint8_t)y, x1 + 1, px, py, lo, hi);
 			pg_map3(old);
 		}
 	}
@@ -560,9 +527,13 @@ static void cell_repaint(uint8_t x, uint8_t y, uint8_t z)
 	repaint(wx, wx + TILE_W - 1, wy, wy + TILE_H - 1);
 }
 
+// Клетка юнита — с полями по 16 точек: спрайт юнита двойной ширины (UnitSprite, offXSprite = 16),
+// предмет в руке и рука при прицеливании выходят за клетку
 void bv_cell(uint8_t x, uint8_t y, uint8_t z) __banked
 {
-	cell_repaint(x, y, z);
+	int16_t wx = ((int16_t)x - (int16_t)y) * 16;
+	int16_t wy = ((int16_t)x + (int16_t)y) * 8 - (int16_t)z * 24;
+	repaint(wx - 16, wx + TILE_W + 15, wy, wy + TILE_H - 1);
 }
 
 void bv_repaint(int16_t lo, int16_t hi, int16_t top, int16_t bot) __banked
@@ -781,15 +752,13 @@ uint8_t bv_load(const bvload_t *q) __banked
 	pf_page = q->page;
 	far_read(t + TL_TILES, tile_tab, sizeof tile_tab);
 	far_read(t + TL_YOFS, tile_y, sizeof tile_y);
-	far_read(t + TL_SHEET, unit_tab, sizeof unit_tab);           // стойка (0..31)
-	far_read(t + TL_SHEET + 32 * TE_SIZE, kneel_tab, sizeof kneel_tab);   // колено (32..39)
 	far_read(t + TL_CURSOR, cur_tab, sizeof cur_tab);
 	far_read(t + TL_ARROWE, arrow_e, TE_SIZE);
 	m_sx = q->sx; m_sy = q->sy; m_sz = q->sz;
 	cells = q->cells;
 	fog_pg = q->fog;
-	u_tftd = res_game() == 2;
-	level = 0;                           // камера начинается на земле, как в оригинале
+	us_reset(pf_page);                   // спрайты юнитов — собрать заново (bsprite.c)
+	level = 0;                          // камера начинается на земле, как в оригинале
 	wk_u = 0xFF;
 	ar_on = 0;
 	nunits = 0;
@@ -805,8 +774,7 @@ void bv_sync(uint8_t n) __banked
 	nunits = n;
 	if (pf_page == PG_NONE || !n) return;
 	far_read(FAR(pf_page + 1, TL_RUNITS), units, (uint16_t)n * sizeof(runit_t));
-	for (uint8_t i = 0; i < n && i < MAX_UNITS; i++)   // оружие в руках бойцов (bitems.c)
-		far_read(FAR(pf_page + 1, TL_UHS) + i * 2, units[i].pad, 2);
+	us_sync(pf_page, n);                         // спрайты по частям — у сменивших позу (bsprite.c)
 	far_t t3 = FAR(pf_page + 2, 0);              // предметы на полу (bfx.c)
 	uint8_t k = far_byte(t3 + TV_FLOOR);
 	if (k > FI_MAX) k = FI_MAX;

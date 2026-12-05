@@ -347,6 +347,32 @@ namespace OxzConv
 		// ресурс полем sheet таблицы armors (RulesSchema.cs): ArmorSheets — тип брони -> имя.
 		public readonly Dictionary<string, string> ArmorSheets = new Dictionary<string, string>(StringComparer.Ordinal);
 
+		// Лист частей UNIT_<лист> (поле parts таблицы armors): юниты, держащие предмет в руках, движок
+		// собирает по частям, как UnitSprite (src/battlescape/bsprite.c) — руки с оружием, кадр HANDOB,
+		// поза прицеливания. Это процедуры с sortRifles: drawRoutine0 (0, 10, 13, 14, 15), 1 и 6
+		// (REF/OpenXcom/src/Battlescape/UnitSprite.cpp:209, 597, 1024); процедура 4 держит предмет
+		// поверх собранного кадра ASHEET. Лист такого юнита кладётся целиком, с номерами кадров
+		// оригинала. Бойцы X-COM (XCOM_*, TDXCOM_*) — своим листом (bload.c), им поле не нужно.
+		public readonly Dictionary<string, string> ArmorParts = new Dictionary<string, string>(StringComparer.Ordinal);
+		public static bool PartRoutine(int r) => r == 0 || r == 1 || r == 6 || r == 10 || r == 13 || r == 14 || r == 15;
+
+		HashSet<string> CollectPartSheets()
+		{
+			var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			foreach (var o in Y.List(Y.Get(Y.Load(ox.ReadText($"standard/{ruleFolder}/armors.rul")), "armors")) ?? new List<object>())
+			{
+				string type = Y.Str(Y.Get(o, "type")), sheet = Y.Str(Y.Get(o, "spriteSheet"));
+				if (type == null || sheet == null) continue;
+				if (sheet.EndsWith(".PCK", StringComparison.OrdinalIgnoreCase)) sheet = sheet.Substring(0, sheet.Length - 4);
+				if (Y.Int(Y.Get(o, "size"), 1) > 1 || !PartRoutine(Y.Int(Y.Get(o, "drawingRoutine"), 0))) continue;
+				if (sheet.StartsWith("XCOM_", StringComparison.OrdinalIgnoreCase) || sheet.StartsWith("TDXCOM_", StringComparison.OrdinalIgnoreCase)) continue;
+				if (!gfs.Has($"UNITS/{sheet}.PCK") || !gfs.Has($"UNITS/{sheet}.TAB")) continue;
+				set.Add(sheet);
+				ArmorParts[type] = $"UNIT_{sheet.ToUpperInvariant()}";
+			}
+			return set;
+		}
+
 		int BuildArmorSheets(PakWriter unitPak, string prevDir, byte[] pal)
 		{
 			bool tftd = game == "TFTD";
@@ -545,6 +571,8 @@ namespace OxzConv
 			var unitPak = new PakWriter(game);
 			int nUnits = 0;
 			long unitBytes = 0;
+			var partSheets = CollectPartSheets();
+			var partInfo = new List<string>();
 			foreach (var file in gfs.List("UNITS", "PCK"))
 			{
 				string name = file.Substring(0, file.Length - 4);
@@ -581,6 +609,8 @@ namespace OxzConv
 				}
 				var frames = new List<Img>();
 				foreach (var i in idx) frames.Add(i < all.Count ? all[i] : all[0]);
+				// лист частей пришельца (ArmorParts): все кадры, номера — как в оригинале
+				if (partSheets.Contains(name)) { frames = all; partInfo.Add($"{name} {all.Count}"); }
 				var sprset = Sprites.EncodeSprset(frames);
 				unitPak.Add(ids.Id($"UNIT_{name}"), ResType.Sprset, sprset, frames.Count, TileW, TileH);
 				unitBytes += sprset.Length;
@@ -589,6 +619,7 @@ namespace OxzConv
 			var sheets = BuildArmorSheets(unitPak, prevDir, pal);
 			var ru = unitPak.Write(Path.Combine(outDir, "UNITS.PAK"));
 			report.Add($"UNITS.PAK: {nUnits} sheets + {sheets} armor sheets, {(ru.bytes + 512) / 1024} KB");
+			report.Add($"unit part sheets (aliens with items): {string.Join(", ", partInfo)}");
 
 			mcdPak.Add(ids.Id("TERRAINS"), ResType.Blob, EncodeTerrains(), Terrains.Count);
 			mcdPak.Add(ids.Id("MAPSCRIPTS"), ResType.Blob, EncodeScripts(), Scripts.Count);
