@@ -92,15 +92,15 @@ static int16_t spawn_node(const unit_t *u, uint8_t n, uint8_t rank, uint8_t size
 
 // Лист брони: уже загружен — его номер, иначе загрузить (до ASH_MAX): собранные кадры или лист
 // частей для юнита с оружием в руках (bsprite.c us_sheet)
-static uint8_t sheet_of(adep_t *q, uint16_t res, const unit_t *a)
+static uint8_t sheet_of(adep_t *q, uint16_t res, uint16_t armor, uint8_t size)
 {
 	for (uint8_t s = 0; s < q->nsh; s++)
 		if (q->shres[s] == res) return (uint8_t)(s + 1);
 	if (!res || q->nsh >= ASH_MAX) return 0;
 	uint8_t s = q->nsh;
-	// страницы — через стек: память банка 34 (q) на время вызова банка 16 не видна
+	// страницы — через стек: память банка 34 (q) на время вызова банка 20 не видна
 	uint8_t pg = PG_NONE, np = 0;
-	uint8_t ok = us_sheet(q->page, (uint8_t)(s + 1), res, a->armor_rule, a->size, &pg, &np);
+	uint8_t ok = us_sheet(q->page, (uint8_t)(s + 1), res, armor, size, &pg, &np);
 	q->shp[s] = pg; q->shn[s] = np;
 	if (!ok) { if (pg != PG_NONE) pg_free(pg, np); return 0; }
 	q->shres[s] = res;
@@ -111,6 +111,20 @@ static uint8_t sheet_of(adep_t *q, uint16_t res, const unit_t *a)
 void aliens_reset(void) __banked
 {
 	adq.nsh = 0;                         // память банка при старте не обнулена (aliens_free)
+}
+
+// Загрузка боя (bsave.c): загруженные листы брони (ресурсы по порядку) — в res, вернёт их число;
+// лист ещё одного юнита (как при расстановке) — его номер
+uint8_t aliens_sheets(uint16_t *res) __banked
+{
+	memcpy(res, adq.shres, (uint16_t)adq.nsh * 2);
+	return adq.nsh;
+}
+
+uint8_t aliens_sheet(uint8_t page, uint16_t res, uint16_t armor, uint8_t size) __banked
+{
+	adq.page = page;
+	return sheet_of(&adq, res, armor, size);
 }
 
 void aliens_free(void) __banked
@@ -279,8 +293,8 @@ uint8_t aliens_deploy(const adreq_t *r, uint8_t nsold, uint8_t sx, uint8_t sy) _
 			int16_t cx = (int16_t)u[0].x - a->x, cy = (int16_t)u[0].y - a->y;
 			if (n0 && cx * cx + cy * cy <= 400 && rng_percent((uint8_t)(20 * coef))) a->dir = dir_to(cx, cy);
 			else a->dir = (uint8_t)(rng_next() & 7);
-			a->sheet = sheet_of(q, res, a);
-			a->dset = e;                        // предметы — itemSets этой записи (bequip.c)
+			a->sheet = sheet_of(q, res, a->armor_rule, a->size);
+			a->dset = e;                       // предметы — itemSets этой записи (bequip.c)
 			a->ilevel = nil ? far_byte(il.phys + 1 + mon * 10 + rng_range(0, 9)) : 0;
 			a->seen = 0;                         // виден, когда его заметит отряд (vision.c)
 			n++;
@@ -309,7 +323,7 @@ uint8_t aliens_deploy(const adreq_t *r, uint8_t nsold, uint8_t sx, uint8_t sy) _
 			const snode_t *p = &sn[s];
 			a->x = p->x; a->y = p->y; a->z = p->z; a->node = p->idx;
 			a->dir = (uint8_t)rng_range(0, 7);
-			a->sheet = sheet_of(q, res, a);
+			a->sheet = sheet_of(q, res, a->armor_rule, a->size);
 			a->dset = 0xFF;
 			a->ilevel = nil ? far_byte(il.phys + 1 + mon * 10 + rng_range(0, 9)) : 0;
 			a->seen = 0;

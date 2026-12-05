@@ -12,6 +12,7 @@
 #include "mapgen.h"
 #include "loader.h"
 #include "units.h"
+#include "bsave.h"
 
 static uint8_t gen_page[TL_SETS], gen_np[TL_SETS], gen_ns;   // страницы тайлсетов наборов
 static uint8_t unit_page = PG_NONE, unit_np;                // лист бойца
@@ -44,6 +45,7 @@ void bat_unload(void) __banked
 
 uint8_t bat_load(bload_t *q) __banked
 {
+	bs_gen(q);                           // ГСЧ и аргументы сборки: запомнить или, при загрузке боя, взять из сохранения
 	far_t t = FAR(q->page + 1, 0);
 	sets_free();
 	q->nunits = 0;
@@ -70,6 +72,7 @@ uint8_t bat_load(bload_t *q) __banked
 	q->ndoors = nd;
 	q->sx = (uint8_t)mapgen_sx(); q->sy = (uint8_t)mapgen_sy(); q->sz = mapgen_sz();
 	q->cells = mapgen_cells();
+	bs_cells(q->cells);                  // загрузка боя: клетки — сохранённые (разрушения, двери)
 	// Лист брони X-COM (TDXCOM_0 у TFTD, XCOM_0 у UFO): 232 кадра — стойка, колено и ходьба
 	if (unit_page != PG_NONE) { pg_free(unit_page, unit_np); unit_page = PG_NONE; }
 	if (sheet_load(res_game() == 2 ? RES_UNIT_TDXCOM_0 : RES_UNIT_XCOM_0, &unit_page, &unit_np,

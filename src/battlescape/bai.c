@@ -235,15 +235,11 @@ static uint8_t tu_cost(const unit_t *u, const r_items_t *w, uint8_t v)
 	return (w->flags & ITEMS_F_FLAT_RATE) ? v : (uint8_t)((uint16_t)u->tu_max * v / 100);
 }
 
-// Обзор: юниты копией на стеке (vision.c)
+// Обзор: юниты копией на стеке (vision.c) — bloot.c vis_fill (разбор записей на ассемблере): своё
+// чтение записей (48 байт на юнита, по нескольку раз за шаг пришельца) стоило ~4 % хода ИИ
 static void fill_vu(const aictx_t *c, vu_t *v)
 {
-	unit_t x;
-	for (uint8_t i = 0; i < c->n; i++) {
-		u_get(i, &x);
-		v[i].x = x.x; v[i].y = x.y; v[i].z = x.z; v[i].dir = x.dir | (x.faction == FACTION_PLAYER ? VU_XD : 0);
-		v[i].flags = (x.alive ? VU_ALIVE : 0) | (x.size > 1 ? VU_BIG : 0) | VU_H(UNIT_H(&x));
-	}
+	vis_fill(v, c->n, 0);
 }
 
 // Выстрел юнита a действием act по клетке t (getFiringAccuracy: firing · точность оружия, с колена

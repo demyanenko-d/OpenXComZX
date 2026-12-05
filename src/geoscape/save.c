@@ -12,8 +12,10 @@
 #include "bios.h"
 #include "state.h"
 #include "game.h"
+#include "../battlescape/bsave.h"
 
 static uint8_t ram_slot[SAVE_SLOTS];     // первая из 3 страниц пула, 0 — пусто
+uint8_t st_bslot;                        // загружен слот с боем — номер + 1 (game.h)
 
 // Сохраняются подряд: страница ядра, вся страница солдат и занятая часть инвентаря
 // (страницы смежны в дальней памяти, см. state.h)
@@ -47,6 +49,12 @@ uint8_t st_save(uint8_t slot, const char *name) __banked
 	ST->globe.lat = (int32_t)ctx.globe_lat << 16;
 	st_header_t *h = &ST->hdr;
 	uint16_t size = blob_size();
+	h->battle = bt_live;                     // посреди боя: страницы #06–#08 целиком и блок боя (#09)
+	if (h->battle) {
+		uint16_t b = bs_save(slot);          // блок боя и файлы-куски (bsave.c) — только со службой BIOS
+		if (!b) return SAVE_IOERR;
+		size = 3u * 16384u + b;
+	}
 	h->magic = ST_MAGIC;
 	h->version = ST_VERSION;
 	h->game = res_game();
@@ -90,7 +98,7 @@ uint8_t st_peek(uint8_t slot, st_header_t *h) __banked
 	// Размер блока — из файла: st_load читает столько подряд с STATE_PAGE, а сумму сверяет уже
 	// после. Больше трёх страниц (blob_size: две целые + инвентарь) — запись ушла бы в резерв
 	// #08–#09 и пул страниц с #0A (каталоги SD, музыка) раньше, чем сумма скажет «битый»
-	if (h->size < 32768u || h->size > 3u * 16384u) return SAVE_BAD;
+	if (h->size < 32768u || (h->size > 3u * 16384u && !h->battle)) return SAVE_BAD;   // бой — с блоком #09
 	if (h->game != res_game()) return SAVE_OTHERGAME;
 	return SAVE_OK;
 }
@@ -98,6 +106,7 @@ uint8_t st_peek(uint8_t slot, st_header_t *h) __banked
 uint8_t st_load(uint8_t slot) __banked
 {
 	st_header_t h;
+	st_bslot = 0;
 	uint8_t r = st_peek(slot, &h);
 	if (r != SAVE_OK) return r;
 	uint16_t got = 0;
@@ -112,6 +121,7 @@ uint8_t st_load(uint8_t slot) __banked
 		return SAVE_BAD;
 	}
 	df_reset();                            // бои не сохраняются (Craft::_inDogfight тоже)
+	st_bslot = h.battle ? (uint8_t)(slot + 1) : 0;   // посреди наземного боя — открыть бой (bsave.c)
 	return SAVE_OK;
 }
 
@@ -129,6 +139,7 @@ uint8_t st_delete(uint8_t slot) __banked
 {
 	if (slot >= SAVE_SLOTS) return SAVE_BADSLOT;
 	uint8_t r = bios_file(BIOS_DELETE, slot, 0, 0, 0);
+	for (uint8_t k = 0; k < BS_CHUNKS; k++) bios_file(BIOS_DELETE, BS_SLOT(slot, k), 0, 0, 0);   // куски боя
 	if (r == BIOS_NONE && ram_slot[slot]) {
 		pg_free(ram_slot[slot], 3);
 		ram_slot[slot] = 0;

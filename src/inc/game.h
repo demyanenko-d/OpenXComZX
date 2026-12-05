@@ -62,6 +62,8 @@ uint8_t st_peek(uint8_t slot, st_header_t *h) __banked;
 uint8_t st_load(uint8_t slot) __banked;
 uint8_t st_delete(uint8_t slot) __banked;
 uint8_t st_ironsave(void) __banked;      // Ironman: в свой слот (автосохранение, выход)
+extern uint8_t st_bslot;                // st_load: загружен слот с боем — номер + 1 (0 — нет): открыть бой
+extern uint8_t bt_live;                 // scr_battle.c: бой собран — сохранение пишет и его, окна в теме боя
 
 // --- глобальные значения правил (RES_RULE_VARS; newgame.c, не сохраняются)
 typedef struct {

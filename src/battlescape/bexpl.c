@@ -73,6 +73,7 @@ static uint8_t __at(0xBD60) eq_n;
 static uint8_t __at(0xBD61) ex_quiet;                // без экрана (крушение НЛО при сборке карты)
 static uint8_t __at(0xBD62) ex_ncrash;               // взорвалось источников питания (сценарии)
 // Цели миссии (SavedBattleGame _objectiveType, _objectivesNeeded, _objectivesDestroyed; сценарии читают)
+// сохранение боя (bsave.c reg[]) копирует эту память по адресу — двигать только вместе с ним (#BD62..#BD6B)
 static uint8_t __at(0xBD63) ob_type;                 // targetType целей; #FF — нет
 static uint16_t __at(0xBD64) ob_need;
 static uint16_t __at(0xBD66) ob_done;

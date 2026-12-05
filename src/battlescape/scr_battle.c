@@ -48,30 +48,32 @@
 #include "bmedi.h"
 #include "bpsi.h"
 #include "blight.h"
+#include "bsave.h"
 
 #define VIEW_H     144               // окно карты; ниже — панель ICONS (56 строк)
 
-static uint16_t gen_terrain;             // какой террейн пробует генератор (клавиша G)
+uint16_t gen_terrain;             // какой террейн пробует генератор (клавиша G)
 // Параметры миссии, которые приносит геоскейп (bat_mission): развёртывание, карта НЛО,
 // карта корабля отряда (всё — номера записей террейнов) и сам корабль в пуле кампании —
 // от него берётся экипаж. #FFFF — «не задано»: бой отладочный, всё по умолчанию.
-static uint16_t mis_deploy = 0xFFFF, mis_ufo = 0xFFFF, mis_craft = 0xFFFF, mis_crew = 0xFFFF;
+uint16_t mis_deploy = 0xFFFF, mis_ufo = 0xFFFF, mis_craft = 0xFFFF, mis_crew = 0xFFFF;
 // Пришельцы: тип НЛО (ufos, #FF — миссия без НЛО) — по нему развёртывание с его составом, раса
-static uint8_t mis_utype = 0xFF, mis_race = 0xFF;
-static uint8_t mis_crash;                // НЛО сбит (_DATA — нули: отладочный бой — не сбит)
+uint8_t mis_utype = 0xFF, mis_race = 0xFF;
+uint8_t mis_crash;                // НЛО сбит (_DATA — нули: отладочный бой — не сбит)
 static uint8_t m_sx, m_sy, m_sz;
 static uint8_t m_cx, m_cy, m_cw, m_cl, m_cbase;   // корабль отряда: прямоугольник, его первая часть
 static far_t cells;                  // начало клеток карты
-static uint8_t loaded;
+uint8_t bt_live;                     // бой собран (сохранение пишет и его: bsave.c, окна в теме боя)
 static uint8_t gen_mode;             // 1 — показывается сгенерированная карта
 
 // Юниты миссии (unit_t, units.h) — в памяти банка (build.ps1 ram); вид получает их записями
 // runit_t через рабочую страницу (ru_put, bv_sync)
 static unit_t __at(0xB880) units[MAX_BUNITS];   // до конца страницы
-static uint8_t nunits;
-static uint8_t nsold;                    // бойцы X-COM — первые nsold юнитов, дальше пришельцы
-static uint8_t bt_turn = 1, bt_side;     // номер хода и чей ход (FACTION_*)
-static uint8_t bt_reserve, bt_res_kneel; // резерв времени (RES_*) и «на колено» — BattlescapeGame
+// сохранение боя (bsave.c reg[]) копирует эту память по адресу — двигать только вместе с ним
+uint8_t nunits;
+uint8_t nsold;                    // бойцы X-COM — первые nsold юнитов, дальше пришельцы
+uint8_t bt_turn = 1, bt_side;     // номер хода и чей ход (FACTION_*)
+uint8_t bt_reserve, bt_res_kneel; // резерв времени (RES_*) и «на колено» — BattlescapeGame
 static uint8_t bt_action, bt_action_tu, bt_hand;   // выбранное действие, его цена и рука
 static uint8_t bt_acc, bt_aim;                     // меткость действия; ждём клетку-цель (прицел)
 static void next_turn_close(void);       // окно хода (ниже)
@@ -79,12 +81,12 @@ static uint8_t reserve_ok(uint8_t i, uint8_t cost);   // резерв време
 static void do_kneel(void);
 static void ai_ctx(aictx_t *c);           // миссия для ИИ (ниже)
 static void side_prepare(uint8_t side);   // начало хода стороны (ниже)
-static uint8_t sel;                      // выбранный боец (панель показывает его состояние)
+uint8_t sel;                      // выбранный боец (панель показывает его состояние)
 #define KNEEL_TU_DOWN  4                 // цена приседания и вставания (BattlescapeGame::kneel)
 #define KNEEL_TU_UP    8
 extern volatile uint16_t frames;         // crt0.s
 // Рабочая страница боя: массивы поиска пути, свойства частей и таблицы графики миссии
-static uint8_t pf_page = PG_NONE;
+uint8_t pf_page = PG_NONE;
 // Память банка 31 (tools/build.ps1 ram = #B800; Win1 полон): только для кода этого банка
 // Паника (bact2.c ba_panic): кто запаниковал в начале хода — окна по очереди (handlePanickingUnit)
 static uint8_t __at(0xB800) pn_list[8];
@@ -152,17 +154,7 @@ static const wdef_t w_next[] = {
 	HOT(0, 0, 320, 200, A_CUSTOM, 1, 0),
 };
 
-// PauseState(OPT_BATTLESCAPE): окно 216x160 в (52, 20), всё цветом mainMenu.battlescapeTheme с
-// контрастом, фон TAC00.SCR (applyBattlescapeTheme). Кнопки «сохранить» нет: сохранение боя ещё
-// не сделано, а запись кампании посреди боя вернула бы на геоскейп до высадки (14_todo)
-static const wdef_t w_bpause[] = {
-	WINP(52, 20, 216, 160, UI_EL_BATTLESCAPETHEME, POPB),
-	BTN(70, 52, 180, 18, UI_EL_BATTLESCAPETHEME, STR_LOAD_GAME, A_PUSH, SCR_LOAD, 0),
-	BTN(70, 96, 180, 18, UI_EL_BATTLESCAPETHEME, STR_ABANDON_GAME, A_PUSH, SCR_ABANDON, 0),
-	BTN(70, 122, 180, 18, UI_EL_BATTLESCAPETHEME, STR_GAME_OPTIONS, A_PUSH, SCR_OPTIONS, 0),
-	BTN(70, 150, 180, 18, UI_EL_BATTLESCAPETHEME, STR_CANCEL_UC, A_POP, 0, ESC),
-	TXT(57, 32, 206, 17, UI_EL_BATTLESCAPETHEME, STR_OPTIONS_UC, BIG | TC),
-};
+// PauseState(OPT_BATTLESCAPE) — в bsave.c (bs_pause_get): Load / Save / Abandon / Options, Ironman
 
 // InfoboxState (Battlescape/InfoboxState.cpp:36-65): рамка 261x122 в (34, 10) толщиной 9 с контрастом,
 // крупный текст по центру с переносом
@@ -178,7 +170,6 @@ static const scr_t tab[] = {
 	SCR(SCR_ACTION_MENU, UI_SCR_BATTLESCAPE, RES_PAL_BATTLESCAPE, 0, SF_POPUP | SF_RAWPAL, w_amenu),
 	SCR(SCR_PRIME, UI_SCR_BATTLESCAPE, RES_PAL_BATTLESCAPE, 0, SF_POPUP | SF_RAWPAL, w_amenu),   // окно рисует bgren.c
 	SCR(SCR_UNIT_INFO, UI_SCR_STATS, RES_PAL_BATTLESCAPE, 0, SF_RAWPAL, w_uinfo),
-	SCR(SCR_BATTLE_PAUSE, UI_SCR_MAINMENU, RES_PAL_BATTLESCAPE, RES_TAC00_SCR, SF_POPUP | SF_RAWPAL, w_bpause),
 };
 
 // Запись юнита для вида — в рабочую страницу; bv_sync переносит их виду
@@ -520,7 +511,7 @@ static uint8_t load_gen(uint16_t terrain)
 {
 	bload_t q;
 	bvload_t v;
-	loaded = 0;
+	bt_live = 0;
 	q.terrain = terrain; q.deploy = mis_deploy; q.ufo = mis_ufo; q.craft = mis_craft; q.crew = mis_crew;
 	q.page = pf_page;
 	aliens_free();                       // листы пришельцев прошлой карты
@@ -594,7 +585,7 @@ static uint8_t load_gen(uint16_t terrain)
 	bt_reserve = RES_NONE;
 	bt_res_kneel = 0;
 	if (nunits) center_on_unit();        // камера на первого бойца отряда
-	loaded = 1;
+	bt_live = 1;
 	return 1;
 }
 
@@ -662,7 +653,7 @@ static void next_turn_close(void)
 		aictx_t c;
 		ai_ctx(&c);
 		ai_start(&c);
-	}
+	} else bs_auto(bt_turn);             // Ironman: автосохранение (NextTurnState.cpp:186-190)
 	UI_GO(A_POP, 0);                     // назад в бой: вид соберётся заново (bv_draw)
 }
 
@@ -920,7 +911,7 @@ static void amenu_event(uint8_t ev, uint8_t arg)
 
 // Инвентарь выбранного бойца: окно рисуется в строки 0–199 основного холста (над предметами боя) —
 // без сплита и с ним на экране
-static uint8_t bt_intro;                 // 1 — брифинг закрыт: инвентарь, 2 — затем окно хода (_DATA — нули)
+uint8_t bt_intro;                 // 1 — брифинг закрыт: инвентарь, 2 — затем окно хода (_DATA — нули)
 
 static void inv_open(void)
 {
@@ -950,6 +941,7 @@ uint8_t bat_get(uint8_t id, sdef_t *s, wdef_t *w) __banked
 	if (id == SCR_DEBRIEFING) return deb_get(id, s, w);
 	if (id == SCR_ABORT || id == SCR_BRIEFING) return st_get(id, s, w, pf_page, bt_dep);   // bstage.c
 	if (id == SCR_MEDIKIT) return md_get(s, w);                         // аптечка (bmedi.c)
+	if (id == SCR_BATTLE_PAUSE) return bs_pause_get(s, w);              // меню паузы (bsave.c)
 	return scr_find(tab, sizeof tab / sizeof tab[0], id, s, w);
 }
 
@@ -1040,9 +1032,10 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 		// Карта миссии собирается генератором (16 §3). Пока миссии нет, террейн берётся
 		// по очереди — клавиша G дальше пересобирает карту следующего террейна.
 		load_gen(gen_terrain);
+		if (bs_post()) { see_update(); center_on_unit(); }   // загрузка боя: сохранённое поверх сборки (bsave.c)
 		break;
 	case EVT_TICK: {
-		if (!gen_mode || !loaded) break;
+		if (!gen_mode || !bt_live) break;
 		if (bt_intro) {                      // после брифинга (BriefingState::btnOkClick): инвентарь,
 			uint8_t xc;                      //   за ним окно хода, потом бой
 			if (bt_intro == 9) { bt_intro = 0; battle_end(0); break; }   // после AliensCrashState — разбор
@@ -1151,7 +1144,7 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 		bat_unload();                    // наборы частей, листы бойца и курсора, генератор (bload.c)
 		if (bpg_release()) sd_geo_reload();   // их страницы были GEO.PAK — пакет обратно с карты
 		gen_mode = 0;
-		loaded = 0;
+		bt_live = 0;
 		nunits = 0;
 		if (pf_page != PG_NONE) { pg_free(pf_page, 3); pf_page = PG_NONE; }
 		path_n = 0;

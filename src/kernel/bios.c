@@ -1,4 +1,4 @@
-// Файловые сервисы «BIOS» (общий код). Блок запроса лежит в Win1; эмулятор
+// Файловые сервисы «BIOS» (банк 9: для save.c и сохранения боя bsave.c). Блок запроса лежит в Win1; эмулятор
 // (unreal/Unreal/app/oxz_test.cpp, bios_call) читает его по адресу CPU,
 // выполняет команду с физической памятью и пишет статус обратно (сбросив кэш).
 #include <stdint.h>
@@ -16,7 +16,7 @@ typedef struct {
 
 static volatile bios_req_t req;
 
-uint8_t bios_file(uint8_t cmd, uint8_t slot, far_t mem, uint16_t len, uint16_t *result)
+uint8_t bios_file(uint8_t cmd, uint8_t slot, far_t mem, uint16_t len, uint16_t *result) __banked
 {
 	uint16_t a = (uint16_t)&req;
 	req.cmd = cmd;
