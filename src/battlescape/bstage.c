@@ -26,12 +26,39 @@
 #include "bexpl.h"
 #include "bstage.h"
 #include "bbase.h"
+#include "bitems.h"
 
 // st_ufo_deploy — bbase.c (банк 14): банк 32 полон
+
+// BattleUnit::getCarriedWeight (:2744-2754): броня, предметы юнита и обоймы в оружии — wt[n] за один
+// проход по предметам боя
+static void carried(uint8_t page, uint8_t n, uint16_t *wt)
+{
+	rtab_t ti, ta;
+	memset(wt, 0, (uint16_t)n * 2);
+	if (!rtab_open(RES_RULE_ITEMS, &ti)) return;
+	for (uint16_t k = 0; k < BI_MAX; k++) {
+		bitem_t b;
+		far_read(FAR(page + 1, TL_BITEMS) + k * sizeof b, &b, sizeof b);
+		uint8_t o = b.owner;
+		if (o >= n || b.item >= ti.n) continue;
+		wt[o] += (uint8_t)rtab_word(&ti, b.item, offsetof(r_items_t, weight));
+		// обойма — только у оружия: у аптечки и гранат в ammo — заряды и таймер (bitems.h)
+		if (b.ammo < ti.n && (uint8_t)rtab_word(&ti, b.item, offsetof(r_items_t, battle_type)) == BT_FIREARM)
+			wt[o] += (uint8_t)rtab_word(&ti, b.ammo, offsetof(r_items_t, weight));
+	}
+	if (!rtab_open(RES_RULE_ARMORS, &ta)) return;
+	for (uint8_t i = 0; i < n; i++) {
+		uint16_t ar = far_word(UNITS_FAR + (uint16_t)i * sizeof(unit_t) + offsetof(unit_t, armor_rule));
+		if (ar < ta.n) wt[i] += (uint8_t)rtab_word(&ta, ar, offsetof(r_armors_t, weight));
+	}
+}
 
 void st_side_prepare(uint8_t side, uint8_t n, uint8_t page) __banked
 {
 	uint8_t xcom = side == FACTION_PLAYER;   // копия до вызовов (SDCC 4.5: сравнение параметра-байта)
+	uint16_t wt[MAX_BUNITS];
+	carried(page, n, wt);
 	for (uint8_t i = 0; i < n; i++) {
 		unit_t u;
 		far_t a = UNITS_FAR + (uint16_t)i * sizeof u;
@@ -47,8 +74,10 @@ void st_side_prepare(uint8_t side, uint8_t n, uint8_t page) __banked
 		u.done = 0;                          // _dontReselect = false
 		uint8_t w[6] = { 0, 0, 0, 0, 0, 0 };
 		if (i < MAX_UNITS && f == FACTION_PLAYER) far_read(WOUNDS_AT(page, i), w, 6);
-		// recoverTimeUnits: рана ноги — минус 10 % времени, рана торса — минус 10 % текущей энергии
+		// recoverTimeUnits: вес больше силы — время · сила / вес (encumbrance); рана ноги — минус 10 %
+		// времени, рана торса — минус 10 % текущей энергии
 		uint16_t tu = u.tu_max;
+		if (wt[i] > u.strength) tu = tu * u.strength / wt[i];   // байт · байт — в 16 битах
 		tu -= tu * (uint16_t)((w[4] + w[5]) * 10) / 100;
 		u.tu = (uint8_t)tu;
 		int16_t e = (int16_t)u.en + u.en_rec - (int16_t)((uint16_t)u.en * (w[1] * 10) / 100);

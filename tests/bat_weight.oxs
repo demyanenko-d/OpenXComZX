@@ -1,0 +1,28 @@
+# Вес снаряжения в восстановлении времени (BattleUnit::recoverTimeUnits :3126-3130, getCarriedWeight):
+# вес больше силы — время за ход · сила / вес. Отладочный бой TFTD: у бойца 0 — Dart Pistol (вес 5)
+# с Dart Pod (2), всего 7; сила 3 (#389A), максимум времени 70 (#3887). Первый ход — время как было
+# (у оригинала полное — из конструктора); после конца хода X-COM и хода пришельцев — 70 · 3 / 7 = 30.
+# Боец 1 с силой по умолчанию (больше 7) получает полное время.
+# Запуск: powershell -File tools\run.ps1 -Script tests\bat_weight.oxs -Headless
+waitmark 1 600
+poke _alien_off 1
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _bat_still 1
+poke _ui_request 248
+waitmark 248 900
+wait 150
+poke 4E:389A 3
+poke 4E:3887 70
+poke 4E:38B7 70
+pokew _cursor_x 250
+pokew _cursor_y 150
+click L
+wait 60
+click L
+wait 400
+click L
+wait 60
+expect 4E:3886 30
+expect 4E:38B6 70
+exit 0
