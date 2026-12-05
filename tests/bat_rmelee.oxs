@@ -1,0 +1,45 @@
+# Ответ ударом (TileEngine::determineReactionType :992-1003 — удар раньше выстрела; tryReaction ->
+# MeleeAttackBState): сцена bat_hit — боец (6,34), пришелец (3,34). У пришельца вместо оружия —
+# оружие ближнего боя (правило #30, оглушающее: запись предметов 6 — #2D3C страницы #D1), лицом на
+# восток (units[6].dir, #39A3 = 2); у бойца реакция 0 (#3897) — его очки не перебьют пришельца.
+# Боец идёт на запад на две клетки: первый шаг (5,34) — не в досягаемости (клетка перед пришельцем —
+# (4,34)), второй — в неё: пришелец бьёт, не поворачиваясь (#39A3 = 2): время 54 -> 33 (удар — 40 %
+# от 54); при ГСЧ сценария боец оглушён (#3891 = 43 >= здоровья 40 — выбыл, #3884 = 0). Раньше ответа
+# не было вовсе: огнестрельного у пришельца нет. Снимки — tmp/shots/bat_rmelee/.
+# Запуск: powershell -File tools\run.ps1 -Script tests\bat_rmelee.oxs -Headless
+waitmark 1 600
+poke _alien_off 1
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _bat_still 1
+poke _ui_request 248
+waitmark 248 900
+wait 150
+key j
+wait 60
+key x
+wait 10
+key CS+J
+wait 60
+expect D1:2D3C 6
+poke D1:2D40 48
+poke D1:2D41 0
+poke D1:2D42 255
+poke D1:2D43 255
+poke 4E:39A3 2
+poke 4E:3897 0
+key c
+wait 60
+pokew _cursor_x 144
+pokew _cursor_y 80
+wait 5
+click L
+wait 120
+shot tmp/shots/bat_rmelee/00.png
+peek 4E:3880 48
+peek 4E:39A0 48
+expect 4E:3880 4
+expect 4E:39A3 2
+expect 4E:39A6 33
+expect 4E:3884 0
+exit 0

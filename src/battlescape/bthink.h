@@ -36,7 +36,8 @@ void ai_think_init(void) __banked;
 // вызывающего) для патруля, засады и бегства; 0 — не идти. В q — режим и как идти
 uint8_t ai_think(const aictx_t *c, uint8_t a, think_t *q, uint8_t *path, uint8_t max) __banked;
 // Сценарии: байт 3D:3F28 (память банка 16) — режим TH_* + 1 вместо выбора, на одно решение;
-// режимы юнитов — 3D:3F00 + номер
+// режимы юнитов — 3D:3F00 + номер; цель разбега (BattleUnit::_charging, #FF — нет) — 3D:3F38 + номер
+#define TH_CHG_FAR FAR(0x3D, 0x3F38)      // страница банка 16 (map.h PG_BANK16)
 
 // Внутреннее bthink.c / bcover.c: разведка юнита на одно решение (на стеке ai_think)
 #include "vision.h"
@@ -54,4 +55,6 @@ typedef struct {
 // Бегство (setupEscape): клетка в xy; 0 — нет. Засада (setupAmbush): x, y, разворот (#FF — нет); 0 — нет
 uint8_t cv_escape(th_t *t, uint8_t *xy) __banked;
 uint8_t cv_ambush(th_t *t, uint8_t snap, uint8_t *res) __banked;
+// Точка выстрела (findFirePoint): x, y, лицом к цели; 0 — нет
+uint8_t cv_fire(th_t *t, uint8_t snap, uint8_t *res) __banked;
 #endif

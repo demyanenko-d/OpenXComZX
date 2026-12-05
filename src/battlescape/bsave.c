@@ -53,7 +53,7 @@ static const bsreg_t reg[] = {
 	{ PFP(1), TL_BITEMS, BI_MAX * sizeof(bitem_t) },  // предметы боя (bitems.c)
 	{ PFP(0), PF_UFOOPEN, 1 + PF_UFOMAX * 5 + 1 },    // открытые двери НЛО (doors.c)
 	{ 0xED, 0x3F40, 0xB4 },                           // bai.c: ai_tss #BF40, AI_SPOT #BF68, ai_hitby #BFA4..#BFF3
-	{ PG_BANK16, 0x3F00, 0x34 },                           // bthink.c: th_mode #BF00 .. th_af #BF33 (банк 16)
+	{ PG_BANK16, 0x3F00, 0x60 },                           // bthink.c: th_mode #BF00 .. th_chg #BF38..#BF5F (банк 16)
 	{ BANK39_PAGE, 0x3D62, 10 },                             // bexpl.c: ex_ncrash #BD62, цели ob_* #BD63..#BD6B
 	{ 0xEE, 0x3800, 0x8C },                           // bdeb.c: строки очков, DEB_ACC, мирные фаз #B800..#B88A
 	{ 0xEE, 0x3900, MAX_UNITS * EXP_N },              // bact.h BA_XP: опыт бойцов (банк 37)

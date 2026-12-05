@@ -259,8 +259,9 @@ uint16_t ba_fire(bafire_t *q) __banked
 	int16_t dx = (int16_t)a->tx - u.x, dy = (int16_t)a->ty - u.y;
 	a->weapon = b.item; a->ammo = b.ammo;
 	if (a->action == BA_HIT) {                   // удар — в соседнюю клетку (validMeleeRange)
-		uint16_t h = ba_melee(a, &u, &w, 0), tz = a->tz, uz = u.z;   // сравнения — словами (SDCC 4.5, checkasm)
-		if (dx < -1 || dx > 1 || dy < -1 || dy > 1 || tz != uz || (!dx && !dy) || h == 0xFF) return STR_THERE_IS_NO_ONE_THERE;
+		uint16_t h = ba_melee(a, &u, &w, 0), dz = (uint16_t)a->tz - u.z;   // сравнения — словами (SDCC 4.5, checkasm)
+		uint16_t ux = (uint16_t)(dx + 1), uy = (uint16_t)(dy + 1), us = (uint16_t)u.size + 1;   // у 2x2 — от любой его клетки
+		if (dz || h == 0xFF || ux > us || uy > us) return STR_THERE_IS_NO_ONE_THERE;
 		u.dir = dir_to(dx, dy);
 		u.tu -= q->tu;
 		u_set(i, &u);
