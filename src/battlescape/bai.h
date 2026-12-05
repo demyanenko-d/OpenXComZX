@@ -23,6 +23,7 @@ typedef struct {
 // видел кто-то из пришельцев (255 — никогда). ИИ целится только в тех, у кого счёт не больше
 // его intelligence (AIModule::validTarget). Память банка 36 — только для кода банка (bact.c)
 #define ai_tss ((uint8_t *)0xBF40)   // MAX_BUNITS байт с #BF40 (extern с __at SDCC не сводит)
+// сохранение боя (bsave.c reg[]) копирует эту память по адресу — двигать только вместе с ним (ai_tss, AI_SPOT, ai_hitby)
 // Кто попал (getSpottingUnits: gotHit): у пришельца — биты стрелков 0..15 (AIModule::getWasHitBy,
 // сброс в начале хода X-COM), у бойца — 1 (BattleUnit::getHitState, сброс перед действием ИИ)
 #define ai_hitby ((uint16_t *)0xBFA4)  // MAX_BUNITS слов, до #BFF3

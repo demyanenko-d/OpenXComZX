@@ -45,10 +45,28 @@ combo_t combo;
 // Экраны боя (SCR_BATTLE..) — в конце той же группы: их раздаёт scr_graph.c (банк 4),
 // чтобы не растить резидентный банк 1 ещё одной веткой на каждую точку входа.
 
+// Окна меню поверх боя — в теме боя (State::applyBattlescapeTheme, Engine/State.cpp:405-428: цвет
+// mainMenu.battlescapeTheme с контрастом, фон окна TAC00.SCR, палитра боя): списки сохранений
+// (ListGamesState.cpp:166-171), имя, удаление, выход, ошибка
+static void bat_theme(uint8_t id, sdef_t *s, wdef_t *w)
+{
+	if (id != SCR_LOAD && id != SCR_SAVE && id != SCR_SAVE_NAME && id != SCR_DELETE_SAVE
+	    && id != SCR_ABANDON && id != SCR_ERROR) return;
+	s->ui = UI_SCR_MAINMENU;
+	s->palui = RES_PAL_BATTLESCAPE;
+	s->bg = RES_TAC00_SCR;
+	s->flags = (s->flags & SF_POPUP) | SF_RAWPAL;
+	for (uint8_t i = 0; i < s->n; i++) {
+		if (w[i].el != 0xFF) w[i].el = UI_EL_BATTLESCAPETHEME;
+		if (id == SCR_ABANDON) w[i].x += 32;   // AbandonGameState.cpp:46-54: в бою x = 52
+	}
+}
+
 uint8_t scr_get(uint8_t id, sdef_t *s, wdef_t *w) __banked
 {
 	uint8_t r, old = pg_map3(STATE_PAGE);
 	DISPATCH(r =, get, id, s, w)
+	if (r && bt_live) bat_theme(id, s, w);
 	pg_map3(old);
 	return r;
 }

@@ -41,6 +41,7 @@ static uint8_t __at(0xB880) src_y[LT_MAXS];
 static uint8_t __at(0xB900) src_p[LT_MAXS];
 static uint8_t __at(0xBA00) pr[256];          // сила света части (lt_build): прямой адрес быстрее стека
 static uint8_t __at(0xBB00) row[80 * 4];      // ряд поля — до 80 клеток (до #BC3F)
+// сохранение боя (bsave.c reg[]) копирует эту память по адресу — двигать только вместе с ним (lt_g)
 int8_t __at(0xBF00) lt_g;                // тень миссии — сценарии: 0D:3F00
 static uint8_t __at(0xBF01) lt_sx;
 static uint8_t __at(0xBF02) lt_sy;

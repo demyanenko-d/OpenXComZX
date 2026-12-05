@@ -26,7 +26,10 @@ wait 150
 pokew _cursor_x 160
 pokew _cursor_y 100
 wait 10
-expectw _cam_x 65116
+# где остановится прокрутка краем, зависит от фазы кадров (-420 / -430: ожидание правили трижды) —
+# камера выравнивается записью на -430; суть теста — переезд к пришельцу за краем (ниже)
+pokew _cam_x 65106
+wait 2
 shot tmp/shots/bat_follow/00_away.png
 pokew _cursor_x 250
 pokew _cursor_y 150

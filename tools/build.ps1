@@ -47,9 +47,9 @@ $banks = @(
     @{ n = 4; page = 0x33; files = @('geoscape\earth\scr_geo2', 'geoscape\earth\scr_graph') }
     @{ n = 5; page = 0x34; files = @('geoscape\base\scr_base') }
     @{ n = 6; page = 0x35; files = @('geoscape\base\scr_base2') }
-    @{ n = 7; page = 0x36; files = @('geoscape\save', 'geoscape\newgame', 'geoscape\base\econ', 'kernel\bios') }   # bios — только для save.c
+    @{ n = 7; page = 0x36; files = @('geoscape\save', 'geoscape\newgame', 'geoscape\base\econ') }
     @{ n = 8; page = 0x37; files = @('geoscape\gtime', 'geoscape\base\lab') }
-    @{ n = 9; page = 0x38; files = @('geoscape\base\scr_lab') }
+    @{ n = 9; page = 0x38; files = @('geoscape\base\scr_lab', 'battlescape\bsave', 'kernel\bios'); ram = 0xBF00 }   # исследования: окна; сохранение боя (bsave.c, 12 §3.2; с #BF00 — чем собрана карта); служба BIOS (bios.c) — для save.c и bsave.c
     @{ n = 10; page = 0x39; files = @('geoscape\base\scr_craft', 'geoscape\base\scr_inv2'); ram = 0xBF00 }   # корабль и снаряжение; инвентарь — вспомогательное (scr_inv2.c: банк 27 полон; с #BF00 — кадр значка гранаты)
     @{ n = 11; page = 0x3A; files = @('kernel\gfx', 'kernel\cursor', 'kernel\boot'); ram = 0xBC00 }   # графика, опрос ввода, запуск; с #BC00 — свободно (была палитра вспышки взрыва — теперь crt0.s), с #BF00 — фон под всплывающими окнами (gfx.c)
     @{ n = 12; page = 0x3B; files = @('kernel\fat', 'kernel\sdres', 'kernel\music'); ram = 0xBB00 }   # музыка: состояние плеера с #BF00, каталог и кэш SD (sdres.c) — с #BB00
@@ -70,7 +70,7 @@ $banks = @(
     @{ n = 27; page = 0xEF; files = @('geoscape\base\scr_inv'); ram = 0xB700 }   # инвентарь бойца (экипировка перед вылетом и в бою); страница #EF (банк вырос: прежняя #4A свободна); с #B700 — секции, предметы, точки под несомым
     @{ n = 28; page = 0x4B; files = @('battlescape\bview', 'battlescape\scr_battle_s'); ram = 0xB190 }   # наземный бой: вид (bview.c — карта, юниты, камера); scr_battle_s.s — команды списка DMA; с #B190 — юниты вида, с #B300 — рабочие таблицы
     @{ n = 29; page = 0x4C; files = @('battlescape\mapgen'); ram = 0xBC00 }   # генератор миссии: карта из блоков по mapScript (16 §3); с #BC00 — его состояние (gen_t)
-    @{ n = 30; page = 0x4D; files = @('battlescape\pathfind', 'battlescape\units', 'battlescape\doors', 'battlescape\loader'); ram = 0xBF00 }   # поиск пути (16 §5.4; с #BF00 — его переменные), бойцы миссии, клетки карты (двери, цена прохода), загрузка графики и миссии (bload.c — для экрана боя)
+    @{ n = 30; page = 0x4D; files = @('battlescape\pathfind', 'battlescape\pathfind_s', 'battlescape\units', 'battlescape\doors', 'battlescape\loader'); ram = 0xBF00 }   # поиск пути (16 §5.4; с #BF00 — его переменные; волна — pathfind_s.s), бойцы миссии, клетки карты (двери, цена прохода), загрузка графики и миссии (bload.c — для экрана боя)
     @{ n = 31; page = 0x4E; files = @('battlescape\scr_battle'); ram = 0xB800 }   # наземный бой: экран, события и логика бойцов (вид — банк 28); с #B800 — мелкие переменные, с #B880 — юниты миссии
     @{ n = 32; page = 0x4F; files = @('battlescape\bfx', 'battlescape\bwalk', 'battlescape\bstage') }   # бой: кадры пуль и вспышек, предметы на полу (bfx.c; полёт и взрыв — bfly.c, банк 42); ходьба по фазам (bwalk.c, вынесена из вида); фазы миссии (bstage.c)
     @{ n = 40; page = 0x0A; files = @('battlescape\vision', 'battlescape\vision_s', 'battlescape\bloot'); ram = 0xB800 }   # бой: видимость — линия взгляда по клеткам, сектор обзора, туман войны (vision.c; таблица линий — страницы #0B–#0C, gen_fog_tab.js); с #B800 — его таблицы
@@ -232,4 +232,4 @@ $winmap = @('--win', "0:$KERNEL_PAGE", '--win', "1:$DATA_PAGE") + $bankMap
 Invoke-Tool node (@((Join-Path $root 'tools\mkspg.js'), $ihx, (Join-Path $out 'oxz.spg'),
     '--pc', $ENTRY, '--sp', $STACK_TOP) + $winmap + $dataArgs)
 Invoke-Tool node (@((Join-Path $root 'tools\mklabels.js'), (Join-Path $out 'oxz.noi'),
-    (Join-Path $out 'oxz.labels'), '--cdb', (Join-Path $out 'oxz.cdb')) + $winmap)
+    (Join-Path $out 'oxz.labels'), '--cdb', (Join-Path $out 'oxz.cdb'), '--map', (Join-Path $out 'oxz.map')) + $winmap)

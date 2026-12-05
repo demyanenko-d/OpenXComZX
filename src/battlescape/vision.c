@@ -62,6 +62,7 @@ static uint8_t __at(0xBCCA) bb_on;
 static uint8_t __at(0xBCCB) fog_pg;     // первая страница тумана (PG_NONE — нет, видно всё)
 static uint8_t __at(0xBCCC) fog_np;
 static uint8_t __at(0xBCCD) fog_all;    // пересчитать сектора всех (дверь сменила обзор, загрузка)
+// сохранение боя (bsave.c reg[]) копирует эту память по адресу — двигать только вместе с ним (vis_fog_n; fog_all #BCCD и dk_st #B943 — пишет)
 uint16_t __at(0xBCCE) vis_fog_n;        // открытых клеток (FOG_C); сценарии — 0A:3CCE
 // Замер для сценариев: сколько кадров занял последний пересчёт тумана и сколько секторов в нём
 static uint16_t __at(0xBCD0) fog_frames;   // 0A:3CD0
@@ -128,12 +129,19 @@ typedef struct {
 static fu_t __at(0xBEE0) U;
 void fu_run(void);
 
-// Направление шага по (dx + 1) * 3 + (dy + 1): как vd_x / vd_y оригинала (0 — север, по часовой)
-static const uint8_t dir_of[9] = { 7, 6, 5, 0, 8, 4, 1, 2, 3 };
-
 // На поле ли клетка: отрицательное как беззнаковое — больше любого размера (поле до 64)
 #define in_map(x, y, z) ((uint8_t)(x) < vm_sx && (uint8_t)(y) < vm_sy && (uint8_t)(z) < vm_sz)
 #define iabs(v) ((int8_t)(v) < 0 ? (int8_t)-(v) : (int8_t)(v))
+
+// Линия взгляда на юнита — на ассемблере (los ниже: vision_s.s fl_line). Прежняя линия на C (mk,
+// obj_blk, hblk, vblk, los_c) — эталон: LOS_CHECK 1 считает каждую линию обеими и копит расхождения
+// в памяти банка (0A:3F00 — линий, 0A:3F02 — расхождений; сценарий обнуляет их сам). Проверка
+// 2026-12-04: три хода порт-террора, 2983 линии, расхождений 0. Без проверки C-линия не собирается
+// (банк 40 полон)
+#define LOS_CHECK 0
+#if LOS_CHECK
+// Направление шага по (dx + 1) * 3 + (dy + 1): как vd_x / vd_y оригинала (0 — север, по часовой)
+static const uint8_t dir_of[9] = { 7, 6, 5, 0, 8, 4, 1, 2, 3 };
 
 // Маска клетки (вне поля — 0: клетки нет, оригинал считает её блокировку нулём)
 static uint8_t mk(int8_t x, int8_t y, int8_t z)
@@ -243,7 +251,9 @@ static int16_t vblk(int8_t sx, int8_t sy, int8_t sz, int8_t ex, int8_t ey, int8_
 
 
 // TileEngine::calculateLine в клетках (doVoxelCheck = false): 1 — линия до цели свободна
-static uint8_t los(int8_t x0, int8_t y0, int8_t z0, int8_t x1, int8_t y1, int8_t z1)
+static uint16_t __at(0xBF00) los_n;     // проверка: линий
+static uint16_t __at(0xBF02) los_bad;   //   расхождений с C
+static uint8_t los_c(int8_t x0, int8_t y0, int8_t z0, int8_t x1, int8_t y1, int8_t z1)
 {
 	int8_t t, lx = x0, ly = y0, lz = z0;
 	uint8_t swap_xy = iabs(y1 - y0) > iabs(x1 - x0);
@@ -276,22 +286,46 @@ static uint8_t los(int8_t x0, int8_t y0, int8_t z0, int8_t x1, int8_t y1, int8_t
 	}
 	return 1;
 }
+#endif
+
+// Линия взгляда на юнита — та же линия тумана на ассемблере (vision_s.s fl_line с позиции 0: тот же
+// разбор шагов, что у los_c, — дошла ли до цели); клетки линии в ml_* не нужны. На C линия на каждую
+// пару «смотрящий — юнит» в 20 клетках стоила ~3 % хода ИИ
+static uint8_t los(int8_t x0, int8_t y0, int8_t z0, int8_t x1, int8_t y1, int8_t z1)
+{
+	F.ux = (uint8_t)x0; F.uy = (uint8_t)y0; F.uz = (uint8_t)z0;
+	F.x1 = (int8_t)(x1 - x0); F.y1 = (int8_t)(y1 - y0); F.z1 = (int8_t)(z1 - z0);
+	F.i = 0;
+	fl_line();
+	uint8_t r = F.b == 0xFF;
+#if LOS_CHECK
+	los_n++;
+	if (r != los_c(x0, y0, z0, x1, y1, z1)) los_bad++;
+#endif
+	return r;
+}
 
 // Сектор обзора TileEngine::calculateFOV: по направлению d перебираются x = 0..20 и y в
 // [-x, x] (прямо) или [0, 20] (наискось), клетка — центр + знаки направления (оси меняются
 // местами на севере и юге); дальность — x² + y² <= 400
 static const int8_t sg_x[8] = { 1, 1, 1, 1, -1, -1, -1, -1 };
 static const int8_t sg_y[8] = { -1, -1, -1, 1, 1, 1, -1, -1 };
+// Квадраты 0..20: дальность без умножений int16 (__mulint на каждую пару «смотрящий — клетка»)
+static const uint16_t sq[MAX_VIEW + 1] = {
+	0, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 196, 225, 256, 289, 324, 361, 400
+};
 
 static uint8_t in_cone(uint8_t d, int8_t dx, int8_t dy)
 {
 	int8_t x, y;
-	if (d == 0 || d == 4) { y = dx * sg_x[d]; x = dy * sg_y[d]; }
-	else { x = dx * sg_x[d]; y = dy * sg_y[d]; }
+	// знаки sg_x / sg_y без умножения (__mulint на каждую пару)
+	int8_t sx = d < 4 ? dx : (int8_t)-dx, sy = (d >= 3 && d <= 5) ? dy : (int8_t)-dy;
+	if (d == 0 || d == 4) { y = sx; x = sy; }
+	else { x = sx; y = sy; }
 	if (x < 0 || x > MAX_VIEW) return 0;
 	if (d & 1) { if (y < 0 || y > MAX_VIEW) return 0; }
 	else if (y < -x || y > x) return 0;
-	return (int16_t)x * x + (int16_t)y * y <= MAX_VIEW * MAX_VIEW;
+	return sq[(uint8_t)x] + sq[(uint8_t)iabs(y)] <= MAX_VIEW * MAX_VIEW;   // |x|, |y| <= 20
 }
 
 // Глаза юнита этажом выше: рост (с парением) над уровнем пола клетки (Tile::getTerrainLevel — меньший
@@ -379,7 +413,10 @@ static uint8_t dark(uint8_t x, uint8_t y)
 static uint8_t sees(const vu_t *v, uint8_t eye, uint8_t x, uint8_t y, uint8_t z)
 {
 	int8_t dx = (int8_t)(x - v->x), dy = (int8_t)(y - v->y);
-	int16_t d2 = (int16_t)dx * dx + (int16_t)dy * dy;
+	// и сектор, и дальность 20 требуют |dx|, |dy| <= 20: дальше — сразу мимо (большинство пар на
+	// больших картах), дальность — по таблице квадратов
+	if ((uint8_t)(dx + MAX_VIEW) > 2 * MAX_VIEW || (uint8_t)(dy + MAX_VIEW) > 2 * MAX_VIEW) return 0;
+	uint16_t d2 = sq[(uint8_t)iabs(dx)] + sq[(uint8_t)iabs(dy)];
 	if (eye & EYE_CONE) { if (!in_cone(v->dir & 7, dx, dy)) return 0; }
 	else if (d2 > MAX_VIEW * MAX_VIEW) return 0;
 	if ((v->dir & VU_XD) && d2 > 81 && dark(x, y)) return 0;
@@ -539,6 +576,8 @@ void vis_blocks(void) __banked
 // Видит ли v (глаза ey) юнита a — любую его клетку
 static uint8_t sees_u(const vu_t *v, uint8_t ey, const vu_t *a)
 {
+	// клетки юнита — x и x + 1: ни одна не ближе 20 по оси — не видно (то же отсечение, что в sees)
+	if ((uint8_t)(a->x - v->x + MAX_VIEW + 1) > 2 * MAX_VIEW + 1 || (uint8_t)(a->y - v->y + MAX_VIEW + 1) > 2 * MAX_VIEW + 1) return 0;
 	uint8_t nq = (a->flags & VU_BIG) ? 4 : 1;
 	for (uint8_t q = 0; q < nq; q++)
 		if (sees(v, ey, (uint8_t)(a->x + (q & 1)), (uint8_t)(a->y + (q >> 1)), a->z)) return 1;
@@ -556,16 +595,18 @@ uint8_t vis_seen(vu_t *u, uint8_t n, uint8_t *list, uint8_t max) __banked
 		return cnt;
 	}
 	fog_update(u, n);
-	uint8_t vw[MAX_BUNITS], ey[MAX_BUNITS], nv = 0;   // свои смотрящие и их глаза — раз на вызов
+	// свои смотрящие и их глаза — раз на вызов; указателями (номер в u[] умножался на каждую пару)
+	const vu_t *vw[MAX_BUNITS];
+	uint8_t ey[MAX_BUNITS], nv = 0, w0 = 0xFF;
 	for (uint8_t s = 0; s < n; s++)
-		if (XEYE(&u[s])) { vw[nv] = s; ey[nv++] = eye_bits(&u[s]) | EYE_CONE; }
-	vis_eye_dbg = nv && !vw[0] ? ey[0] & ~EYE_CONE : 0;
+		if (XEYE(&u[s])) { if (!nv) w0 = s; vw[nv] = &u[s]; ey[nv++] = eye_bits(&u[s]) | EYE_CONE; }
+	vis_eye_dbg = nv && !w0 ? ey[0] & ~EYE_CONE : 0;
 	for (uint8_t i = 0; i < n; i++) {
 		vu_t *a = &u[i];
 		if ((a->flags & (VU_ALIVE | VU_SEEN)) != VU_ALIVE || (a->dir & VU_XD)) continue;   // в свой ход отряд не теряет замеченных
 		uint8_t seen = 0;
 		for (uint8_t k = 0; k < nv && !seen; k++)
-			seen = sees_u(&u[vw[k]], ey[k], a);
+			seen = sees_u(vw[k], ey[k], a);
 		if (!seen) continue;
 		a->flags |= VU_SEEN;
 		if (cnt < max) list[cnt++] = i;

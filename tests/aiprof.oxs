@@ -1,0 +1,61 @@
+# Замер хода ИИ (не в наборе runtests): порт-террор TFTD (как bat_civ — карта развёртывания 8),
+# 22 пришельца и 12 мирных, три хода пришельцев подряд. Кадры — peek _frames до и после каждого
+# хода (разность — кадры хода); после хода — дамп таблицы юнитов (4E:3880, 40 x 48 байт) и
+# ai_tss (ED:3F40): по нему сверяется, что ускорение не изменило решений ИИ (tools: сравнить
+# строки OXZ peek двух прогонов). Запуск: powershell -File tools\run.ps1 -Script tests\aiprof.oxs -Headless
+# Профиль всех трёх ходов — tests\aiprof.oxs с заменой «echo T1» на «profile on» и последнего
+# peek _frames на «profile off 40 ops» (tmp\aiprof_p.oxs).
+waitmark 1 600
+poke _alien_off 1
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _ui_request 248
+waitmark 248 900
+wait 150
+pokew scr_battle$mis_deploy 8
+key g
+wait 900
+pokew _cursor_x 250
+pokew _cursor_y 150
+click L
+waitmark 249 300
+click L
+waitmark 248 300
+echo T1
+peek _frames 2
+waitmark 249 9000
+peek _frames 2
+peek 4E:3880 1920
+peek ED:3F40 40
+key SPACE
+waitmark 248 300
+wait 30
+pokew _cursor_x 250
+pokew _cursor_y 150
+click L
+waitmark 249 300
+click L
+waitmark 248 300
+echo T2
+peek _frames 2
+waitmark 249 9000
+peek _frames 2
+peek 4E:3880 1920
+peek ED:3F40 40
+key SPACE
+waitmark 248 300
+wait 30
+pokew _cursor_x 250
+pokew _cursor_y 150
+click L
+waitmark 249 300
+click L
+waitmark 248 300
+echo T3
+peek _frames 2
+waitmark 249 9000
+peek _frames 2
+peek 4E:3880 1920
+peek ED:3F40 40
+shot tmp/shots/aiprof/t3.png
+exit 0

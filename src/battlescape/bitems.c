@@ -298,11 +298,18 @@ uint16_t bi_grenade(uint8_t page, uint8_t unit, uint8_t *hand) __banked
 
 uint16_t bi_hand(uint8_t page, uint8_t unit, uint8_t right, bitem_t *out) __banked
 {
-	uint8_t h = sec_named(right ? STR_RIGHT_HAND : STR_LEFT_HAND);
+	uint8_t h = sec_named(right ? STR_RIGHT_HAND : STR_LEFT_HAND), un = unit, n = bi_n;
 	if (h == 0xFF) return 0;
-	for (uint8_t i = 0; i < bi_n; i++) {
-		far_read(bi_at(page, i), out, sizeof *out);
-		if (out->owner == unit && out->slot == h) return (uint16_t)i + 1;
-	}
-	return 0;
+	// записи — прямо из страницы предметов в Win3 (дальнее чтение на запись — ~2 % хода ИИ: оружие
+	// в руках спрашивают огонь в ответ и выбор цели на каждом шаге); как прежде, без находки в out
+	// остаётся последняя просмотренная запись
+	uint8_t old = pg_map3((uint8_t)(page + 1));
+	const bitem_t *b = (const bitem_t *)(0xC000 + TL_BITEMS);
+	uint16_t r = 0;
+	for (uint8_t i = 0; i < n; i++, b++)
+		if (b->owner == un && b->slot == h) { r = (uint16_t)i + 1; break; }
+	if (r) *out = *b;
+	else if (n) *out = b[-1];
+	pg_map3(old);
+	return r;
 }

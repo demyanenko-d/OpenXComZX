@@ -38,7 +38,7 @@
 // На время вызовов окон диспетчер подключает STATE_PAGE в Win3.
 #define STATE_PAGE       0x06      // #06 state_t: время, деньги, базы, корабли, НЛО, страны…
                                    // #07 soldier_t[MAX_SOLDIERS] (SOLDIER_PAGE, state.h)
-#define STATE_PAGES      4         // #06–#09: #08–#09 — резерв кампании
+#define STATE_PAGES      4         // #06–#09: #08 — инвентарь, #09 — блок сохранения боя (bsave.h BS_PAGE)
 
 // #0A — банк кода 40 (видимость и туман войны, vision.c); #0B–#0C — таблица линий тумана войны
 // (tools/gen_fog_tab.js, вшивается в SPG); #0D — банк кода 41 (свет боя, blight.c, 2026-12-04);
@@ -130,7 +130,7 @@
 #define PG_BANK4         0x33      // геоскейп: окна-2, графики
 #define PG_BANK5         0x34      // базы: окна
 #define PG_BANK6         0x35      // базы: окна-2
-#define PG_BANK9         0x38      // исследования и производство: окна
+#define PG_BANK9         0x38      // исследования и производство: окна; сохранение боя (bsave.c), служба BIOS
 #define PG_BANK10        0x39      // корабли: окна
 #define PG_BANK13        0x3C      // Уфопедия
 // Банки геоскейпа: логика

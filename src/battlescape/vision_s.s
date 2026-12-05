@@ -9,7 +9,7 @@
 	.module vision_s
 	.optsdcc -mz80 sdcccall(1)
 
-	.globl	_fu_run, _fl_line, _fl_run, _hb_fast, _fm_run, _fog_bbn, _pg_map3
+	.globl	_fu_run, _fl_line, _fl_run, _hb_fast, _fm_run, _fog_bbn, _pg_map3, _vu_fill
 
 	.area	_BANK40
 
@@ -1411,3 +1411,82 @@ afog:
 	ld	hl, #FOGPG
 	add	a, (hl)
 	jr	amk_c
+
+;; ---------------------------------------------------------------- юниты для обзора
+;; void vu_fill(void): bloot.c vis_fill — VF_N записей vu_t в VF_V из юнитов экрана боя (units.h unit_t,
+;; 48 байт; страница юнитов уже в Win3 — UNITS_FAR, #C000 + #3880). На C через указатель на запись
+;; разбор стоил ~600 тактов на юнита (дальнее чтение всей записи — столько же), а зовут его на каждом
+;; шаге пришельца по нескольку раз
+VF_V	= 0xBF04		; слово: куда (vu_t[], на стеке вызывающего)
+VF_N	= 0xBF06		; сколько
+VF_SEEN	= 0xBF07		; ставить VU_SEEN замеченным
+UF	= 0xC000 + 0x3880	; units[0] в Win3
+U_X	= 0			; unit_t: x, y, z, dir
+U_ALIVE	= 4
+U_KNEEL	= 5
+U_FACT	= 12
+U_SIZE	= 14
+U_SEEN	= 34
+U_HST	= 41			; h_stand, h_kneel
+U_HKN	= 42
+U_HFL	= 47			; h_float
+_vu_fill::
+	push	ix
+	ld	a, (VF_N)
+	or	a, a
+	jr	z, 9$
+	ld	b, a
+	ld	ix, #UF
+	ld	hl, (VF_V)
+1$:	ld	a, U_X+0 (ix)		; x, y, z
+	ld	(hl), a
+	inc	hl
+	ld	a, U_X+1 (ix)
+	ld	(hl), a
+	inc	hl
+	ld	a, U_X+2 (ix)
+	ld	(hl), a
+	inc	hl
+	ld	a, U_FACT (ix)		; dir | VU_XD у FACTION_PLAYER (0)
+	or	a, a
+	ld	a, U_X+3 (ix)
+	jr	nz, 2$
+	or	a, #0x80
+2$:	ld	(hl), a
+	inc	hl
+	ld	c, #0			; флаги: жив, 2x2, замечен
+	ld	a, U_ALIVE (ix)
+	or	a, a
+	jr	z, 3$
+	inc	c
+3$:	ld	a, U_SIZE (ix)
+	cp	a, #2
+	jr	c, 4$
+	set	1, c
+4$:	ld	a, (VF_SEEN)
+	or	a, a
+	jr	z, 5$
+	ld	a, U_SEEN (ix)
+	or	a, a
+	jr	z, 5$
+	set	2, c
+5$:	ld	a, U_KNEEL (ix)		; рост UNIT_H (байтом) -> VU_H: до 31, в битах 3..7
+	or	a, a
+	ld	a, U_HST (ix)
+	jr	z, 6$
+	ld	a, U_HKN (ix)
+6$:	add	a, U_HFL (ix)
+	cp	a, #32
+	jr	c, 7$
+	ld	a, #31
+7$:	add	a, a
+	add	a, a
+	add	a, a
+	or	a, c
+	ld	(hl), a
+	inc	hl
+	ld	de, #48
+	add	ix, de
+	djnz	1$
+9$:	pop	ix
+	ret

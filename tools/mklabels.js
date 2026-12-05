@@ -13,9 +13,10 @@ const fs = require('fs');
 const [inFile, outFile, ...rest] = process.argv.slice(2);
 if (!inFile || !outFile) { console.error('usage: mklabels.js in.noi out.labels [--cdb f] --win W:P --bank N:P ...'); process.exit(1); }
 const win = {}, bank = {};
-let cdb = null;
+let cdb = null, map = null;
 for (let i = 0; i < rest.length; i += 2) {
 	if (rest[i] === '--cdb') { cdb = rest[i + 1]; continue; }
+	if (rest[i] === '--map') { map = rest[i + 1]; continue; }
 	const [k, v] = rest[i + 1].split(':').map(Number);
 	if (rest[i] === '--win') win[k] = v;
 	else if (rest[i] === '--bank') bank[k] = v;
@@ -50,6 +51,20 @@ if (cdb && fs.existsSync(cdb)) {
 	for (const l of text) {
 		const m = /^L:F([^$]+)\$([^$]+)\$[^:]*:([0-9A-Fa-f]+)$/.exec(l);
 		if (m && funcs.has(m[1] + '$' + m[2])) add(m[1] + '$' + m[2], parseInt(m[3], 16));
+	}
+}
+if (map && fs.existsSync(map)) {
+	// Глобальные переменные Win1 — ещё и под именем «модуль$имя», как статические: сценарии адресуют
+	// переменные экрана боя «scr_battle$pf_page» и после того, как сохранение боя (bsave.c) сделало
+	// их глобальными. Строка карты: «00007B66  G$hid_on$0_0$0  scr_battle»
+	const have = new Set(out.map(l => l.slice(8)));
+	for (const l of fs.readFileSync(map, 'latin1').split(/\r?\n/)) {
+		const m = /^\s+([0-9A-Fa-f]{8})\s+G\$([^$\s]+)\$0_0\$0\s+(\S+)\s*$/.exec(l);
+		if (!m) continue;
+		const full = parseInt(m[1], 16), name = m[3] + '$' + m[2];
+		if (full < 0x4000 || full >= 0x8000 || have.has(name)) continue;
+		have.add(name);
+		add(name, full);
 	}
 }
 out.sort();
