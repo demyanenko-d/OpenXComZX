@@ -36,6 +36,7 @@
 #include "bescape.h"
 #include "bpsi.h"
 #include "bthink.h"
+#include "breact.h"
 
 #define STEP_TU   4
 #define PATH_MAX  48
@@ -61,6 +62,11 @@ static uint8_t __at(0xBFF4) ai_mcp;      // второй проход хода: 
 static uint8_t __at(0xBFF5) ai_fl;       // как идти по пути (bthink.h TH_FINAL, TH_HIDE, TH_DESP)
 static uint8_t __at(0xBFF6) ai_face;     //   и куда повернуться в конце (#FF — никуда)
 static uint8_t __at(0xBFF7) ai_nvis;     // видимых врагов при решении: стало больше — путь обрывается
+static uint8_t __at(0xBFF8) ai_mt;       // цель удара (#FF — нет): повернулся — удар в следующем такте, и
+                                         //   снова, пока есть время (MeleeAttackBState::think)
+static uint8_t __at(0xBFF9) ai_chg;      // разбег к цели (#FF — нет): в конце пути — удар (postPathProcedures)
+static uint8_t __at(0xBFFA) ai_mor;      // выбор оружия на решение (selectMeleeOrRanged): 0 — не выбирали,
+                                         //   1 — огнестрельное, 2 — ближнего боя
 #define AI_DBGP ((uint8_t *)0xBF3C)
 extern volatile uint16_t frames;         // crt0.s
 // #BF40..#BF67 — ai_tss[MAX_BUNITS], turnsSinceSpotted (bai.h)
@@ -71,19 +77,6 @@ static const int8_t dir_dy[8] = { -1, -1, 0, 1, 1, 1, 0, -1 };
 
 static void u_get(uint8_t i, unit_t *u) { far_read(UNITS_FAR + (uint16_t)i * sizeof *u, u, sizeof *u); }
 static void u_set(uint8_t i, const unit_t *u) { far_write(UNITS_FAR + (uint16_t)i * sizeof *u, u, sizeof *u); }
-
-// Запись юнита для вида (как ru_put экрана боя) и перерисовка его клетки
-static void show(const aictx_t *c, uint8_t i, const unit_t *u)
-{
-	runit_t r;
-	r.x = u->x; r.y = u->y; r.z = u->z; r.dir = u->dir;
-	r.flags = (u->alive && u->seen && (u->sheet || u->type == 0xFFFF) ? RU_ALIVE : 0)
-		| (u->kneel ? RU_KNEEL : 0) | (u->size > 1 ? RU_BIG : 0);
-	r.sheet = u->sheet;
-	r.pad[0] = r.pad[1] = 0;
-	far_write(FAR(c->page + 1, TL_RUNITS) + (uint16_t)i * sizeof r, &r, sizeof r);
-	bv_sync(c->n);
-}
 
 // Видимый пришелец перешёл в клетку: камера на него, если он за краем экрана, и на его этаж
 // (UnitWalkBState.cpp:169-172)
@@ -204,29 +197,15 @@ void ai_start(const aictx_t *c) __banked
 	ai_a = 0;
 	ai_mcp = 0;
 	ai_pn = ai_pi = ai_moved = ai_atk = ai_walk = ai_aim = ai_door = ai_fl = 0;
+	ai_mt = ai_chg = ai_face = 0xFF;
 }
 
 // Следующий пришелец
 static void next_alien(void)
 {
 	ai_a++;
-	ai_pn = ai_pi = ai_moved = ai_atk = ai_fl = 0;
-}
-
-// Оружие в руке юнита a (getMainHandWeapon): огнестрельное с патронами — правой, иначе левой
-static uint8_t gun(const aictx_t *c, uint8_t a, bitem_t *b, uint8_t *right, r_items_t *w)
-{
-	rtab_t t;
-	if (!rtab_open(RES_RULE_ITEMS, &t)) return 0;
-	for (uint8_t h = 1; h != 0xFF; h--) {
-		if (!bi_hand(c->page, a, h, b) || b->item >= t.n) continue;
-		rtab_get(&t, b->item, w);
-		if (w->battle_type != 1) continue;            // BT_FIREARM
-		if (w->compatible_ammo.n && (b->ammo == 0xFFFF || !b->rounds)) continue;
-		*right = h;
-		return 1;
-	}
-	return 0;
+	ai_pn = ai_pi = ai_moved = ai_atk = ai_fl = ai_mor = 0;
+	ai_mt = ai_chg = ai_face = 0xFF;
 }
 
 // Цена действия (getActionTUs): процент от времени юнита, flatRate — как есть
@@ -240,34 +219,6 @@ static uint8_t tu_cost(const unit_t *u, const r_items_t *w, uint8_t v)
 static void fill_vu(const aictx_t *c, vu_t *v)
 {
 	vis_fill(v, c->n, 0);
-}
-
-// Выстрел юнита a действием act по клетке t (getFiringAccuracy: firing · точность оружия, с колена
-// · 1.15, двуручное при занятой второй руке · 0.8): время, патроны, пули (bact.c)
-static void fire(const aictx_t *c, uint8_t a, unit_t *u, const vu_t *t, uint8_t act, uint8_t cost,
-		 uint8_t right, const bitem_t *b, const r_items_t *w)
-{
-	bitem_t o;
-	uint16_t acc = act == BA_AIMEDSHOT ? w->accuracy_aimed : act == BA_AUTOSHOT ? w->accuracy_auto : w->accuracy_snap;
-	acc = (uint16_t)u->firing * acc / 100;
-	if (u->kneel) acc = acc * 115 / 100;
-	if (u->hp_max) acc = acc * (25 * u->hp / u->hp_max + 75) / 100;   // getAccuracyModifier: здоровье
-	if ((w->flags & ITEMS_F_TWO_HANDED) && bi_hand(c->page, a, !right, &o)) acc = acc * 80 / 100;
-	u->tu -= cost;
-	u_set(a, u);
-	bashot_t q;
-	q.page = c->page; q.cells = c->cells; q.sx = c->sx; q.sy = c->sy; q.sz = c->sz;
-	q.shooter = a; q.n = c->n; q.tx = t->x; q.ty = t->y; q.tz = t->z;
-	q.action = act; q.acc = acc > 255 ? 255 : (uint8_t)acc; q.weapon = b->item; q.ammo = b->ammo;
-	uint8_t shots = act == BA_AUTOSHOT ? w->auto_shots : 1;
-	for (uint8_t k = 0; k < shots; k++) {
-		if (w->compatible_ammo.n) {
-			bitem_t r;
-			if (!bi_hand(c->page, a, right, &r) || !r.rounds) break;
-			bi_spend(c->page, a, right);
-		}
-		ba_shot(&q);
-	}
 }
 
 // Граната (AIModule::grenadeAction, explosiveEfficacy :1522-1614, :1839-1874): с хода 3
@@ -316,60 +267,101 @@ static uint8_t gren(const aictx_t *c, unit_t *u, const vu_t *v, uint8_t tg, uint
 	return 1;
 }
 
-// Оружие ближнего боя в руке (getMeleeWeapon): BT_MELEE с ценой удара
-static uint8_t club(const aictx_t *c, uint8_t a, bitem_t *b, uint8_t *right, r_items_t *w)
+// Цель i в досягаемости (meleeAttack :1994-2006): поворот к ней, удар — в следующем такте (hit_tick)
+static uint8_t aim_hit(const aictx_t *c, unit_t *u, uint8_t i)
 {
-	rtab_t t;
-	if (!rtab_open(RES_RULE_ITEMS, &t)) return 0;
-	for (uint8_t h = 1; h != 0xFF; h--) {
-		if (!bi_hand(c->page, a, h, b) || b->item >= t.n) continue;
-		rtab_get(&t, b->item, w);
-		if (w->battle_type == BT_MELEE && w->tu_melee) { *right = h; return 1; }
+	unit_t t;
+	uint8_t h[2];
+	u_get(i, &t);
+	uint8_t d = dir_to((int16_t)t.x - u->x, (int16_t)t.y - u->y);
+	if (!ai_reach(u, d, &t, h)) return 0;
+	u->dir = d;
+	u_set(ai_a, u);
+	ai_show(c, ai_a, u);
+	if (u->seen) bv_cell(u->x, u->y, u->z);
+	ai_aim = 1;
+	ai_mt = i;
+	return 1;
+}
+
+// Удар по ai_mt (MeleeAttackBState): после поворота — первый (атака хода), затем снова в том же
+// действии, пока после удара хватает времени на следующий и цель на ногах (think :149-163) — эти
+// удары атакой не считаются. 0 — ударить нельзя (ai_mt снят)
+static uint8_t hit_tick(const aictx_t *c, unit_t *u)
+{
+	bitem_t b;
+	uint8_t right, first = ai_aim, tg = ai_mt, h[2];
+	r_items_t w;
+	unit_t t;
+	ai_aim = 0;
+	ai_mt = 0xFF;
+	if (!ai_club(c, ai_a, &b, &right, &w)) return 0;
+	uint8_t cost = tu_cost(u, &w, w.tu_melee);
+	u_get(tg, &t);
+	if (u->tu < cost || t.stun >= t.hp || !ai_reach(u, u->dir, &t, h)) return 0;
+	bafire_t q;
+	q.s.page = c->page; q.s.cells = c->cells; q.s.sx = c->sx; q.s.sy = c->sy; q.s.sz = c->sz;
+	q.s.shooter = ai_a; q.s.n = c->n; q.s.tx = h[0]; q.s.ty = h[1]; q.s.tz = t.z;
+	q.s.action = BA_HIT; q.s.acc = 0;
+	q.hand = right; q.tu = cost;
+	if (ba_fire(&q)) return 0;
+	u_get(ai_a, u);
+	if (first) ai_atk++;
+	u_get(tg, &t);
+	if (u->tu >= cost && t.alive && t.stun < t.hp) ai_mt = tg;   // ещё удар
+	return AI_SEE | AI_HIT;
+}
+
+// Ближний бой (meleeAction :1620-1672): ближайшая видимая цель tg в досягаемости — поворот и удар;
+// иначе разбег (charging): ближайший известный враг (у пришельцев — и мирные) в 20 клетках и ближе
+// запаса времени / 4 + 1, к которому есть путь на время за вычетом удара (selectPointNearTarget —
+// у нас путь в клетку цели без последнего шага: шаг в занятую клетку и так останавливает рядом;
+// до двух ближайших целей). Путь разбега новые цели не обрывают, в конце — удар. 1 — действовал
+static uint8_t melee_ai(const aictx_t *c, unit_t *u, const vu_t *v, uint8_t tg, uint8_t intel, uint8_t cost)
+{
+	if (u->tu < cost) return 0;
+	if (aim_hit(c, u, tg)) return 1;
+	if (ai_pi < ai_pn || u->tu <= cost) return 0;    // уже идёт к цели
+	uint8_t res = (uint8_t)(u->tu - cost), skip = 0xFF;
+	uint16_t lim = (uint16_t)(res / 4) * (res / 4);  // distance < res / 4 + 1
+	for (uint8_t tries = 0; tries < 2; tries++) {
+		uint8_t e = 0xFF;
+		uint16_t best = 0xFFFF;
+		for (uint8_t i = 0; i < c->n; i++) {
+			if (i == skip || !(v[i].flags & VU_ALIVE) || ai_tss[i] > intel || hostile(i) || v[i].z != u->z) continue;
+			int16_t dx = (int16_t)v[i].x - u->x, dy = (int16_t)v[i].y - u->y;
+			uint16_t d2 = (uint16_t)(dx * dx + dy * dy);
+			if (d2 > 400 || (d2 > lim && d2 != 1)) continue;
+			if (d2 < best) { best = d2; e = i; }
+		}
+		if (e == 0xFF) return 0;
+		if (aim_hit(c, u, e)) return 1;
+		pf_req_t r;
+		r.cells = c->cells; r.sx = c->sx; r.sy = c->sy; r.z = u->z; r.sz = c->sz;
+		r.fx = u->x; r.fy = u->y; r.tx = v[e].x; r.ty = v[e].y;
+		r.budget = res; r.step = STEP_TU; r.page = c->page;
+		uint8_t path[PATH_MAX], n = pf_find(&r, path, PATH_MAX);
+		if (n > 1) {
+			ai_pn = n - 1;                           // последний шаг — в клетку цели: встать рядом
+			memcpy(ai_path, path, ai_pn);
+			ai_pi = 0;
+			ai_moved = 1;
+			ai_fl = TH_DESP;                         // разбег: новые цели не обрывают (charging)
+			ai_face = 0xFF;
+			ai_chg = e;
+			far_write(TH_CHG_FAR + ai_a, &e, 1);     // setCharging: оценка режима — бой (bthink.c)
+			return 0;
+		}
+		skip = e;
 	}
 	return 0;
 }
 
-// Ближний бой (meleeAction, :1620-1680; MeleeAttackBState): цель рядом — поворот, в следующем такте
-// удар; иначе путь к ней на время за вычетом удара (selectPointNearTarget — у нас путь в клетку цели,
-// шаг в занятую клетку и так останавливает рядом). 1 — действовал
-static uint8_t melee_ai(const aictx_t *c, unit_t *u, const vu_t *t, uint8_t right, const r_items_t *w)
+// И огнестрельное, и ближнего боя (selectMeleeOrRanged, breact.c ai_modds): выбор — раз на решение
+static uint8_t melee_odds(const aictx_t *c, const unit_t *u, uint8_t tg, uint8_t nv, uint8_t ag)
 {
-	uint8_t cost = tu_cost(u, w, w->tu_melee);
-	if (u->tu < cost) return 0;
-	int16_t dx = (int16_t)t->x - u->x, dy = (int16_t)t->y - u->y;
-	if (t->z == u->z && dx >= -1 && dx <= 1 && dy >= -1 && dy <= 1) {
-		if (!ai_aim) {
-			u->dir = dir_to(dx, dy);
-			u_set(ai_a, u);
-			show(c, ai_a, u);
-			if (u->seen) bv_cell(u->x, u->y, u->z);
-			ai_aim = 1;
-			return 1;
-		}
-		ai_aim = 0;
-		bafire_t q;
-		q.s.page = c->page; q.s.cells = c->cells; q.s.sx = c->sx; q.s.sy = c->sy; q.s.sz = c->sz;
-		q.s.shooter = ai_a; q.s.n = c->n; q.s.tx = t->x; q.s.ty = t->y; q.s.tz = t->z;
-		q.s.action = BA_HIT; q.s.acc = 0;
-		q.hand = right; q.tu = cost;
-		ba_fire(&q);
-		u_get(ai_a, u);
-		ai_atk++;
-		return 1;
-	}
-	if (ai_pi < ai_pn || u->tu <= cost) return 0;    // уже идёт к цели
-	pf_req_t r;
-	r.cells = c->cells; r.sx = c->sx; r.sy = c->sy; r.z = u->z; r.sz = c->sz;
-	r.fx = u->x; r.fy = u->y; r.tx = t->x; r.ty = t->y;
-	r.budget = (uint8_t)(u->tu - cost); r.step = STEP_TU; r.page = c->page;
-	uint8_t path[PATH_MAX];
-	ai_pn = pf_find(&r, path, PATH_MAX);
-	if (ai_pn) ai_pn--;                              // последний шаг — в клетку цели: встать рядом
-	memcpy(ai_path, path, ai_pn);
-	ai_pi = 0;
-	ai_moved = 1;
-	ai_fl = TH_DESP;                                 // разбег к цели: новые цели не обрывают (charging)
-	return 0;
+	if (!ai_mor) ai_mor = ai_modds(c, u, ai_a, tg, nv, ag) ? 2 : 1;
+	return ai_mor == 2;
 }
 
 // Атака видимого бойца: 1 — выстрелил. С q — только проверка (setupAttack для bthink.c): 1 — атака
@@ -381,8 +373,11 @@ static uint8_t attack(const aictx_t *c, unit_t *u, think_t *q)
 	vu_t v[MAX_BUNITS];
 	fill_vu(c, v);
 	rtab_t tr;
-	uint8_t intel = rtab_open(RES_RULE_UNITS, &tr) && u->type < tr.n
-		? (uint8_t)rtab_word(&tr, u->type, offsetof(r_units_t, intelligence)) : 0, tg = 0xFF, nv = 0;
+	uint8_t intel = 0, ag = 1, tg = 0xFF, nv = 0;
+	if (rtab_open(RES_RULE_UNITS, &tr) && u->type < tr.n) {
+		intel = (uint8_t)rtab_word(&tr, u->type, offsetof(r_units_t, intelligence));
+		ag = (uint8_t)rtab_word(&tr, u->type, offsetof(r_units_t, aggression));
+	}
 	uint16_t best = 0xFFFF;
 	for (uint8_t i = 0; i < c->n; i++) {
 		if (!(v[i].flags & VU_ALIVE) || ai_tss[i] > intel || hostile(i)) continue;
@@ -394,13 +389,16 @@ static uint8_t attack(const aictx_t *c, unit_t *u, think_t *q)
 	bitem_t b;
 	uint8_t right, hit = 0;
 	r_items_t w;
-	if (!gun(c, ai_a, &b, &right, &w)) {
-		if (!club(c, ai_a, &b, &right, &w)) return 0;
+	if (!ai_gun(c, ai_a, &b, &right, &w) || (tg != 0xFF && melee_odds(c, u, tg, nv, ag))) {
+		if (!ai_club(c, ai_a, &b, &right, &w)) return 0;
 		hit = 1;
 	}
 	if (q) { q->wpn = hit ? TH_MELEE : TH_RIFLE; q->snap = hit ? 0 : tu_cost(u, &w, w.tu_snap); }
 	if (ai_atk >= ATK_MAX || tg == 0xFF) return 0;
-	if (hit) return q ? u->tu >= tu_cost(u, &w, w.tu_melee) : melee_ai(c, u, &v[tg], right, &w);
+	if (hit) {
+		uint8_t cost = tu_cost(u, &w, w.tu_melee);
+		return q ? u->tu >= cost : melee_ai(c, u, v, tg, intel, cost);
+	}
 	if (!q && !ai_aim && gren(c, u, v, tg, intel)) { ai_atk++; return 1; }   // граната — раньше оружия
 	if (best > (uint16_t)w.max_range * w.max_range) return 0;
 	uint16_t dist = isqrt(best);
@@ -422,66 +420,15 @@ static uint8_t attack(const aictx_t *c, unit_t *u, think_t *q)
 	if (!ai_aim) {                                    // сперва поворот: экран покажет карту
 		u->dir = dir_to((int16_t)v[tg].x - u->x, (int16_t)v[tg].y - u->y);   // lookAt
 		u_set(ai_a, u);
-		show(c, ai_a, u);
+		ai_show(c, ai_a, u);
 		if (u->seen) bv_cell(u->x, u->y, u->z);
 		ai_aim = 1;
 		return 1;
 	}
 	ai_aim = 0;
-	fire(c, ai_a, u, &v[tg], act, cost, right, &b, &w);
+	ai_fire(c, ai_a, u, &v[tg], act, cost, right, &b, &w);
 	ai_atk++;
 	return 1;
-}
-
-// Огонь в ответ (TileEngine::checkReactionFire, TileEngine.cpp:828-1090): на действие юнита m
-// стреляют юниты другой стороны ближе 20 клеток, которые его видят (сектор и линия взгляда), с
-// оружием навскидку в руке (determineReactionType: snap, патроны, дальность, времени больше цены);
-// первым — с наибольшими очками реакции (getReactionScore: reactions · TU / TU max), и только если
-// они не меньше очков самого m (getReactor); после выстрела выбор заново
-uint8_t ai_react(const aictx_t *c, uint8_t m) __banked
-{
-	unit_t mv, r;
-	vu_t v[MAX_BUNITS];
-	uint8_t res = 0;
-	for (uint8_t tries = 0; tries < 8; tries++) {
-		u_get(m, &mv);
-		if (!mv.alive || mv.faction == FACTION_NEUTRAL) break;
-		fill_vu(c, v);
-		uint8_t player = mv.faction == FACTION_PLAYER, br = 0xFF, bright = 0, bcost = 0;
-		uint8_t lo = player ? c->nsold : 0, hi = player ? c->n : c->nsold;
-		int16_t ms = mv.tu_max ? (int16_t)((uint16_t)mv.reactions * mv.tu / mv.tu_max) : 0, bs = -1;
-		bitem_t bb;
-		r_items_t bw;
-		for (uint8_t i = lo; i < hi; i++) {
-			u_get(i, &r);
-			if (!r.alive || r.stun >= r.hp || r.faction == mv.faction || r.faction == FACTION_NEUTRAL) continue;
-			int16_t dx = (int16_t)r.x - mv.x, dy = (int16_t)r.y - mv.y, dz = (int16_t)r.z - mv.z;
-			uint16_t d2 = (uint16_t)(dx * dx + dy * dy + dz * dz);
-			if (d2 > 400) continue;                       // MAX_VIEW_DISTANCE_SQR
-			bitem_t b;
-			uint8_t right;
-			r_items_t w;
-			if (!gun(c, i, &b, &right, &w) || !w.tu_snap || d2 >= (uint16_t)w.max_range * w.max_range) continue;
-			uint8_t cost = tu_cost(&r, &w, w.tu_snap);
-			if (!cost || r.tu <= cost) continue;
-			// видит ли i юнита m: в секторе, а если в i попали (gotHit) — и без сектора
-			// видит ли i юнита m: в секторе, а если в i попали (gotHit) — и без сектора
-			uint8_t hit = i < c->nsold ? ai_hitby[i] != 0 : m < 16 && (ai_hitby[i] >> m) & 1;
-			if (!vis_pair(v, c->n, i, m, !hit)) continue;
-			int16_t sc = r.tu_max ? (int16_t)((uint16_t)r.reactions * r.tu / r.tu_max) : 0;
-			if (sc > bs) { bs = sc; br = i; bright = right; bcost = cost; bb = b; bw = w; }
-		}
-		if (br == 0xFF || ms > bs) break;
-		u_get(br, &r);
-		r.dir = dir_to((int16_t)mv.x - r.x, (int16_t)mv.y - r.y);
-		u_set(br, &r);
-		show(c, br, &r);
-		if (r.seen || r.faction == FACTION_PLAYER) bv_cell(r.x, r.y, r.z);
-		if (r.faction == FACTION_PLAYER) ba_exp(br, EXP_REACT);   // tryReaction: addReactionExp
-		fire(c, br, &r, &v[m], BA_SNAPSHOT, bcost, bright, &bb, &bw);
-		res = AI_SEE | AI_HIT;
-	}
-	return res;
 }
 
 // Клетки двери сменились: перерисовать и пересчитать маску обзора (тройки x, y, z до #FF)
@@ -522,7 +469,7 @@ static uint8_t step(const aictx_t *c, unit_t *u)
 			u->tu -= spent;
 			u->dir = d;
 			u_set(ai_a, u);
-			show(c, ai_a, u);
+			ai_show(c, ai_a, u);
 			if (r == 0 && !door_anim(c, &m))         // обычная дверь: клетки (пары x, y) — сразу
 				for (uint8_t i = 0; i < 4 && list[i * 2] != 0xFF; i++) {
 					bv_cell(list[i * 2], list[i * 2 + 1], u->z);
@@ -544,7 +491,7 @@ static uint8_t step(const aictx_t *c, unit_t *u)
 	ai_pi++;
 	if (u->seen && nz == u->z) {                     // на виду: фазами (bwalk.c), клетку сменит середина шага
 		u_set(ai_a, u);
-		show(c, ai_a, u);
+		ai_show(c, ai_a, u);
 		ai_wx = (uint8_t)nx; ai_wy = (uint8_t)ny;
 		bv_walk(ai_a, u->x, u->y, (uint8_t)nx, (uint8_t)ny, u->z, d);
 		ai_walk = 1;
@@ -553,7 +500,7 @@ static uint8_t step(const aictx_t *c, unit_t *u)
 	uint8_t ox = u->x, oy = u->y, oz = u->z;
 	u->x = (uint8_t)nx; u->y = (uint8_t)ny; u->z = nz;
 	u_set(ai_a, u);
-	show(c, ai_a, u);
+	ai_show(c, ai_a, u);
 	if (u->seen) { bv_cell(ox, oy, oz); bv_cell(u->x, u->y, u->z); follow(u); }
 	moved(c);
 	return 1;
@@ -577,7 +524,7 @@ static uint8_t hide_check(const aictx_t *c, unit_t *u)
 	if (vis_by_xcom(v, c->n, ai_a)) return 0;
 	u->seen = 0;
 	u_set(ai_a, u);
-	show(c, ai_a, u);
+	ai_show(c, ai_a, u);
 	return 1;
 }
 
@@ -612,7 +559,7 @@ static uint8_t finish(const aictx_t *c, unit_t *u)
 	if ((ai_fl & TH_FINAL) && d < 8) {
 		u->dir = d;
 		u_set(ai_a, u);
-		show(c, ai_a, u);
+		ai_show(c, ai_a, u);
 		if (u->seen) bv_cell(u->x, u->y, u->z);
 		moved(c);
 		r = AI_SEE;
@@ -654,7 +601,7 @@ static uint8_t ai_step(const aictx_t *c)
 			u_get(ai_a, &u);
 			u.x = ai_wx; u.y = ai_wy;
 			u_set(ai_a, &u);
-			show(c, ai_a, &u);
+			ai_show(c, ai_a, &u);
 			follow(&u);
 			moved(c);
 			return AI_SEE;
@@ -686,11 +633,32 @@ static uint8_t ai_step(const aictx_t *c)
 		if (!ai_moved && !ai_atk && !ai_aim && hide_check(c, &u)) cells(&u);   // начал действовать
 		// пси-атака — раз за ход, прежде всего прочего (psiAction, bpsi.c)
 		if (f == FACTION_HOSTILE && !ai_atk && !ai_aim && !ai_moved && ai_psi(c, ai_a)) { ai_atk++; return AI_SEE | AI_HIT; }
+		if (ai_mt != 0xFF) {                         // удар (после поворота) и повторные удары
+			uint8_t r = hit_tick(c, &u);
+			if (r) return r;
+		}
 		// Идёт по пути: новый видимый враг его обрывает (UnitWalkBState:202-216, :253), кроме бегства
 		// и разбега ближнего боя
 		if (ai_pi < ai_pn && spotted_new(c, &u)) ai_pn = 0;
 		if (ai_pi >= ai_pn) {                        // решение (AIModule::think)
 			if (ai_fl & TH_FINAL) return finish(c, &u);
+			// конец пути (postPathProcedures :485-525): разбег — удар по цели, если она в досягаемости;
+			// иначе разворот к finalFacing (точка выстрела — к цели)
+			if (ai_chg != 0xFF) {
+				uint8_t e = ai_chg, no = 0xFF;
+				ai_chg = 0xFF;
+				far_write(TH_CHG_FAR + ai_a, &no, 1);   // setCharging(0)
+				if (aim_hit(c, &u, e)) return AI_SEE;
+			}
+			if (ai_face < 8) {
+				u.dir = ai_face;
+				ai_face = 0xFF;
+				u_set(ai_a, &u);
+				ai_show(c, ai_a, &u);
+				if (u.seen) bv_cell(u.x, u.y, u.z);
+				moved(c);
+				return AI_SEE;
+			}
 			think_t q;
 			memset(&q, 0, sizeof q);
 			q.tg = 0xFF;
@@ -700,6 +668,7 @@ static uint8_t ai_step(const aictx_t *c)
 					memcpy(p, AI_DBGP, ai_dbgn);
 					n = ai_dbgn; ai_dbgn = 0;
 				} else {
+					ai_mor = 0;                      // оружие — заново на это решение
 					if (f == FACTION_HOSTILE) q.canatk = attack(c, &u, &q);
 					q.moved = ai_moved;
 					n = ai_think(c, ai_a, &q, p, PATH_MAX);
@@ -715,7 +684,8 @@ static uint8_t ai_step(const aictx_t *c)
 					if (hide_check(c, &u)) cells(&u);   // мог убить того, кто его видел
 					return AI_SEE | AI_HIT | rf;
 				}                                    // ближний бой: путь к цели (melee_ai)
-			} else if (n) {
+			}
+			if (n && ai_pi >= ai_pn) {               // патруль, засада, бегство, точка выстрела
 				memcpy(ai_path, p, n);
 				ai_pn = n; ai_pi = 0;
 				ai_moved++;

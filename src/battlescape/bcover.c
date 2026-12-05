@@ -1,5 +1,6 @@
-// Укрытия и засады ИИ (банк 15): оценка клеток для bthink.c (банк 16 — места нет) —
-// AIModule::setupEscape (:788-981) и setupAmbush (:588-699), REF/OpenXcom/src/Battlescape/AIModule.cpp.
+// Укрытия, засады и точки выстрела ИИ (банк 19): оценка клеток для bthink.c (банк 16 — места нет) —
+// AIModule::setupEscape (:788-981), setupAmbush (:588-699) и findFirePoint (:1446-1520),
+// REF/OpenXcom/src/Battlescape/AIModule.cpp.
 // Клетки оцениваются по таблицам одной волны поиска пути вокруг юнита (окно ±10 —
 // Pathfinding::findReachable, pf_reach_cost); обзор клетки (getSpottingUnits) — линии взгляда
 // известных бойцов, и только для клеток, которые ещё могут обойти лучшую по очкам (итог тот же,
@@ -122,6 +123,81 @@ uint8_t cv_escape(th_t *t, uint8_t *xy) __banked
 	return 1;
 }
 
+// Сектор обзора юнита v (BattleUnit::checkViewSector): клетка (x, y) в нём
+static uint8_t in_sector(const vu_t *v, uint8_t x, uint8_t y)
+{
+	int16_t dx = (int16_t)x - v->x, dy = (int16_t)v->y - y;
+	switch (v->dir & 7) {
+	case 0: return dx + dy >= 0 && dy - dx >= 0;
+	case 1: return dx >= 0 && dy >= 0;
+	case 2: return dx + dy >= 0 && dy - dx <= 0;
+	case 3: return dy <= 0 && dx >= 0;
+	case 4: return dx + dy <= 0 && dy - dx <= 0;
+	case 5: return dx <= 0 && dy <= 0;
+	case 6: return dx + dy <= 0 && dy - dx >= 0;
+	default: return dy >= 0 && dx <= 0;
+	}
+}
+
+// Ближайший известный боец X-COM (selectClosestKnownEnemy :1101-1118); #FF — нет
+static uint8_t closest(const th_t *t)
+{
+	uint8_t e = 0xFF, md = 255;
+	for (uint8_t i = 0; i < t->c->n; i++)
+		if (t->kn[i] & K_XCOM) {
+			uint8_t d = dist((int16_t)t->v[i].x - t->u.x, (int16_t)t->v[i].y - t->u.y);
+			if (d < md) { md = d; e = i; }
+		}
+	return e;
+}
+
+// Точка выстрела (findFirePoint :1446-1520): цель — ближайший известный боец; 121 клетка квадрата
+// 11x11 на своём этаже в случайном порядке, достижимые с запасом на выстрел навскидку, откуда цель
+// видна (canTargetUnit — у нас линия взгляда без сектора, vis_pair); очки — 100 − 10 за каждого
+// видящего клетку бойца + время, что останется после пути, +10 вне сектора цели; больше 125 —
+// сразу, иначе лучшая выше 70. Своя клетка не годится (путь пуст — getStartDirection −1).
+// Линии взгляда — только для клеток, которые ещё могут обойти лучшую. res: x, y, лицом к цели;
+// при неудаче (для сценариев) — достижимых клеток, откуда цель видна, лучшие очки (#FF — цели нет)
+uint8_t cv_fire(th_t *t, uint8_t snap, uint8_t *res) __banked
+{
+	const unit_t *u = &t->u;
+	uint8_t e = closest(t), nr = 0, nv = 0;
+	res[0] = res[1] = res[2] = 0xFF;
+	if (e == 0xFF) return 0;
+	reach(t);
+	uint8_t lim = u->tu > snap ? (uint8_t)(u->tu - snap) : 0, tu = u->tu, z = u->z;
+	uint8_t idx = (uint8_t)rng_range(0, 120), st = (uint8_t)rng_range(0, 109);
+	st = (uint8_t)(st + 1 + st / 10);        // RNG::shuffle — шаг, взаимно простой с 121
+	vu_t *me = &t->v[t->a], *ev = &t->v[e];
+	uint8_t mx = me->x, my = me->y;
+	int16_t best = 0;
+	for (uint8_t k = 0; k < 121 && best <= 125; k++) {
+		int16_t x = (int16_t)u->x + (int16_t)(idx % 11) - 5, y = (int16_t)u->y + (int16_t)(idx / 11) - 5;
+		idx += st; if (idx >= 121) idx -= 121;
+		if (x < 0 || y < 0 || x >= t->c->sx || y >= t->c->sy || (x == mx && y == my)) continue;
+		uint8_t cost = pf_reach_cost((uint8_t)x, (uint8_t)y, z);
+		if (cost == 0xFF || cost > lim) continue;
+		nr++;
+		int16_t s = 100 + (int16_t)(tu - cost);
+		if (!in_sector(ev, (uint8_t)x, (uint8_t)y)) s += 10;
+		if (s <= best || taken(t, (uint8_t)x, (uint8_t)y, z)) continue;   // лучше не станет — без линий
+		me->x = (uint8_t)x; me->y = (uint8_t)y;
+		uint8_t ok = vis_pair(t->v, t->c->n, t->a, e, 0);
+		me->x = mx; me->y = my;
+		if (!ok) continue;
+		nv++;
+		s -= (int16_t)spotters(t, (uint8_t)x, (uint8_t)y, z) * 10;
+		if (s > best) {
+			best = s;
+			res[0] = (uint8_t)x; res[1] = (uint8_t)y;
+			res[2] = dir_to((int16_t)ev->x - x, (int16_t)ev->y - y);
+		}
+	}
+	if (best > 70) return 1;
+	res[0] = nr; res[1] = nv; res[2] = (uint8_t)best;
+	return 0;
+}
+
 // Окно рядом (TileEngine::faceWindow): стена клетки или соседа с её стороны есть и не держит обзор
 static uint8_t window_at(const aictx_t *c, uint8_t x, uint8_t y, uint8_t z)
 {
@@ -145,12 +221,7 @@ uint8_t cv_ambush(th_t *t, uint8_t snap, uint8_t *res) __banked
 	const aictx_t *c = t->c;
 	const unit_t *u = &t->u;
 	if (!t->known) return 0;
-	uint8_t e = 0xFF, md = 255;               // selectClosestKnownEnemy (:1101-1118)
-	for (uint8_t i = 0; i < c->n; i++)
-		if (t->kn[i] & K_XCOM) {
-			uint8_t d = dist((int16_t)t->v[i].x - u->x, (int16_t)t->v[i].y - u->y);
-			if (d < md) { md = d; e = i; }
-		}
+	uint8_t e = closest(t);
 	if (e == 0xFF) return 0;
 	reach(t);
 	uint8_t cx[AMB_MAX], cy[AMB_MAX], cc[AMB_MAX], nc = 0;

@@ -3,7 +3,7 @@
 // бегство в укрытие — setupEscape (:788-981), засада — setupAmbush (:588-699), патруль —
 // setupPatrol (:415-579, перенесён из bai.c). Бой (выстрел, граната, удар) — bai.c, банк 36: он
 // сообщает, может ли атаковать (setupAttack), и исполняет решение. Банк 36 полон — поэтому здесь;
-// оценка клеток бегства и засады — bcover.c (банк 15: в банке 16 не поместилась).
+// оценка клеток бегства, засады и точки выстрела — bcover.c (банк 19: в банке 16 не поместилась).
 //
 // Цена: оценка клеток идёт по таблицам одной волны поиска пути вокруг юнита (окно ±10 —
 // Pathfinding::findReachable, pf_reach_cost), путь к выбранной клетке — из неё же (pf_back).
@@ -13,8 +13,11 @@
 // AIModule::reset в начале хода X-COM).
 //
 // Упрощено против оригинала (findings_log 2026-12-04):
-//   - нет findFirePoint: бой без видимой цели — сразу запасной режим (патруль);
-//   - нет огня и «опасных» клеток (FIRE_PENALTY, getDangerous), разбега charging, базы
+//   - findFirePoint — только в режиме боя (setupAttack в оригинале ищет точку на каждом решении, и
+//     её ГСЧ тратится в любом режиме); линия «могу стрелять» — линия взгляда (vis_pair), не canTargetUnit;
+//   - разбег (charging) помнится между ходами, но цель — только видимая сейчас ближайшая или известная
+//     на своём этаже (bai.c melee_ai);
+//   - нет огня и «опасных» клеток (FIRE_PENALTY, getDangerous), базы
 //     (STR_BASE_DEFENSE), lastCover (в OpenXcom его никто не ставит);
 //   - засада: «враг дойдёт до узла» — по одной волне от врага (окно вокруг него и юнита ±10), а
 //     «враг не видит узел» — тот же getSpottingUnits (бойцы в 20 клетках), без отдельной линии от
@@ -43,7 +46,7 @@
 #define CHEAT_TURN 20                     // AlienDeployment::_cheatTurn по умолчанию
 
 // Память банка (tools/build.ps1 ram = #BF00): код — до #BEFF
-// сохранение боя (bsave.c reg[]) копирует эту память по адресу — двигать только вместе с ним (#BF00..#BF33)
+// сохранение боя (bsave.c reg[]) копирует эту память по адресу — двигать только вместе с ним (#BF00..#BF5F)
 static uint8_t __at(0xBF00) th_mode[MAX_BUNITS];   // AIModule::_AIMode
 static uint8_t __at(0xBF28) th_dbg;      // сценарии: режим + 1 вместо выбора (bthink.h)
 static uint8_t __at(0xBF29) th_a;        // для кого посчитаны бегство и засада (#FF — ни для кого),
@@ -57,6 +60,11 @@ static uint8_t __at(0xBF30) th_amb;      // засада: 0 — не счита�
 static uint8_t __at(0xBF31) th_ax;       //   лицом th_af (#FF — куда стоял)
 static uint8_t __at(0xBF32) th_ay;
 static uint8_t __at(0xBF33) th_af;
+static uint8_t __at(0xBF34) th_fp;       // точка выстрела: 0 — не считали, 1 — нет, 2 — th_fx, th_fy,
+static uint8_t __at(0xBF35) th_fx;       //   лицом th_ff
+static uint8_t __at(0xBF36) th_fy;
+static uint8_t __at(0xBF37) th_ff;
+static uint8_t __at(0xBF38) th_chg[MAX_BUNITS];   // цель разбега (BattleUnit::_charging), #FF — нет; до #BF5F
 
 
 static void u_get(uint8_t i, unit_t *u) { far_read(UNITS_FAR + (uint16_t)i * sizeof *u, u, sizeof *u); }
@@ -73,6 +81,7 @@ static uint8_t dist(int16_t dx, int16_t dy)
 void ai_think_init(void) __banked
 {
 	memset(th_mode, TH_PATROL, MAX_BUNITS);
+	memset(th_chg, 0xFF, MAX_BUNITS);
 	th_dbg = 0;
 	th_a = 0xFF;
 }
@@ -88,6 +97,18 @@ static uint8_t amb_ok(th_t *t, const think_t *q)
 		th_ax = r[0]; th_ay = r[1]; th_af = r[2];   // нет места — для сценариев: кандидатов, дошедших, видимых
 	}
 	return th_amb == 2;
+}
+
+// Точка выстрела найдена (findFirePoint): считается по первому спросу — раз на юнит, ход и клетку
+static uint8_t fire_ok(th_t *t, const think_t *q)
+{
+	if (!th_fp) {
+		uint8_t r[3];
+		th_fp = 1;
+		if (cv_fire(t, q->snap, r)) th_fp = 2;
+		th_fx = r[0]; th_fy = r[1]; th_ff = r[2];   // нет точки — для сценариев: клеток, видна ли цель, очки
+	}
+	return th_fp == 2;
 }
 
 // Патруль (setupPatrol, AIModule.cpp:415-579): цель — узел _toNode (U_TONODE), пока не дошёл — она
@@ -159,9 +180,10 @@ static uint16_t pct(uint16_t v, uint8_t p) { return (uint16_t)((uint32_t)v * p /
 static uint8_t evaluate(th_t *t, const think_t *q, uint8_t mode, uint8_t ag)
 {
 	const unit_t *u = &t->u;
-	uint8_t melee = q->wpn & TH_MELEE, rifle = q->wpn & TH_RIFLE;
+	uint8_t melee = q->wpn & TH_MELEE, rifle = q->wpn & TH_RIFLE, chg = th_chg[t->a] != 0xFF;
+	if (chg && q->canatk) return TH_COMBAT;  // разбег и есть атака — бой без оценки (:1194-1198)
 	uint16_t esc = melee ? 12 : 15, amb = 12, com = 20, pat = t->vis ? 15 : 30;
-	if (u->faction == FACTION_HOSTILE && u->tu > u->tu_max / 2) esc = 5;
+	if (u->faction == FACTION_HOSTILE && (u->tu > u->tu_max / 2 || chg)) esc = 5;
 	if (t->spot) pat = 0;
 	// засада имеет смысл только с огнестрельным и не вплотную к видимому врагу (:1225-1232, :1335):
 	// иначе её не ищем вовсе — ставка всё равно 0
@@ -199,7 +221,7 @@ static uint8_t evaluate(th_t *t, const think_t *q, uint8_t mode, uint8_t ag)
 	if (t->vis) com = 10 * com * (t->vis + 10) / 100;
 	amb = th_amb == 2 ? pct(amb, 170) : 0;
 	if (!melee && !rifle && !u->psi_skill && bi_grenade(t->c->page, t->a, 0) == 0xFFFF) com = amb = 0;
-	if (t->cheat) mode = TH_COMBAT;           // пришельцы «жульничают» — только бой (:1390)
+	if (t->cheat || chg) mode = TH_COMBAT;    // пришельцы «жульничают» или разбег — только бой (:1390)
 	else {
 		uint16_t sum = pat + amb + esc + com, d = 1;
 		uint8_t nz = (pat != 0) + (amb != 0) + (esc != 0) + (com != 0);
@@ -208,8 +230,9 @@ static uint8_t evaluate(th_t *t, const think_t *q, uint8_t mode, uint8_t ag)
 	}
 	// проверка решения и запасные режимы (:1396-1438)
 	if (mode == TH_COMBAT) {
-		if (q->canatk) return mode;
-		mode = TH_PATROL;                     // findFirePoint нет
+		// атаки нет — точка выстрела по известной цели (:1398-1412; selectRandomTarget — любая известная)
+		if (q->canatk || (t->known && fire_ok(t, q))) return mode;
+		mode = TH_PATROL;
 	}
 	if (mode == TH_PATROL) {
 		far_t np;
@@ -238,7 +261,7 @@ uint8_t ai_think(const aictx_t *c, uint8_t a, think_t *q, uint8_t *path, uint8_t
 		uint8_t ta = th_a, tt = th_turn, tx = th_ux, ty = th_uy;
 		if (ta != a || tt != c->turn || tx != u->x || ty != u->y) {
 			th_a = a; th_turn = c->turn; th_ux = u->x; th_uy = u->y;
-			th_esc = th_amb = 0;
+			th_esc = th_amb = th_fp = 0;
 		}
 	}
 	rtab_t tr;
@@ -247,6 +270,7 @@ uint8_t ai_think(const aictx_t *c, uint8_t a, think_t *q, uint8_t *path, uint8_t
 		intel = (uint8_t)rtab_word(&tr, u->type, offsetof(r_units_t, intelligence));
 		ag = (uint8_t)rtab_word(&tr, u->type, offsetof(r_units_t, aggression));
 	}
+
 	// Разведка (think :147-149): известные цели, видимые, кто видит юнит
 	uint8_t live = 0;
 	t.known = t.kx = t.vis = t.spot = 0;
@@ -264,6 +288,10 @@ uint8_t ai_think(const aictx_t *c, uint8_t a, think_t *q, uint8_t *path, uint8_t
 		}
 		t.kn[i] = k;
 	}
+	{                                         // цель разбега выбыла — разбега нет (think :156-159)
+		uint8_t ch = th_chg[a];
+		if (ch < c->n && !(t.v[ch].flags & VU_ALIVE)) th_chg[a] = 0xFF;
+	}
 	uint8_t turn = c->turn;
 	t.cheat = f == FACTION_HOSTILE && (turn > CHEAT_TURN || (turn > CHEAT_TURN / 2 && live <= 2));
 	for (uint8_t i = 0; i < c->n; i++) {
@@ -279,7 +307,9 @@ uint8_t ai_think(const aictx_t *c, uint8_t a, think_t *q, uint8_t *path, uint8_t
 	switch (mode) {
 	case TH_PATROL: ev = t.spot || t.vis || t.known; break;
 	case TH_AMBUSH: ev = !(q->wpn & TH_RIFLE) || !amb_ok(&t, q) || t.vis; break;
-	case TH_COMBAT: ev = !q->canatk; break;
+	case TH_COMBAT:                           // setupAttack: атаки нет, а видят юнит или повезло — точка выстрела
+		ev = !q->canatk && !((t.spot || ag < (uint8_t)rng_range(0, 3)) && t.known && fire_ok(&t, q));
+		break;
 	default:        ev = !t.spot || !t.known; break;
 	}
 	if (t.spot > 2 || u->hp < 2 * u->hp_max / 3) ev = 1;
@@ -291,6 +321,7 @@ uint8_t ai_think(const aictx_t *c, uint8_t a, think_t *q, uint8_t *path, uint8_t
 	if (ev) mode = evaluate(&t, q, mode, ag);
 	th_mode[a] = mode;
 	q->mode = mode;
+	if (mode != TH_COMBAT) th_chg[a] = 0xFF;  // патруль, засада, бегство — разбега нет (think :308-365)
 	// Исполнение (think :303-389): идти можно раз за ход (патруль) или два (засада и бегство после
 	// оборванного пути)
 	uint8_t mv = q->moved;
@@ -320,6 +351,10 @@ uint8_t ai_think(const aictx_t *c, uint8_t a, think_t *q, uint8_t *path, uint8_t
 			q->fl = TH_FINAL | TH_HIDE | TH_DESP;
 			return go(&t, ex, ey, path, max);
 		}
+	case TH_COMBAT:                           // атака — bai.c; нет её — к точке выстрела (findFirePoint)
+		if (q->canatk || mv > 3 || !fire_ok(&t, q)) return 0;
+		q->face = th_ff;
+		return go(&t, th_fx, th_fy, path, max);
 	}
-	return 0;                                 // бой — bai.c
+	return 0;
 }

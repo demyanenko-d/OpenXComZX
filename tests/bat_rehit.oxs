@@ -1,0 +1,49 @@
+# Повторный удар в том же действии (MeleeAttackBState::think :149-163): сцена bat_amelee — у пришельца
+# (units[6]) в правой руке оружие ближнего боя (правило #30, оглушающее), он вплотную к бойцу: в
+# (4,34) лицом на восток, боец (5,34) — отвёрнут и без времени, но крепкий: здоровье 120 (#3888,
+# #3889), так что первый удар его не валит. Максимум времени пришельца — 11 (#39A7; удар — 40 % = 4):
+# удар (11 -> 7), времени хватает на ещё один, цель на ногах — второй удар сразу, без нового решения
+# (7 -> 3); на шаг (4) времени больше нет — стоит в (4,34). Боец оглушён двумя ударами (#3891 = 98
+# при ГСЧ сценария; один удар — ~49, как в bat_amelee), но в сознании (#3884 = 1). Режим — бой
+# (3D:3F28 = TH_COMBAT + 1): при малом времени оценка режима могла бы выбрать и ожидание.
+# Снимки — tmp/shots/bat_rehit/.
+# Запуск: powershell -File tools\run.ps1 -Script tests\bat_rehit.oxs -Headless
+waitmark 1 600
+poke _alien_off 1
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _bat_still 1
+poke _ui_request 248
+waitmark 248 900
+wait 150
+expect D1:2D3C 6
+poke 4E:3880 5
+poke 4E:3881 34
+poke 4E:3883 2
+poke 4E:3886 0
+poke 4E:3888 120
+poke 4E:3889 120
+poke 4E:39A0 4
+poke 4E:39A1 34
+poke 4E:39A3 2
+poke 4E:39A7 11
+poke 3D:3F28 3
+poke D1:2D40 48
+poke D1:2D41 0
+poke D1:2D42 255
+poke D1:2D43 255
+pokew _cursor_x 250
+pokew _cursor_y 150
+click L
+wait 60
+click L
+wait 200
+shot tmp/shots/bat_rehit/00.png
+peek 4E:3880 48
+peek 4E:39A0 48
+expect 4E:39A0 4
+expect 4E:39A1 34
+expect 4E:39A6 3
+expect 4E:3884 1
+expect 4E:3891 98
+exit 0

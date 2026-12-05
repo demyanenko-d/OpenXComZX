@@ -1,0 +1,56 @@
+# Точка выстрела (AIModule::findFirePoint :1446-1520, bcover.c cv_fire): сцена bat_known (оружие у
+# пришельца заряжено), пришелец (units[6]) на песке у построек в (16,34) лицом на север, боец 0 — в
+# (22,14), в 21 клетке: дальше дальности обзора 20, атаки нет. Пришелец знает бойца (ai_tss[0] = 0 —
+# #3F40 страницы #ED), режим — бой (3D:3F28 = TH_COMBAT + 1, на одно решение); у бойца нет времени
+# (без огня в ответ). Клетки квадрата 11x11, достижимые с запасом на выстрел навскидку, откуда боец
+# виден; очки — 100 − 10 за каждого видящего + оставшееся время (+10 вне сектора бойца), больше
+# 125 — сразу. Выбор — (19,33) (3D:3F35, 3F36 — x, y; при неудаче там же: клеток, видна ли цель,
+# очки — так найдено, что на кораллах у (3,34) линий нет). Пришелец идёт туда, поворачивается к
+# бойцу и стреляет: боец убит (#3884 = 0) при ГСЧ сценария. Раньше — сразу патруль.
+# Снимки — tmp/shots/bat_firept/.
+# Запуск: powershell -File tools\run.ps1 -Script tests\bat_firept.oxs -Headless
+waitmark 1 600
+poke _alien_off 1
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _bat_still 1
+poke _ui_request 248
+waitmark 248 900
+wait 150
+key j
+wait 60
+key x
+wait 10
+key CS+J
+wait 60
+poke 4E:39A0 16
+poke 4E:39A1 34
+poke 4E:39A3 0
+poke 4E:3880 22
+poke 4E:3881 14
+poke 4E:3883 4
+poke 4E:3886 0
+poke 4E:39BD 0
+poke ED:3F40 0
+poke 3D:3F28 3
+key c
+wait 30
+shot tmp/shots/bat_firept/00.png
+pokew _cursor_x 250
+pokew _cursor_y 150
+click L
+wait 60
+click L
+wait 300
+key SPACE
+wait 60
+key c
+wait 30
+shot tmp/shots/bat_firept/01.png
+expect 3D:3F06 2
+expect 3D:3F35 19
+expect 3D:3F36 33
+expect 4E:39A0 19
+expect 4E:39A1 33
+expect 4E:3884 0
+exit 0
