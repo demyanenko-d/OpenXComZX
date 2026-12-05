@@ -1,4 +1,4 @@
-// Бой обороны базы X-COM (bbase.c, банк 41).
+// Бой обороны базы X-COM (bbase.c, банк 14).
 #ifndef BBASE_H
 #define BBASE_H
 

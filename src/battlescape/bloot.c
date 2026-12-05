@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <string.h>
 #include "far.h"
+#include "pages.h"
 #include "res.h"
 #include "res_ids.h"
 #include "rules.h"
@@ -14,17 +15,21 @@
 #include "vision.h"
 #include "bstage.h"
 
-// Юниты для обзора (vu_t) из units[] экрана боя — дальним чтением; seen — ставить VU_SEEN замеченным
-// (вынесено из see_update банка 31)
+// Юниты для обзора (vu_t) из units[] экрана боя; seen — ставить VU_SEEN замеченным (вынесено из
+// see_update банка 31; им же — bai.c fill_vu). Разбор записей — vision_s.s vu_fill (страница юнитов —
+// в Win3): дальнее чтение записи целиком или разбор на C через указатель стоили ~600 тактов на юнита
+typedef struct { vu_t *v; uint8_t n, seen; } vf_t;
+static vf_t __at(0xBF04) VF;
+void vu_fill(void);
+
 void vis_fill(vu_t *v, uint8_t n, uint8_t seen) __banked
 {
-	unit_t u;
-	for (uint8_t i = 0; i < n; i++) {
-		far_read(UNITS_FAR + (uint16_t)i * sizeof u, &u, sizeof u);
-		v[i].x = u.x; v[i].y = u.y; v[i].z = u.z; v[i].dir = u.dir | (u.faction == FACTION_PLAYER ? VU_XD : 0);
-		v[i].flags = (u.alive ? VU_ALIVE : 0) | (u.size > 1 ? VU_BIG : 0) | (seen && u.seen ? VU_SEEN : 0)
-			| VU_H(UNIT_H(&u));
-	}
+	_Static_assert(sizeof(unit_t) == 48 && offsetof(unit_t, faction) == 12 && offsetof(unit_t, size) == 14
+		&& offsetof(unit_t, seen) == 34 && offsetof(unit_t, h_stand) == 41 && offsetof(unit_t, h_float) == 47, "vu_fill");
+	VF.v = v; VF.n = n; VF.seen = seen;
+	uint8_t old = pg_map3((uint8_t)(UNITS_FAR >> 14));
+	vu_fill();
+	pg_map3(old);
 }
 
 // targetType части пола/стены/объекта (loader.h TV_PROPS, байт 10)

@@ -234,7 +234,7 @@ BASE_DRILL — `digTunnel` уровня 1 и `fillArea` группой 1). От�
 - отряд (`units.c crew_deploy`, банк 30): солдаты базы не в пути, без ран, корабль не в полёте
   (deployXCOM :693-697), до `MAX_UNITS` (12); места (`deploy.c`, банк 34) — узлы ранга NR_XCOM, тем же
   `stage_crew`, что у фаз миссии (признак — имя развёртывания `STR_BASE_DEFENSE`, как в оригинале);
-- снаряжение (`bitems.c bi_crew` → `bequip.c be_auto` → `bbase.c bb_stock`, банк 41): у кого есть своя
+- снаряжение (`bitems.c bi_crew` → `bequip.c be_auto` → `bbase.c bb_stock`, банк 14): у кого есть своя
   раскладка — с ней, прочим `autoEquip` из «земли», на которую ложатся склад базы (фильтр :741:
   `ignoreInBaseDefense`, `bigSprite`, тип не NONE/CORPSE, не встроенное, исследовано) и груз кораблей
   базы не в полёте (:758-772), до `GI_MAX` (96) штук;
