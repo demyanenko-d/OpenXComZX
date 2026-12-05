@@ -104,12 +104,17 @@ uint8_t bat_load(bload_t *q) __banked
 		}
 		q->nunits = n;
 	}
+	{                                    // лист бойца для сборки по частям (bsprite.c): drawRoutine 0,
+		uint8_t si[4];                   //   у TFTD 13 (armors.rul STR_NONE_UC)
+		si[0] = res_game() == 2 ? 13 : 0; si[1] = unit_page; si[2] = SHI_XCOM; si[3] = 0;
+		far_write(t + TL_SHI, si, 4);
+	}
 	// Оружие в руках: страница под пиксели кадров HANDOB (заполняет bi_crew), слотов пока нет
 	if (hand_page == PG_NONE) hand_page = pg_alloc(1, 1);
 	far_write(t + TL_HANDPG, &hand_page, 1);
 	if (fx_page == PG_NONE) fx_page = pg_alloc(1, 1);
 	far_write(FAR(q->page + 2, TV_FXPG), &fx_page, 1);
-	far_fill(t + TL_UHS, 0, MAX_UNITS * 2);
+	far_fill(t + TL_UHS, 0, MAX_BUNITS * 2);
 	far_fill(t + TL_ANUM, 0, 1);                 // пришельцев ещё нет (deploy.c)
 	// Рамка курсора клетки из CURSOR.PCK: задние и передние половины красной и жёлтой
 	if (cur_page == PG_NONE) {

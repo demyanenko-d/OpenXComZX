@@ -11,11 +11,13 @@
 #define RU_ALIVE   1           // рисовать (жив и виден)
 #define RU_KNEEL   2           // на колене
 #define RU_BIG     4           // 2x2 клетки: x, y — северный угол, каждая клетка рисует свою четверть
+#define RU_AIM     8           // целится (STATUS_AIMING, BattleUnit::aim): рука rarmShoot, кадр
+                               //   двуручного — (dir + 2) % 8 (UnitSprite.cpp:379-384, 413-416)
 typedef struct {
 	uint8_t x, y, z, dir, flags;
-	uint8_t sheet;             // 0 — лист бойца X-COM по частям (TL_SHEET), иначе собранный лист
-	uint8_t pad[2];            //   (loader.h TL_ASH: кадры листа s — с записи (s - 1) * ASH_N)
-} runit_t;
+	uint8_t sheet;             // 0 — лист бойца X-COM по частям, иначе лист брони s (loader.h TL_SHI,
+	uint8_t pad[2];            //   TL_ASH: собранные кадры листа s — с записи (s - 1) * ASH_N)
+} runit_t;                     // спрайт по частям из этой записи собирает bsprite.c (TV_UPD)
 
 // Что нужно виду о миссии (заполняет логика после bat_load)
 typedef struct {

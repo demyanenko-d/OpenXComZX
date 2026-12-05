@@ -60,7 +60,7 @@ $banks = @(
     @{ n = 17; page = 0x40; files = @('geoscape\earth\world', 'geoscape\earth\geo') }   # ГСЧ, регионы, сфера, маска суши
     @{ n = 18; page = 0x41; files = @('geoscape\earth\alien') }   # стратегия и миссии пришельцев
     @{ n = 19; page = 0x42; files = @('geoscape\earth\ufo') }     # НЛО, обнаружение, места миссий, базы пришельцев
-    @{ n = 20; page = 0x43; files = @('geoscape\earth\craft') }   # полёты кораблей X-COM
+    @{ n = 20; page = 0x43; files = @('geoscape\earth\craft', 'battlescape\bsprite'); ram = 0xB800 }   # полёты кораблей X-COM; бой: спрайт юнита по частям — оружие в руках, прицел (bsprite.c: в банках боя места нет; с #B800 — его память)
     @{ n = 21; page = 0x44; files = @('geoscape\earth\scr_fly') }   # окна полёта: перехват, корабль, цель
     @{ n = 22; page = 0x45; files = @('geoscape\earth\dogfight') }   # воздушный бой: логика
     @{ n = 23; page = 0x46; files = @('geoscape\earth\scr_dogf') }     # воздушный бой: окна
