@@ -20,6 +20,7 @@
 #include "bequip.h"
 #include "bfx.h"
 #include "bfire.h"
+#include "blight.h"
 #include "game.h"
 
 static uint8_t bi_n;                     // занято записей
@@ -194,6 +195,7 @@ static void hands_build(uint8_t page, uint8_t n)
 {
 	far_t t = FAR(page + 1, 0);
 	uint8_t hp;
+	sh_reset();                          // пиксели кадров в руках переписываются — затенённые копии устарели
 	far_read(t + TL_HANDPG, &hp, 1);
 	far_fill(t + TL_UHS, 0, MAX_UNITS * 2);
 	far_fill(t + TL_HAND, 0, HAND_MAX * 8 * TE_SIZE);

@@ -16,6 +16,7 @@
 
 	.globl	_dl_blit, _dl_blit_clip, _dl_run, _ring_fill, _ring_copy, _pg_map3
 	.globl	_dl_n, _dl_page, _dl_over, _tgt_d, _vis_pg
+	.globl	___sdcc_bcall_ehl, _sh_get, b_sh_get
 
 DR	= 0xB300			; рабочие переменные — начало памяти банка (build.ps1 ram), до tile_tab
 DR_E	= DR + 0			; запись кадра
@@ -54,6 +55,8 @@ RO_H	= DR + 53			;   высота куска
 RO_SD	= DR + 55			;   холсты: источник и приёмник
 RO_DD	= DR + 56
 RO_O	= DR + 57			;   смещение куска в странице
+SH_V	= 0xB3E9			; bview.c dl_sh: тень клетки для блитов (0 — без тени)
+SH_REC	= 0xB3EA			; запись кадра с источником из кэша затенённых (8 байт)
 BIAS	= 1024				; мировые X и Y — в ±1024: сдвиг делает их положительными
 CANVAS_X = 0x30				; map.h CANVAS2_PAGE ^ CANVAS3_PAGE: видимый ^ CANVAS_X — скрытый
 DMA_RUN	= 0x99				; DMA_BLT1 | DMA_D_ALGN | DMA_ASZ (tsconf.h)
@@ -373,9 +376,70 @@ ring:
 	ld	h, a
 	ret
 
+;; Тень (25 §4.2, Map.cpp:645-771): у клетки с тенью SH_V кадр HL подменяется копией SH_REC, источник
+;; которой — затенённая копия кадра в кэше (банк 41 sh_get, Surface::blitNShade); нет места — кадр
+;; как есть. Кадры курсора (cur_tab, #B3xx) — без тени (blitNShade(.., 0), Map.cpp:699).
+;; DE, IX, IY сохраняются.
+shade:
+	ld	a, (SH_V)
+	or	a, a
+	ret	z
+	ld	c, a
+	ld	a, h
+	cp	a, #0xB3
+	ret	z
+	push	de
+	push	ix
+	push	iy
+	push	hl
+	ld	b, (hl)				; страница
+	inc	hl
+	ld	e, (hl)
+	inc	hl
+	ld	d, (hl)
+	push	de
+	pop	ix				; смещение
+	inc	hl
+	ld	e, (hl)				; DMALEN
+	inc	hl
+	ld	d, (hl)				; строк
+	push	de
+	pop	iy
+	ld	d, c
+	ld	e, #b_sh_get
+	ld	hl, #_sh_get
+	call	___sdcc_bcall_ehl		; A — страница копии, HL — смещение
+	pop	de				; запись кадра
+	or	a, a
+	jr	z, 1$
+	ex	de, hl
+	push	hl
+	ld	hl, #SH_REC
+	ld	(hl), a
+	inc	hl
+	ld	(hl), e
+	inc	hl
+	ld	(hl), d
+	inc	hl
+	ex	de, hl				; DE — SH_REC + 3
+	pop	hl
+	inc	hl
+	inc	hl
+	inc	hl
+	ld	bc, #5				; DMALEN, строк, dx, dy, ширина
+	ldir
+	ld	hl, #SH_REC
+	jr	2$
+1$:	ex	de, hl
+2$:	pop	iy
+	pop	ix
+	pop	de
+	ret
+
 ;; void dl_blit(const uint8_t *e /*HL*/, int16_t x /*DE*/, int16_t y /*стек*/) — мировая точка
 ;; угла клетки (x, y)
 _dl_blit::
+	call	shade
 	pop	bc
 	pop	iy				; y
 	push	bc
@@ -489,6 +553,7 @@ scmp:
 ;;                   int16_t cy0, int16_t cy1 /*стек*/) — кадр, обрезанный прямоугольником
 ;; [cx0, cx1) x [cy0, cy1) (мировые; края по X чётные)
 _dl_blit_clip::
+	call	shade
 	pop	iy				; адрес возврата
 	ld	(DR_E), hl
 	ld	(CL_X), de
