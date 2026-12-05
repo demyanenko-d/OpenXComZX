@@ -209,6 +209,7 @@ static void see_update(void)
 	uint8_t list[16];
 	vu_t v[MAX_BUNITS];                  // копия на стеке: банку 32 память банка 31 не видна
 	vis_fill(v, nunits, 1);              // (bloot.c, банк 40)
+	lt_units(v, nunits);                 // свет бойцов сдвинулся — тень клеток и перерисовка (blight.c)
 	int16_t r[4];                        // туман войны: перерисовать открытое в нарисованной области
 	r[0] = vx_lo; r[1] = vx_hi; r[2] = vy_lo; r[3] = vy_hi;
 	vis_view(dl_ok ? r : 0);
@@ -1297,7 +1298,7 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 			dbg_al++;
 			break;
 		}
-		case 'l': case 'L': lt_toggle(); break;   // личный свет бойцов (togglePersonalLighting)
+		case 'l': case 'L': lt_toggle(); see_update(); break;   // личный свет бойцов (togglePersonalLighting)
 		case 'n': sel_next(); break;         // следующий боец (в оригинале TAB)
 		case 'N': sel_prev(); break;         // предыдущий (в оригинале SHIFT)
 		case 'g': case 'G': {
