@@ -21,6 +21,7 @@
 #include "bitems.h"
 #include "bequip.h"
 #include "bbase.h"
+extern uint16_t mis_crew;                // отряд миссии (scr_battle.c): #8000 | база — оборона базы
 #define BE_ROWS   48                     // строк груза: у базы — склад и корабли
 
 #define BT_FLARE  10
@@ -283,7 +284,7 @@ uint8_t be_auto(const beq_t *q) __banked
 	sec_g = sec_named(STR_GROUND);
 	// Груз корабля — на землю в порядке std::map (sort_rank), каждая штука отдельно
 	uint8_t ci[BE_ROWS], cq[BE_ROWS], nc = 0, ng = 0;
-	if (q->craft & 0x80) nc = bb_stock(q->craft & 0x7F, ci, cq, BE_ROWS);   // оборона базы: склад и корабли (bbase.c)
+	if (CREW_BASE(mis_crew)) nc = bb_stock((uint8_t)mis_crew, ci, cq, BE_ROWS);   // оборона базы: склад и корабли (bbase.c)
 	uint8_t old = pg_map3(STATE_PAGE);
 	uint8_t cg = q->craft < MAX_CRAFTS ? ST->craft[q->craft].cargo : NONE8;
 	if (cg != NONE8 && cg < MAX_CARGO)
