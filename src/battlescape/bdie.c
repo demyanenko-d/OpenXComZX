@@ -82,6 +82,7 @@ static void die_sound(const unit_t *v)
 		k = fem ? s.death_female_n : s.death_male_n;
 	} else if (rtab_open(RES_RULE_UNITS, &t) && v->type < t.n)
 		id = (uint8_t)rtab_word(&t, v->type, offsetof(r_units_t, death_sound));
+	sfx_at(v->x, v->y);
 	if (id != 0xFF) sfx_bat((int16_t)id + (k > 1 ? (uint8_t)frames % k : 0));
 }
 

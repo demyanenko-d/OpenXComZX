@@ -60,6 +60,7 @@ namespace OxzConv
 		{
 			public string Name, Script;
 			public int Kind;                    // 0 обычный, 1 карта корабля X-COM, 2 карта НЛО
+			public int MinDepth, MaxDepth;      // depth: [min, max] (RuleTerrain::_minDepth/_maxDepth), TFTD: 0 — суша
 			public List<string> Sets = new List<string>();
 			public List<Block> Blocks = new List<Block>();
 			public List<string> Civilians = new List<string>();   // civilianTypes (юниты units)
@@ -106,6 +107,8 @@ namespace OxzConv
 			void Add(object o, string nameField, int kind = 0)
 			{
 				var t = new Terrain { Name = Y.Str(Y.Get(o, nameField)), Script = Y.Str(Y.Get(o, "script")), Kind = kind };
+				var dp = Y.List(Y.Get(o, "depth"));
+				if (dp != null && dp.Count == 2) { t.MinDepth = Y.Int(dp[0]) & 3; t.MaxDepth = Y.Int(dp[1]) & 3; }
 				if (t.Name == null) return;
 				foreach (var s in Y.List(Y.Get(o, "mapDataSets")) ?? new List<object>()) t.Sets.Add(Y.Str(s));
 				foreach (var b in Y.List(Y.Get(o, "mapBlocks")) ?? new List<object>())
@@ -145,7 +148,7 @@ namespace OxzConv
 		// её номеру (в геоскейпе развёртывание хранится у места миссии, state.h: site_t).
 		public class Deploy
 		{
-			public int W = 5, L = 5, H = 4, Script = -1;
+			public int W = 5, L = 5, H = 4, Script = -1, MinDepth, MaxDepth;
 			public List<int> Terrains = new List<int>();
 		}
 
@@ -162,6 +165,8 @@ namespace OxzConv
 					H = Y.Int(Y.Get(o, "height"), 4),
 					Script = ScriptIndex(Y.Str(Y.Get(o, "script"))),
 				};
+				var dp = Y.List(Y.Get(o, "depth"));                    // AlienDeployment::_minDepth/_maxDepth
+				if (dp != null && dp.Count == 2) { d.MinDepth = Y.Int(dp[0]) & 15; d.MaxDepth = Y.Int(dp[1]) & 15; }
 				foreach (var t in Y.List(Y.Get(o, "terrains")) ?? new List<object>())
 				{
 					int i = TerrainIndex(Y.Str(t));
@@ -175,7 +180,7 @@ namespace OxzConv
 
 		// DEPLOYS (Blob, a = число записей), по 12 байт:
 		//   u8 модулей по X, u8 по Y, u8 этажей, i16 скрипт (-1 — из террейна),
-		//   u8 сколько террейнов, u8 terr[4] — их номера, u8 запас, u8 флаги (пока 0). До 2026-11-14
+		//   u8 сколько террейнов, u8 terr[4] — их номера, u8 глубина (minDepth | maxDepth << 4), u8 флаги (пока 0). До 2026-11-14
 		//   запись была 11 байт при чтении по 12 — у всех развёртываний, кроме первого, — чужие поля
 		byte[] EncodeDeploys()
 		{
@@ -186,7 +191,7 @@ namespace OxzConv
 				b.Add((byte)(d.Script < 0 ? 0xFF : d.Script)); b.Add((byte)(d.Script < 0 ? 0xFF : d.Script >> 8));
 				b.Add((byte)d.Terrains.Count);
 				for (int i = 0; i < 4; i++) b.Add((byte)(i < d.Terrains.Count ? d.Terrains[i] : 0));
-				b.Add(0);
+				b.Add((byte)(d.MinDepth | d.MaxDepth << 4));
 				b.Add(0);
 			}
 			return b.ToArray();
@@ -286,7 +291,8 @@ namespace OxzConv
 
 		// ---------------------------------------------------------------- таблицы для движка
 		// TERRAINS (Blob, a = число террейнов): u16 n, n x u16 смещение записи; запись:
-		//   i16 script (-1 нет), u8 nSets, u8 nBlocks, u8 kind (0 террейн, 1 корабль, 2 НЛО),
+		//   i16 script (-1 нет), u8 nSets, u8 nBlocks, u8 kind (биты 0-1: 0 террейн, 1 корабль, 2 НЛО;
+		//   биты 2-3 — minDepth, 4-5 — maxDepth террейна),
 		//   nSets x { u16 MCDSET, u16 TILESET },
 		//   nBlocks x { u16 ресурс MAPBLK, u8 w, u8 l, u8 sz, u16 groups, u8 revealed } — размеры в клетках,
 		//   revealed — маска этажей revealedFloors (MapBlock::isFloorRevealed, открыты сразу),
@@ -303,7 +309,7 @@ namespace OxzConv
 			{
 				U16(head, tableEnd + body.Count);
 				U16(body, t.Script == null ? 0xFFFF : (ScriptIndex(t.Script) < 0 ? 0xFFFF : ScriptIndex(t.Script)));
-				body.Add((byte)t.Sets.Count); body.Add((byte)t.Blocks.Count); body.Add((byte)t.Kind);
+				body.Add((byte)t.Sets.Count); body.Add((byte)t.Blocks.Count); body.Add((byte)(t.Kind | t.MinDepth << 2 | t.MaxDepth << 4));
 				foreach (var s in t.Sets) { U16(body, ids.Id($"MCDSET_{s}")); U16(body, ids.Id($"TILESET_{s}")); }
 				foreach (var b in t.Blocks)
 				{

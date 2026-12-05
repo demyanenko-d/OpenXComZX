@@ -11,6 +11,11 @@
 #include "loader.h"
 #include "mapgen.h"
 #include "sfx.h"
+#include <stddef.h>
+#include "res.h"
+#include "res_ids.h"
+#include "rules.h"
+#include "units.h"
 
 extern uint8_t pf_page;                  // scr_battle.c (Win1)
 
@@ -80,6 +85,8 @@ static void walk_paint(void)
 		(ly < dy ? ly : dy) + b - 8, (ly > dy ? ly : dy) + b + TILE_H + 1);
 }
 
+static void move_sound(uint8_t ph);
+
 void bv_walk(uint8_t i, uint8_t lx, uint8_t ly, uint8_t dx, uint8_t dy, uint8_t z, uint8_t d) __banked
 {
 	wk_u = i;
@@ -100,6 +107,7 @@ void bv_walk(uint8_t i, uint8_t lx, uint8_t ly, uint8_t dx, uint8_t dy, uint8_t 
 	wk_lx = lx; wk_ly = ly;
 	wk_dx = dx; wk_dy = dy;
 	walk_paint();
+	move_sound(0);
 }
 
 // Шаг кончился, нового нет (путь кончился, поворот, дверь): стойка в клетках шага
@@ -114,16 +122,37 @@ void bv_walk_done(void) __banked
 // На середине юнит переходит в новую клетку, на последней — уже стоит в ней.
 // UnitWalkBState::playMovementSound (:559-594): шаг по полу клетки, где юнит сейчас числится, — на фазах
 // 3 и 7 звуки WALK_OFFSET + 2 · Footstep + 0/1 (Tile::getFootstepSound: пол, его перекрывает объект с
-// Big_Wall <= 1), если юнит на экране. Свой звук движения (moveSound) и полёт — не сделаны
-static void step_sound(uint8_t k)
+// Big_Wall <= 1), если юнит на экране. Вид со своим звуком (units moveSound: диски, танки, ...) — только
+// он, в начале каждого шага (фаза 0); летающий над пустотой (BattleUnit::startWalking: нет пола —
+// STATUS_FLYING) — FLYING_SOUND на фазе 1. Звук — в канал по месту на экране (sfx_at)
+static void move_sound(uint8_t ph)
 {
-	uint8_t x = wk_ph < wk_mid ? wk_lx : wk_dx, y = wk_ph < wk_mid ? wk_ly : wk_dy, c[4];
+	uint8_t x = ph < wk_mid ? wk_lx : wk_dx, y = ph < wk_mid ? wk_ly : wk_dy, c[4];
 	if (!bv_on_screen(x, y, wk_z, 0)) return;
-	far_read(mapgen_cells() + ((uint32_t)((uint16_t)wk_z * mapgen_sy() + y) * mapgen_sx() + x) * 4, c, 4);
+	unit_t u;
+	far_read(UNITS_FAR + (uint16_t)wk_u * sizeof u, &u, sizeof u);
+	rtab_t t;
+	uint8_t ms = 0xFF;
+	if (u.type != 0xFFFF && rtab_open(RES_RULE_UNITS, &t) && u.type < t.n)
+		ms = (uint8_t)rtab_word(&t, u.type, offsetof(r_units_t, move_sound));
+	sfx_at(x, y);
+	if (ms != 0xFF) {
+		if (!ph) sfx_bat(ms);
+		return;
+	}
+	uint16_t sx = mapgen_sx(), sy = mapgen_sy();
+	far_t cell = mapgen_cells() + ((uint32_t)((uint16_t)wk_z * sy + y) * sx + x) * 4;
+	far_read(cell, c, 4);
+	uint8_t below = wk_z ? far_byte(cell - (uint32_t)sy * sx * 4 + 3) : 0;
+	if (!c[0] && wk_z && !below) {       // пола нет — летит (Tile::hasNoFloor; объект внизу — опора)
+		if (u.fly && ph == 1) sfx_batc(SC_FLYING);
+		return;
+	}
+	if (ph != 3 && ph != 7) return;
 	far_t pr = FAR(pf_page + 2, TV_PROPS + 4);
 	int16_t fs = c[0] ? far_byte(pr + (uint16_t)c[0] * TV_PSIZE) : -1;
 	if (c[3] && far_byte(FAR(pf_page + 1, TL_BIGW) + c[3]) <= 1) fs = far_byte(pr + (uint16_t)c[3] * TV_PSIZE);
-	if (fs >= 0) sfx_batk(SC_WALK, (uint8_t)(fs * 2 + k));
+	if (fs >= 0) sfx_batk(SC_WALK, (uint8_t)(fs * 2 + (ph == 7)));
 }
 
 uint8_t bv_walk_tick(void) __banked
@@ -139,7 +168,7 @@ uint8_t bv_walk_tick(void) __banked
 		wk_ph++;
 		uint8_t ph = wk_ph, mid = wk_mid;    // сравнения — с копиями (SDCC 4.5)
 		if (ph == mid) { bv_walk_mid(wk_u, wk_dx, wk_dy); r = 1; }
-		if (ph == 3 || ph == 7) step_sound(ph == 7);
+		if (ph == 1 || ph == 3 || ph == 7) move_sound(ph);
 		if (ph >= wk_end) {                  // стойку не рисуем: дальше bv_walk или bv_walk_done
 			wk_u = 0xFF;
 			wk_pend = 1;

@@ -156,6 +156,7 @@ void fx_shot(const fxshot_t *q) __banked
 	fxp_t p;
 	if (!rtab_open(RES_RULE_ITEMS, &t) || q->weapon >= t.n) return;
 	fx_params(&t, q->weapon, q->ammo, &p);
+	sfx_at((uint8_t)(q->ox >> 4), (uint8_t)(q->oy >> 4));   // панорама — по стрелку (getSoundAngle)
 	sfx_bat(p.fsnd);                             // выстрел (ProjectileFlyBState.cpp:353-359)
 	rect_t prev, cur;
 	prev.lo = 1; prev.hi = 0;
@@ -214,6 +215,7 @@ void fx_shot(const fxshot_t *q) __banked
 		bv_draw();
 		fv_begin();
 	}
+	sfx_at((uint8_t)(q->ex >> 4), (uint8_t)(q->ey >> 4));
 	sfx_bat(p.hsnd);                             // попадание (ExplosionBState.cpp:168-172)
 	uint8_t hk = p.anim >= 0 ? slot_of(t3 + TV_FXH, FXH_SIZE, FXH_MAX, p.anim) : 0xFF;
 	if (hk == 0xFF) return;
@@ -243,20 +245,22 @@ void fx_throw(const fxthrow_t *q) __banked
 	int16_t fs = (int16_t)rtab_word(&t, q->item, offsetof(r_items_t, floor_sprite));
 	uint8_t te[TE_SIZE];
 	if (!fl_frame(q->page, fs, te)) return;  // кадр FLOOROB (bfx.c, банк 32)
+	sfx_at((uint8_t)(q->ox >> 4), (uint8_t)(q->oy >> 4));
 	sfx_batc(SC_ITEM_THROW);                 // ProjectileFlyBState.cpp:329
 	rect_t prev, cur;
 	prev.lo = 1; prev.hi = 0;
 	uint8_t fol = in_fov(q->shooter);
 	fv_begin();
 	uint16_t i5 = 0;
+	int16_t vx, vy;
 	for (;;) {
 		i5 += 36;
 		uint16_t i = i5 / 5;
 		uint8_t done = i >= q->n - 1;
 		if (done) i = q->n - 1;
 		int32_t h = (int32_t)i * ((int32_t)q->r16 - 16 * (int32_t)i) * 64 / q->r16;
-		int16_t vx = q->ox + (int16_t)((int32_t)q->dx * i * 16 / q->r16);
-		int16_t vy = q->oy + (int16_t)((int32_t)q->dy * i * 16 / q->r16);
+		vx = q->ox + (int16_t)((int32_t)q->dx * i * 16 / q->r16);
+		vy = q->oy + (int16_t)((int32_t)q->dy * i * 16 / q->r16);
 		int16_t vz = q->oz + (int16_t)((int32_t)q->dz * i * 16 / q->r16) + (int16_t)((int32_t)q->z16 * h / (16 * (int32_t)q->r16));
 		int16_t sx = (vx - vy + 16 - 16) & ~1, sy = ((vx + vy + 40) >> 1) - vz - 26;
 		cur.lo = sx; cur.top = sy; cur.hi = sx + 31; cur.bot = sy + 39;
@@ -269,6 +273,7 @@ void fx_throw(const fxthrow_t *q) __banked
 	}
 	cur.lo = 1; cur.hi = 0;
 	show(q->page, 0, &cur, &prev);
+	sfx_at((uint8_t)(vx >> 4), (uint8_t)(vy >> 4));   // где упал
 	sfx_batc(SC_ITEM_DROP);                  // упал (ProjectileFlyBState.cpp:519)
 }
 
@@ -282,6 +287,7 @@ void fx_throw(const fxthrow_t *q) __banked
 void fx_blast(uint8_t page, int16_t x, int16_t y, int16_t z, uint16_t power, int16_t start) __banked
 {
 	res_t r;
+	sfx_at((uint8_t)(x >> 4), (uint8_t)(y >> 4));
 	sfx_batc(power <= 80 ? SC_SMALL_EXPL : SC_LARGE_EXPL);   // ExplosionBState.cpp:131-135
 	if (!res_find(RES_X1_PCK, &r)) return;
 	uint16_t nfr = far_word(r.phys);

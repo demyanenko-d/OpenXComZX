@@ -101,6 +101,7 @@ void boot(void) __banked
 	opt.music = 1;
 	opt.sfx = 1;
 	sfx_init();                         // эффекты: чип по режиму звука (sfx.c)
+	sfx_depth(0);                       // вне боя — суша (память банка не обнуляется)
 
 	// 14 МГц, кэш окон 0-2 (Win3 — экран и дальние данные, DMA туда пишет)
 	TS_SYSCONFIG = SYSCONF_ZCLK_14M;

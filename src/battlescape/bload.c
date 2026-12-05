@@ -13,6 +13,7 @@
 #include "loader.h"
 #include "units.h"
 #include "bsave.h"
+#include "sfx.h"
 
 static uint8_t gen_page[TL_SETS], gen_np[TL_SETS], gen_ns;   // страницы тайлсетов наборов
 static uint8_t unit_page = PG_NONE, unit_np;                // лист бойца
@@ -41,6 +42,7 @@ void bat_unload(void) __banked
 	if (hand_page != PG_NONE) { pg_free(hand_page, 1); hand_page = PG_NONE; }
 	if (fx_page != PG_NONE) { pg_free(fx_page, 1); fx_page = PG_NONE; }
 	mapgen_free();
+	sfx_depth(0);
 }
 
 uint8_t bat_load(bload_t *q) __banked
@@ -63,6 +65,7 @@ uint8_t bat_load(bload_t *q) __banked
 			 q->ufo != 0xFFFF ? q->ufo : mapgen_find_kind(2));
 	if (!mapgen_run(terrain, mods, levels)) return 0;
 	q->terrain = terrain;                // каким террейном собрана (мирные жители — deploy.c)
+	sfx_depth(mapgen_depth(q->deploy, terrain));   // суша или под водой: набор звуков боя
 	tiles_req_t r;
 	mapgen_sets(r.set, r.tset, &r.ns);
 	mapgen_used(r.used);                 // какие части реально попали на карту

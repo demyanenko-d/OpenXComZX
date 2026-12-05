@@ -144,8 +144,10 @@ static uint8_t melee(const bashot_t *a, const unit_t *u, const r_items_t *w, uin
 {
 	uint16_t acc = w->accuracy_melee;            // getFiringAccuracy(BA_HIT): навык — если skillApplied
 	if (w->flags & ITEMS_F_SKILL_APPLIED) acc = acc * u->melee / 100;
+	sfx_at(a->tx, a->ty);
 	sfx_bat(w->melee_sound);                     // MeleeAttackBState.cpp:201-207
 	if (rng_range(0, 99) >= acc) return 0xFF;
+	sfx_at(a->tx, a->ty);
 	sfx_bat(w->melee_hit_sound);                 // :264-266
 	uint16_t power = w->melee_power;
 	uint8_t type = 6;                            // DT_STUN

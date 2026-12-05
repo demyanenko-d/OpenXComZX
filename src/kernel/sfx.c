@@ -17,6 +17,12 @@
 extern uint8_t sfx_ch[9];
 extern uint8_t sfx_act, sfx_page, sfx_sel, sfx_shared;
 
+// Память банка 12 за состоянием музыки (music.c mus_t с #BF00 — меньше #F0 байт): глубина боя и
+// канал, к которому тянется следующий звук (панорама)
+static uint8_t __at(0xBFF0) depth;     // SavedBattleGame::getDepth: 0 — суша (у TFTD набор BATTLE.CAT)
+static uint8_t __at(0xBFF1) pref;      // канал по панораме (sfx_at), #FF — любой
+extern int16_t cam_x;                  // камера боя (bview.c, Win1)
+
 static void quiet(void)
 {
 	__critical {
@@ -49,6 +55,8 @@ void sfx_stop(void) __banked
 void sfx_play(uint8_t set, int16_t id) __banked
 {
 	res_t r;
+	uint8_t want = pref;
+	pref = 0xFF;
 	if (!opt.sfx || id < 0 || !sfx_page || !res_find(RES_SFX, &r) || set >= far_byte(r.phys)) return;
 	uint16_t so = far_word(r.phys + 1 + set * 2);
 	if (!so || (uint16_t)id >= far_byte(r.phys + so)) return;
@@ -56,13 +64,17 @@ void sfx_play(uint8_t set, int16_t id) __banked
 	if (!o) return;
 	uint8_t n = far_byte(r.phys + o);
 	uint16_t at = 0xC000 + FAR_OFFS(r.phys) + o + 1;
-	// канал: общий AY — только C; иначе свободный, а нет — тот, которому осталось меньше всех
+	// канал: общий AY — только C; иначе по панораме, если он свободен; затем свободный, а нет — тот,
+	// которому осталось меньше всех
 	uint8_t k = 2;
 	if (!sfx_shared) {
-		uint8_t best = 0xFF;
-		for (uint8_t c = 0; c < 3; c++) {
-			uint8_t left = (sfx_act & (1 << c)) ? sfx_ch[c * 3 + 2] : 0;
-			if (left < best) { best = left; k = c; }
+		if (want < 3 && !(sfx_act & (1 << want))) k = want;
+		else {
+			uint8_t best = 0xFF;
+			for (uint8_t c = 0; c < 3; c++) {
+				uint8_t left = (sfx_act & (1 << c)) ? sfx_ch[c * 3 + 2] : 0;
+				if (left < best) { best = left; k = c; }
+			}
 		}
 	}
 	__critical {
@@ -73,7 +85,21 @@ void sfx_play(uint8_t set, int16_t id) __banked
 	}
 }
 
-static uint8_t bset(void) { return res_game() == 2 ? SFX_BATTLE2 : SFX_BATTLE; }
+static uint8_t bset(void) { return res_game() == 2 && depth ? SFX_BATTLE2 : SFX_BATTLE; }
+
+void sfx_depth(uint8_t d) __banked
+{
+	depth = d;
+	pref = 0xFF;
+}
+
+// Map::getSoundAngle: x клетки на экране относительно середины — у нас канал AY со стереорасстановкой
+// ABC (Unreal.ini Stereo=ABC, у ZX Evolution так же): левая треть экрана — A, средняя — B, правая — C
+void sfx_at(uint8_t x, uint8_t y) __banked
+{
+	int16_t sx = ((int16_t)x - y) * 16 + 16 + cam_x;
+	pref = sx < 107 ? 0 : sx < 213 ? 1 : 2;
+}
 
 void sfx_bat(int16_t id) __banked
 {

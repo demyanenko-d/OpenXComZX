@@ -34,10 +34,15 @@ void sfx_init(void) __banked;                  // чип и каналы по р
 void sfx_play(uint8_t set, int16_t id) __banked;   // звук id набора set (< 0 — нет)
 void sfx_const(uint8_t set, uint8_t k) __banked;   // служебный звук SC_* набора set
 void sfx_stop(void) __banked;                  // заглушить все эффекты
-// Бой (Mod::getSoundByDepth): у TFTD — набор BATTLE2.CAT (глубины миссии у нас нет: бой TFTD считается
-// подводным), у UFO — BATTLE.CAT; номер — как в правилах / служебный SC_*
+// Бой (Mod::getSoundByDepth): у TFTD под водой (глубина > 0) — набор BATTLE2.CAT, иначе BATTLE.CAT;
+// номер — как в правилах / служебный SC_*
 void sfx_bat(int16_t id) __banked;
 void sfx_batc(uint8_t k) __banked;
 void sfx_batk(uint8_t k, uint8_t add) __banked;   // служебный SC_* + add (шаги: WALK_OFFSET + 2 · пол + 0/1)
+// Глубина боя (BattlescapeGenerator::setDepth): 0 — суша; задаёт загрузка миссии (bload.c), вне боя — 0
+void sfx_depth(uint8_t d) __banked;
+// Панорама следующего звука (Map::getSoundAngle): клетка x, y карты боя -> канал A / B / C по положению
+// на экране (стерео ABC); действует на один ближайший sfx_*
+void sfx_at(uint8_t x, uint8_t y) __banked;
 
 #endif

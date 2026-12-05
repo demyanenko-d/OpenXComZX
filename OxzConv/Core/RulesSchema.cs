@@ -221,6 +221,7 @@ namespace OxzConv
 					Fn("livingWeaponItem", "u16", (e, k, rs) => LivingWeapon(rs, e),
 						"предмет живого оружия: race без STR_ + _WEAPON (BattlescapeGenerator::deployAliens); #FFFF — нет"),
 					Fn("deathSound", "u8", (e, k, rs) => SoundFirst(Y.Get(e, "deathSound")), "звук гибели (BATTLE.CAT), #FF — нет"),
+					Fn("moveSound", "u8", (e, k, rs) => SoundFirst(Y.Get(e, "moveSound")), "звук шага вида вместо шагов по полу (UnitWalkBState::playMovementSound), #FF — нет"),
 				},
 				Flags = { "livingWeapon", "capturable=true" },
 			});

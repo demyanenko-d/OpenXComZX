@@ -665,7 +665,7 @@ uint16_t mapgen_kind_nth(uint8_t kind, uint8_t n) __banked
 		far_t p = r.phys + far_word(r.phys + 2 + (uint32_t)i * 2);
 		// сравнение делаем словами: байтовое SDCC 4.5 собирает так, что checkasm видит
 		// свою известную ловушку (CLAUDE.md)
-		uint16_t k = far_byte(p + 4);
+		uint16_t k = far_byte(p + 4) & 3;      // старшие биты — глубина террейна
 		if (k == (uint16_t)want) {
 			if (!skip) return i;
 			skip--;
@@ -690,6 +690,21 @@ uint16_t mapgen_deploy(uint16_t dep, uint8_t *mods, uint8_t *levels) __banked
 	gen_script = (uint16_t)d[3] | ((uint16_t)d[4] << 8);
 	if (!d[5]) return 0xFFFF;
 	return d[6 + (rng_next() % d[5])];
+}
+
+// Глубина миссии (BattlescapeGenerator::setDepth, :3030-3046): у развёртывания с maxDepth > 0 — его, иначе
+// у террейна с maxDepth > 0 — его, иначе 0 (суша). Оригинал берёт случайную между min и max; у нас важно
+// лишь «0 или нет» (набор звуков), и ГСЧ боя не трогаем — берём min
+uint8_t mapgen_depth(uint16_t dep, uint16_t terr) __banked
+{
+	res_t r;
+	if (dep != 0xFFFF && res_find(RES_DEPLOYS, &r) && dep < far_word(r.phys)) {
+		uint8_t b = far_byte(r.phys + 2 + (uint32_t)dep * 12 + 10);
+		if (b >> 4) return b & 15;
+	}
+	if (!res_find(RES_TERRAINS, &r) || terr >= far_word(r.phys)) return 0;
+	uint8_t k = far_byte(r.phys + far_word(r.phys + 2 + (uint32_t)terr * 2) + 4);
+	return (k >> 4) & 3 ? (k >> 2) & 3 : 0;
 }
 
 // revealedFloors собранной карты (BattlescapeGenerator::loadMAP:1645 — клетки блока на этих этажах
