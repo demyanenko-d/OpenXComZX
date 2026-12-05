@@ -22,6 +22,19 @@ void bv_snap_copy(uint16_t gx, uint16_t gy, uint8_t pg) __banked
 	}
 }
 
+extern int16_t cam_x, cam_y;             // камера вида (bview.c, Win1)
+
+// Юнит в клетке на экране (Camera::isOnScreen для идущего, :558-597): точка у ног в окне карты
+// с запасом в полклетки (у 2x2 — в клетку); панель во всю ширину — ниже окна не считается.
+// Вынесено из bview.c: банку 28 нужно место под затенение (25 §4.2)
+uint8_t bv_on_screen(uint8_t x, uint8_t y, uint8_t z, uint8_t big) __banked
+{
+	int16_t mx = big ? 32 : 16, my = big ? 16 : 20;
+	int16_t sx = ((int16_t)x - y) * 16 + 16 + cam_x;
+	int16_t sy = ((int16_t)x + y) * 8 - (int16_t)z * 24 + (big ? 24 : 32) + cam_y;
+	return sx >= -mx && sx < SCREEN_W + mx && sy >= -my && sy < 144 + my;
+}
+
 extern volatile uint16_t frames;         // crt0.s
 
 uint8_t wk_u = 0xFF;
