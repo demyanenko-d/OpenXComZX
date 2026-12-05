@@ -296,13 +296,14 @@ uint8_t ba_fill(const bashot_t *q, fu_t *f, shot_t *s) __banked;   // bact.c
 // Полёт (ProjectileFlyBState::init :191-207, think :535-548): отрезок за отрезком по точкам, до первой
 // — от бойца; дошёл до точки, ни во что не попав, — следующий отрезок из её окрестности
 // (getPosition(-1)); последний продлевается за точку и где-то кончается — там взрыв (bp_shot).
-// Камера — на начало отрезка, если его не видно
+// Камера идёт за ракетой (Map.cpp:531-600); точек больше одной — после полёта не возвращается (:472)
 void bp_launch(const bashot_t *a) __banked
 {
 	fu_t f[MAX_BUNITS];
 	shot_t s;
 	int16_t o[3];
 	uint8_t n = wp_n, me = a->shooter;
+	if (n > 1) fx_cam(FC_DROP);
 	bp_clear();
 	ba_fill(a, f, &s);
 	s.acc = far_byte(UNITS_FAR + (uint16_t)me * sizeof(unit_t) + offsetof(unit_t, faction)) == FACTION_PLAYER ? 60 : 55;
@@ -312,12 +313,8 @@ void bp_launch(const bashot_t *a) __banked
 		s.shooter = me;
 		s.tx = wp_x[k]; s.ty = wp_y[k]; s.tz = wp_z[k];
 		int8_t r = fire_launch(&s, f, k ? o : 0, fl);
-		if (k && !bv_on_screen(wp_x[k - 1], wp_y[k - 1], wp_z[k - 1], 0)) {
-			bv_center(wp_x[k - 1], wp_y[k - 1]);
-			bv_draw();
-		}
-		fxshot_t x;
-		x.page = a->page; x.weapon = a->weapon; x.ammo = a->ammo;
+		fxshot_t x;                          // камера идёт за ракетой сама (bfx.c follow)
+		x.page = a->page; x.shooter = me; x.sz = a->sz; x.weapon = a->weapon; x.ammo = a->ammo;
 		x.ox = s.ox; x.oy = s.oy; x.oz = s.oz; x.ex = s.vx; x.ey = s.vy; x.ez = s.vz;
 		fx_shot(&x);
 		if (r != V_EMPTY) break;

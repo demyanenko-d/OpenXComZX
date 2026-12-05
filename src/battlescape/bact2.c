@@ -68,7 +68,7 @@ static uint16_t throw_it(bafire_t *q, unit_t *u, uint16_t bi, const bitem_t *b, 
 	bv_sync(n);
 	bv_cell(u->x, u->y, u->z);
 	fxthrow_t x;
-	x.page = a->page; x.ox = s.ox; x.oy = s.oy; x.oz = s.oz; x.dx = r.dx; x.dy = r.dy; x.dz = r.dz;
+	x.page = a->page; x.shooter = a->shooter; x.sz = a->sz; x.ox = s.ox; x.oy = s.oy; x.oz = s.oz; x.dx = r.dx; x.dy = r.dy; x.dz = r.dz;
 	x.r16 = r.r16; x.z16 = r.z16; x.n = r.n; x.item = b->item;
 	fx_throw(&x);
 	fl_drop(a->page, bi - 1, r.lx, r.ly, r.lz);
@@ -251,7 +251,8 @@ uint16_t ba_fire(bafire_t *q) __banked
 	bitem_t b;
 	rtab_t t;
 	r_items_t w;
-	uint8_t i = a->shooter;
+	uint8_t i = a->shooter, cam = q->hand & BA_CAM;   // щелчок игрока: камеру вернуть после полёта
+	q->hand &= (uint8_t)~BA_CAM;
 	uint16_t bi = bi_hand(a->page, i, q->hand, &b);
 	if (!bi || !rtab_open(RES_RULE_ITEMS, &t) || b.item >= t.n) return 0xFFFF;
 	rtab_get(&t, b.item, &w);
@@ -276,7 +277,15 @@ uint16_t ba_fire(bafire_t *q) __banked
 	}
 	u.dir = dir_to(dx, dy);                  // lookAt
 	u_set(i, &u);
-	if (a->action == BA_THROW) return throw_it(q, &u, bi, &b, &w);
+	// cameraPosition (BattlescapeGame::primaryAction :1515): камера пойдёт за снарядом, потом вернётся
+	// (ProjectileFlyBState::think :464-475; у ИИ и огня в ответ — нет, cameraPosition.z = -1)
+	fx_cam(cam ? FC_SAVE : FC_DROP);
+	if (a->action == BA_THROW) {
+		uint16_t r = throw_it(q, &u, bi, &b, &w);
+		fx_cam(FC_BACK);
+		fx_cam(FC_DROP);
+		return r;
+	}
 	u.tu -= q->tu;
 	u_set(i, &u);
 	uint8_t shots = a->action == BA_AUTOSHOT ? w.auto_shots : 1;
@@ -289,7 +298,9 @@ uint16_t ba_fire(bafire_t *q) __banked
 		}
 		if (a->action == BA_LAUNCH) bp_launch(a);   // ракета по путевым точкам (bproj.c, банк 42)
 		else ba_shot(a);
+		fx_cam(FC_BACK);                     // перед следующей пулей очереди и после последней
 	}
 	us_aim(a->page, i, a->n, 0);             // последний выстрел очереди попал — опустил (:626, ExplosionBState:299)
+	fx_cam(FC_DROP);
 	return 0;
 }

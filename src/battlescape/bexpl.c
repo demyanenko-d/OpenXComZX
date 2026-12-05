@@ -2,10 +2,7 @@
 // BattlescapeGame.cpp:374-416), снаряды со взрывчаткой и бесконтактные гранаты (ex_item, зовёт
 // bproj.c), площадной взрыв на экране (ExplosionBState::init, ExplosionBState.cpp,
 // Explosion.cpp, Map.cpp:1207-1229) и урон по площади (TileEngine::explode, TileEngine.cpp).
-// Экран: power/5 взрывов кадрами X1.PCK (8 кадров с hitAnimation предмета) в точках со сдвигом до
-// ±power/2 вокселей, каждый следующий — с задержкой на кадр через power/25 штук; шаг 50 мс
-// (DEFAULT_ANIM_SPEED / 2); перед ними кадр вспышки — палитрой (gfx_pal_flash). Кадры — в задний
-// буфер глобуса экрана (map.h BAT_SCRATCH_PAGE). Урон: лучи через 3° по горизонтали (вертикальные лучи оригинала при
+// Экран: камера на взрыв, облака X1.PCK и вспышка — bfx.c fx_blast (банк 42). Урон: лучи через 3° по горизонтали (вертикальные лучи оригинала при
 // battleExplosionHeight 0 гаснут на соседнем этаже), мощность −10 за клетку и −2 · блокировку
 // (heBlock стен и объектов, horizontalBlockage); клетку берёт первый дошедший луч: юниту — урон
 // (вблизи и сверху — снизу, иначе — со стороны центра), предметы с бронёй меньше мощности — в пыль.
@@ -21,7 +18,6 @@
 #include "res_ids.h"
 #include "rules.h"
 #include "game.h"
-#include "gfx.h"
 #include "music.h"
 #include "pathfind.h"
 #include "loader.h"
@@ -35,15 +31,12 @@
 #include "vision.h"
 #include "bstage.h"
 
-extern volatile uint16_t frames;         // crt0.s
 extern uint8_t hid_on;                   // scr_battle.c: на экране «Hidden Movement» вместо карты
 
 #define DT_IN    2
 #define DT_HE    3
 #define DT_STUN  6
 #define BT_MELEE 3
-#define EXP_N    8                       // кадров большого взрыва (Explosion::EXPLODE_FRAMES)
-#define EXP_MAX  48                      // взрывов на экране (power/5)
 #define R_MAX    11                      // радиус (getExplosionRadius ограничен 11)
 #define SIDE     (2 * R_MAX + 1)
 #define GI_MAX   48                      // предметов на земле в радиусе
@@ -58,14 +51,9 @@ static uint8_t __at(0xB6C0) gi_x[GI_MAX];            // предметы на з
 static uint8_t __at(0xB6F0) gi_y[GI_MAX];
 static uint8_t __at(0xB720) gi_i[GI_MAX];
 static uint8_t __at(0xB750) gi_n;
-static uint8_t __at(0xB751) ex_fr[EXP_MAX];          // взрывы на экране: кадр (0..7), задержка
-static uint8_t __at(0xB781) ex_dl[EXP_MAX];
-static int16_t __at(0xB7B2) ex_sx[EXP_MAX];          // мировые экранные x, y
-static int16_t __at(0xB812) ex_sy[EXP_MAX];
-static uint8_t __at(0xB872) ex_te[EXP_N][TE_SIZE];   // кадры X1.PCK во временных страницах
+// #B751..#B8B1 свободно (были облака взрыва — теперь bfx.c, банк 42)
 static const exreq_t * __at(0xB8B2) Q;
 static uint8_t __at(0xB8B4) dead[MAX_BUNITS];        // выбыл от этого взрыва
-static uint8_t __at(0xB8DC) ex_np;                  // страница кадров (от BAT_SCRATCH_PAGE)
 static uint16_t __at(0xB900) expl[SIDE * SIDE];      // Tile::setExplosive: наибольшая мощность луча (до #BD22)
 static uint8_t __at(0xBD30) ex_ndet;                 // клеток с разрушенными частями (последний взрыв; сценарии)
 static uint8_t __at(0xBD40) eq[8][4];                // цепные взрывы местности: x, y, z, мощность (HE_Strength)
@@ -98,92 +86,6 @@ static void u_get(uint8_t i, unit_t *u) { far_read(UNITS_FAR + (uint16_t)i * siz
 static void u_set(uint8_t i, const unit_t *u) { far_write(UNITS_FAR + (uint16_t)i * sizeof *u, u, sizeof *u); }
 
 static far_t bi_at(uint16_t i) { return FAR(Q->page + 1, TL_BITEMS) + i * sizeof(bitem_t); }
-
-static void wait_frame(void)
-{
-	uint16_t f = frames;
-	mus_fill();
-	while (frames == f) __asm__("halt");
-}
-
-// ---------------------------------------------------------------- экран
-// Кадр fr набора — в страницы BAT_SCRATCH_PAGE.. с *pos (кадр целиком в одной странице: пул в бою
-// занят весь, а задний буфер глобуса в экране боем не используется), запись для блита
-static void copy_frame(const res_t *r, uint16_t fr, uint16_t *pos, uint8_t *te)
-{
-	uint16_t nfr = far_word(r->phys);
-	uint8_t e6[6];
-	memset(te, 0, TE_SIZE);
-	if (fr >= nfr) return;
-	far_read(r->phys + 4 + (uint32_t)fr * 6, e6, 6);
-	uint16_t sz = (uint16_t)e6[2] * e6[3];
-	if (!sz || sz > 16384) return;
-	if (*pos + sz > 16384) {
-		if (ex_np + 1 >= BAT_SCRATCH_N) return;
-		ex_np++;
-		*pos = 0;
-	}
-	uint8_t pg = BAT_SCRATCH_PAGE + ex_np;
-	far_copy(FAR(pg, *pos), r->phys + 4 + (uint32_t)nfr * 6 + ((uint32_t)(e6[4] | (e6[5] << 8)) << 1), sz);
-	te[0] = pg; te[1] = (uint8_t)*pos; te[2] = (uint8_t)(*pos >> 8);
-	te[3] = (uint8_t)(e6[2] / 2 - 1); te[4] = e6[3];
-	te[5] = e6[0]; te[6] = e6[1]; te[7] = e6[2];
-	*pos += (sz + 1) & ~1u;
-}
-
-// Взрывы на экране: кадры с start, n штук в точке (x, y, z) со сдвигом по мощности
-static void show_blast(int16_t x, int16_t y, int16_t z, uint16_t power, int16_t start)
-{
-	res_t r;
-	if (!res_find(RES_X1_PCK, &r)) return;
-	uint16_t pos = 0;
-	ex_np = 0;
-	for (uint8_t f = 0; f < EXP_N; f++) copy_frame(&r, (uint16_t)(start + f), &pos, ex_te[f]);
-	uint8_t n = (uint8_t)(power / 5 > EXP_MAX ? EXP_MAX : power / 5), cnt = (uint8_t)(power / 25), dl = 0;
-	if (!n) n = 1;
-	if (!cnt) cnt = 1;
-	int16_t lo = 32767, hi = -32768, top = 32767, bot = -32768;
-	for (uint8_t i = 0; i < n; i++) {
-		int16_t px = x + (int16_t)rng_range(0, power) - (int16_t)(power / 2);
-		int16_t py = y + (int16_t)rng_range(0, power) - (int16_t)(power / 2);
-		ex_sx[i] = px - py + 16 - 64;        // Map: кадр 128x64 по центру точки
-		ex_sy[i] = ((px + py + 40) >> 1) - z - 32;
-		ex_fr[i] = 0; ex_dl[i] = dl;
-		if (i > 0 && i % cnt == 0) dl++;
-		if (ex_sx[i] < lo) lo = ex_sx[i];
-		if (ex_sx[i] + 127 > hi) hi = ex_sx[i] + 127;
-		if (ex_sy[i] < top) top = ex_sy[i];
-		if (ex_sy[i] + 63 > bot) bot = ex_sy[i] + 63;
-	}
-	far_t t3 = FAR(Q->page + 2, 0);
-	gfx_pal_flash(1);                        // setBlastFlash: кадр вспышки
-	wait_frame(); wait_frame();
-	gfx_pal_flash(0);
-	for (uint8_t step = 0;; step++) {
-		uint8_t m = 0;
-		for (uint8_t i = 0; i < n; i++) {
-			if (ex_dl[i] || ex_fr[i] >= EXP_N || !ex_te[ex_fr[i]][7]) continue;
-			uint8_t e[4 + TE_SIZE];
-			e[0] = (uint8_t)ex_sx[i]; e[1] = (uint8_t)(ex_sx[i] >> 8);
-			e[2] = (uint8_t)ex_sy[i]; e[3] = (uint8_t)(ex_sy[i] >> 8);
-			memcpy(e + 4, ex_te[ex_fr[i]], TE_SIZE);
-			far_write(t3 + TV_FX + 2 + (uint16_t)m * sizeof e, e, sizeof e);
-			m++;
-		}
-		far_write(t3 + TV_FX, &m, 1);
-		bv_fx(m, lo, hi, top, bot);
-		wait_frame(); wait_frame();
-		if (step & 1) wait_frame();          // 50 мс — 2.5 кадра
-		uint8_t live = 0;
-		for (uint8_t i = 0; i < n; i++) {    // Explosion::animate
-			if (ex_dl[i]) { ex_dl[i]--; live = 1; continue; }
-			if (ex_fr[i] < EXP_N) { ex_fr[i]++; if (ex_fr[i] < EXP_N) live = 1; }
-		}
-		if (!live) break;
-	}
-	far_fill(t3 + TV_FX, 0, 1);
-	bv_fx(0, lo, hi, top, bot);
-}
 
 // ---------------------------------------------------------------- урон
 static far_t cell_at(uint8_t x, uint8_t y, uint8_t z)
@@ -468,7 +370,7 @@ static void blast_at(int16_t vx, int16_t vy, int16_t vz, uint16_t power, uint8_t
 		if (tz != bv_level()) bv_set_level(tz, 0);
 		bv_center((uint8_t)(vx >> 4), (uint8_t)(vy >> 4));   // centerOnPosition
 		bv_draw();
-		show_blast(vx, vy, vz, power, anim);
+		fx_blast(Q->page, vx, vy, vz, power, anim);
 	}
 	// юниты и предметы на земле рядом — в память банка
 	unit_t v;

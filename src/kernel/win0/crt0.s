@@ -22,6 +22,8 @@
 	.globl	_mus_state
 	.globl	_frames
 	.globl	_input_on
+	.globl	_dma_palette
+	.globl	win3_real
 
 KERNEL_PAGE	= 0x04
 IM2_I		= 0x3E
@@ -228,7 +230,12 @@ isr_ok:
 	jr	z, frame_work
 	ld	a, (_split_phase)
 	or	a
-	jr	nz, frame_work		; фаза 1: гашение — смещения карты и работа кадра
+	jr	z, split_go
+	dec	a
+	jr	z, frame_work		; фаза 1: гашение — смещения карты и работа кадра
+	dec	a			; фаза 2 (A = 0): панель кончилась — палитра вспышки,
+	jp	fl_isr			; фаза 3: незадолго до разреза — палитра обратно
+split_go:
 	ld	a, (_split_mark)	; метка луча (глобус, globe.s blit): только фаза — запись GYOffs
 	or	a			;   перезагрузила бы счётчик строк, и опоздавшее прерывание
 	jr	z, split_offs		;   сдвинуло бы низ экрана на строку
@@ -253,7 +260,13 @@ split_ph:
 	inc	a
 	ld	(_split_phase), a
 	ld	hl, (_vblank_line)	; следующее прерывание — до начала картинки
-	call	set_vsint
+	ld	a, (_flash_req)
+	dec	a
+	jr	nz, 1$
+	ld	a, #2			; заказана вспышка: сначала — строка после панели
+	ld	(_split_phase), a
+	ld	hl, #FL_ON_LINE
+1$:	call	set_vsint
 	ld	b, #20			; переждать сигнал INT: иначе он застанет нас сразу после
 split_wait:				; reti и обработчик отработает второй раз, вернув карту
 	nop
@@ -271,7 +284,15 @@ frame_work:
 	xor	a, a
 	ld	(_split_phase), a
 	ld	hl, (_split_line)	; следующее прерывание — на строке разреза
-	call	set_vsint
+	ld	a, (_flash_req)
+	cp	a, #2
+	jr	nz, 1$
+	inc	a			; кадр вспышки идёт: палитру вернуть за FL_LEAD строк до разреза
+	ld	(_flash_req), a
+	ld	(_split_phase), a
+	ld	de, #-FL_LEAD
+	add	hl, de
+1$:	call	set_vsint
 frame_count:
 	ld	hl, (_frames)
 	inc	hl
@@ -298,6 +319,68 @@ set_vsint:
 	out	(c), h
 	ret
 
+;; Вспышка взрыва только на карте (Map::draw, _flashScreen: каждая точка карты — первый цвет своего блока
+;; из 16, один кадр; панель — отдельная поверхность и не мигает). У нас 256 цветов в одной CRAM, поэтому
+;; палитра вспышки стоит от строки FL_ON_LINE (панель кончилась, строка 76 + 200) до FL_LEAD строк перед
+;; разрезом следующего кадра — ровно один кадр карты. flash_req: 1 — заказал бой (bfx.c fx_blast), 2 —
+;; палитра вспышки в CRAM (фаза 2 сплита), 3 — кадр карты идёт (фаза 3 вернёт палитру), 0 — показана.
+;; CRAM пишется процессором через окно FMAddr на #C000 (как S-file курсора, input.s cur_spr; в Win3 на это
+;; время — SCRATCH_PAGE, запись попадает и в ОЗУ под окном): DMA тут нельзя — прерывание застало бы
+;; основную программу посреди записи регистров DMA. Палитра — из dma_palette (её копия CRAM).
+;; A = 0 — фаза 2 (вспышка), иначе — фаза 3 (палитра обратно)
+fl_isr:
+	ld	e, a
+	ld	a, (win3_real)
+	push	af
+	ld	a, #SCRATCH_PG
+	ld	(win3_real), a
+	ld	bc, #0x13AF		; Page3
+	out	(c), a
+	ld	bc, #0x15AF		; FMAddr: FM_EN | #C — CRAM на #C000..#C1FF
+	ld	a, #0x1C
+	out	(c), a
+	ld	hl, #_dma_palette
+	ld	a, e
+	ld	de, #0xC000
+	or	a, a
+	jr	nz, 3$
+	ld	b, #16
+1$:	push	bc
+	ld	c, (hl)
+	inc	hl
+	ld	a, (hl)			; A:C — первый цвет блока
+	ld	b, #16
+2$:	ex	de, hl
+	ld	(hl), c
+	inc	hl
+	ld	(hl), a
+	inc	hl
+	ex	de, hl
+	djnz	2$
+	ld	bc, #31
+	add	hl, bc			; первый цвет следующего блока
+	pop	bc
+	djnz	1$
+	ld	bc, #0x0102		; дальше фаза 1, flash_req 2
+	ld	hl, (_vblank_line)
+	jr	4$
+3$:	ld	bc, #512
+	ldir				; BC = 0: фаза 0, flash_req 0
+	ld	hl, (_split_line)
+4$:	ld	a, c
+	ld	(_flash_req), a
+	ld	a, b
+	ld	(_split_phase), a
+	call	set_vsint
+	ld	bc, #0x15AF
+	xor	a, a
+	out	(c), a
+	pop	af
+	ld	(win3_real), a
+	ld	bc, #0x13AF
+	out	(c), a
+	jp	frame_done
+
 	.area	_DATA
 _frames::	.ds	2		; кадров с запуска (ui.c, newgame.c)
 _input_on::	.ds	1		; 1 — защёлка ввода включена (ставит boot после input_init)
@@ -311,9 +394,13 @@ _split_phase::	.ds	1		; 0 — следующее прерывание на ст�
 _split_on::	.ds	1		; 1 — сплит включён (бой)
 _split_mark::	.ds	1		; 1 — только метка луча (фаза), без смещений (глобус)
 _map_canvas::	.ds	1		; холст карты: сдвиг страниц от основного (0 — #10, #80 — #90)
+_flash_req::	.ds	1		; вспышка взрыва (fl_isr выше): 1 — заказана, 0 — показана
 	.area	_CODE
 
 SCR_PAGE	= 0x10			; основной холст (map.h SCREEN_PAGE)
+SCRATCH_PG	= 0x0F			; map.h SCRATCH_PAGE
+FL_ON_LINE	= 280			; панель кончается на строке 76 + 200 - 1
+FL_LEAD		= 16			; запись 512 байт CRAM (ldir) — ~12 строк на 14 МГц
 
 ;; Холст и смещения карты боя в начале кадра (9 бит на регистр). Холст — сдвигом от основного:
 ;; в _DATA при старте 0, и глобус (метка луча) его не ставит — экран остаётся на #10

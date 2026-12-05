@@ -114,7 +114,7 @@ uint8_t ba_shot(const bashot_t *q) __banked
 	fire_shot(&s, f);
 	{                                            // полёт пули и вспышка (bfx.c), урон — после
 		fxshot_t x;
-		x.page = q->page; x.weapon = q->weapon; x.ammo = q->ammo;
+		x.page = q->page; x.shooter = q->shooter; x.sz = q->sz; x.weapon = q->weapon; x.ammo = q->ammo;
 		x.ox = s.ox; x.oy = s.oy; x.oz = s.oz; x.ex = s.vx; x.ey = s.vy; x.ez = s.vz;
 		fx_shot(&x);
 	}

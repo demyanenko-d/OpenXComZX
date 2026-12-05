@@ -809,7 +809,7 @@ static void shoot(uint8_t tx, uint8_t ty)
 	q.s.page = pf_page; q.s.cells = cells; q.s.sx = m_sx; q.s.sy = m_sy; q.s.sz = m_sz;
 	q.s.shooter = i; q.s.n = nunits; q.s.tx = tx; q.s.ty = ty;
 	q.s.tz = bt_action == BA_HIT ? units[i].z : bv_level();
-	q.s.action = bt_action; q.s.acc = bt_acc; q.hand = bt_hand; q.tu = bt_action_tu;
+	q.s.action = bt_action; q.s.acc = bt_acc; q.hand = bt_hand | BA_CAM; q.tu = bt_action_tu;
 	uint16_t r = ba_fire(&q);
 	if (r == 0xFFFF) { aim_off(); return; }
 	if (r) { hud_warn(r); return; }

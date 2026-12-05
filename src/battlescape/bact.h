@@ -34,8 +34,9 @@ void ba_morale(uint8_t victim, uint8_t m, uint8_t n) __banked;
 // и ammo), руку и цену. Вернёт 0 — сделано, иначе строку предупреждения; #FFFF — в руке пусто
 typedef struct {
 	bashot_t s;
-	uint8_t hand, tu;
+	uint8_t hand, tu;          // hand | BA_CAM — действие игрока щелчком: камера вернётся после полёта
 } bafire_t;
+#define BA_CAM 0x80
 uint16_t ba_fire(bafire_t *q) __banked;
 // Опыт бойцов за бой (BattleUnit::_expFiring и т. д., bact2.c): счётчики бойца unit (< MAX_UNITS,
 // только X-COM) в памяти банка 37 — читает разбор (bdeb.c, тот же банк)
