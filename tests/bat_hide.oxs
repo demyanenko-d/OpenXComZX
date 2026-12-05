@@ -43,10 +43,12 @@ wait 4
 shot tmp/shots/bat_hide/07.png
 wait 56
 expect 4E:3888 0
-wait 40
+# 2026-12-05: выстрел (пуля на чистом фоне, bfxv.c) быстрее — пришелец прячется через ~16 кадров после
+# гибели бойца и шагает через ~28 (было 40 кадров ожидания)
+wait 20
 expect 4E:39C2 0
 expect 4E:39A0 3
-wait 30
+wait 50
 shot tmp/shots/bat_hide/08_hidden.png
 expect 4E:39C2 0
 expect 4E:39A0 2
