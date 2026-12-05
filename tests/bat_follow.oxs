@@ -26,7 +26,7 @@ wait 150
 pokew _cursor_x 160
 pokew _cursor_y 100
 wait 10
-expectw bview$cam_x 65106
+expectw _cam_x 65116
 shot tmp/shots/bat_follow/00_away.png
 pokew _cursor_x 250
 pokew _cursor_y 150
@@ -36,8 +36,8 @@ click L
 # камера уходит на пришельца через 20–30 кадров после окна хода (2026-12-04: было 25 — кадры сдвинулись)
 wait 35
 shot tmp/shots/bat_follow/01_follow.png
-expectw bview$cam_x 656
-expectw bview$cam_y 65328
+expectw _cam_x 656
+expectw _cam_y 65328
 expect 4E:39C2 1
 # новый вид ~40 кадров собирается в скрытом холсте; до переключения виден прежний (пустота за картой)
 wait 50

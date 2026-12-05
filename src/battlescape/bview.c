@@ -34,7 +34,7 @@ static uint8_t level;                // этаж камеры
 // в оригинале Camera::toggleShowAllLayers. С одним этажом крыша корабля не мешает смотреть
 // внутрь, но верхние этажи не видны — как в оригинале.
 static uint8_t all_levels = 1;
-static int16_t cam_x, cam_y;         // начало координат карты на экране
+int16_t cam_x, cam_y;                // начало координат карты на экране (bview.h: камера за снарядом — bfx.c)
 int16_t vx_lo, vx_hi;                // мировой диапазон X, который сейчас нарисован (Y — vy_lo, vy_hi; bview.h)
 static uint8_t __at(0xBC00) tile_y[256];   // вертикальное смещение тайла (MCD.P_Level) — память банка
 static far_t cells;                  // начало клеток карты

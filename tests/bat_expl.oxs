@@ -1,0 +1,55 @@
+# Зрелищная сторона выстрела (bfly.c, bfxv.c, crt0.s fl_isr): камера за снарядом и площадной взрыв на
+# чистом фоне. Как bat_he (отладочный бой, _bi_dbg 2: Gas Cannon + GC-HE), но стрелок — в (9, 1), выше
+# края экрана (камера #80, #FF78 — cam_x 128, cam_y -136), цель — боец 1 в (9, 11). «Snap Shot» по бойцу 1:
+# пуля вылетает за верхним краем окна — камера скачком на высоту окна (Map.cpp:574-596, jumpXY(0, +144):
+# cam_y 8), вернулась пуля в прежнее окно — скачок обратно; в точке удара — площадной взрыв (камера на
+# него: centerOnPosition, кадр вспышки только на карте, облака X1.PCK шагом 50 мс); после выстрела камера
+# возвращается на место (cameraPosition, ProjectileFlyBState.cpp:472-475). Вспышка заказана и показана
+# (_flash_req 0). Снимки — tmp/shots/bat_expl/ (полёт за краем, облака по шагам, после).
+# Запуск: powershell -File tools\run.ps1 -Script tests\bat_expl.oxs -Headless
+waitmark 1 600
+poke _alien_off 1
+poke _bi_dbg 2
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _ui_request 248
+waitmark 248 900
+wait 150
+poke 4E:3880 9
+poke 4E:3881 1
+poke 4E:38B0 9
+poke 4E:38B1 11
+poke 4E:3898 120
+pokew _cursor_x 296
+pokew _cursor_y 170
+click L
+waitmark 250 300
+wait 30
+pokew _cursor_x 150
+pokew _cursor_y 140
+click L
+waitmark 248 300
+wait 20
+pokew _cursor_x 111
+pokew _cursor_y 54
+wait 10
+expectw _cam_x 128
+expectw _cam_y 65400
+click L
+wait 30
+expectw _cam_y 8
+shot tmp/shots/bat_expl/0_follow.png
+wait 120
+shot tmp/shots/bat_expl/1_blast.png
+wait 4
+shot tmp/shots/bat_expl/2_blast.png
+wait 4
+shot tmp/shots/bat_expl/3_blast.png
+wait 4
+shot tmp/shots/bat_expl/4_blast.png
+wait 400
+shot tmp/shots/bat_expl/5_after.png
+expectw _cam_x 128
+expectw _cam_y 65400
+expect _flash_req 0
+exit 0

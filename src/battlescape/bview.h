@@ -65,6 +65,9 @@ void bv_walk_repaint(int16_t lo, int16_t hi, int16_t top, int16_t bot) __banked;
 // Функции под это в банке 28 места нет
 extern int16_t vx_lo, vx_hi, vy_lo, vy_hi;
 extern uint8_t dl_ok;
+// Камера (начало координат карты на экране; Win1): сдвиг без пересборки — записать и звать bv_draw
+// (дорисует въехавшие полосы; сдвиг не больше окна). Скачок за снарядом и возврат камеры — bfx.c
+extern int16_t cam_x, cam_y;
 void bv_walk_mid(uint8_t i, uint8_t x, uint8_t y) __banked;
 uint16_t bv_dl_n(void) __banked;             // команд в списке вида (отладка)
 // Спрайты поверх вида (пуля, вспышка — bfx.c): n записей в третьей рабочей странице (loader.h
