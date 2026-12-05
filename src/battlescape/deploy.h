@@ -29,6 +29,6 @@ void aliens_reset(void) __banked;          // вход в бой: листов �
 // Загрузка боя (bsave.c): ресурсы загруженных листов брони по порядку (до ASH_MAX) — вернёт их число;
 // загрузить лист ещё одного юнита (sheet_of расстановки) — номер листа (0 — нет)
 uint8_t aliens_sheets(uint16_t *res) __banked;
-uint8_t aliens_sheet(uint8_t page, uint16_t res, uint8_t size) __banked;
+uint8_t aliens_sheet(uint8_t page, uint16_t res, uint16_t armor, uint8_t size) __banked;   // armor — правило armors (лист частей)
 
 #endif

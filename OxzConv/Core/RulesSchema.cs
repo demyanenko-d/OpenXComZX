@@ -167,6 +167,8 @@ namespace OxzConv
 					F("spriteInv", "str", comment: "имя куклы инвентаря (MAN_*), пока через таблицу строк"),
 					Fn("sheet", "res", (e, k, rs) => ArmorSheet(rs, k),
 						"готовые кадры юнита ASHEET_* (UNITS.PAK, BattleData.cs/UnitFrames.cs); 0 — листа нет"),
+					Fn("parts", "res", (e, k, rs) => ArmorParts(rs, k),
+						"лист частей UNIT_* (оружие в руках, UnitSprite по частям — bsprite.c); 0 — рисовать по sheet"),
 					Fn("loftempsSet", "nums", (e, k, rs) => Y.Get(e, "loftempsSet") ?? (Y.Get(e, "loftemps") != null ? new List<object> { Y.Get(e, "loftemps") } : null),
 						"маски вокселей юнита LOFTEMPS (по клетке крупного); старый ключ loftemps — одна (Armor::load)"),
 				},
@@ -662,6 +664,12 @@ namespace OxzConv
 		static object ArmorSheet(RuleSet rs, string id)
 		{
 			if (!rs.Cache.TryGetValue("armorSheets", out var m) || !(m is Dictionary<string, string> map)) return null;
+			return map.TryGetValue(id, out var n) && rs.ResFind(n) >= 0 ? n : null;
+		}
+
+		static object ArmorParts(RuleSet rs, string id)
+		{
+			if (!rs.Cache.TryGetValue("armorParts", out var m) || !(m is Dictionary<string, string> map)) return null;
 			return map.TryGetValue(id, out var n) && rs.ResFind(n) >= 0 ? n : null;
 		}
 

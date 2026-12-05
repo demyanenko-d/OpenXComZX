@@ -113,7 +113,7 @@ static void resheet(uint8_t n)
 			if (u.type == 0xFFFF || u.armor_rule >= t.n) continue;
 			uint16_t res = rtab_word(&t, u.armor_rule, offsetof(r_armors_t, sheet));
 			if (pass) {
-				u.sheet = aliens_sheet(pf_page, res, u.size);
+				u.sheet = aliens_sheet(pf_page, res, u.armor_rule, u.size);
 				far_write(UNITS_FAR + (uint16_t)i * sizeof u + offsetof(unit_t, sheet), &u.sheet, 1);
 				continue;
 			}

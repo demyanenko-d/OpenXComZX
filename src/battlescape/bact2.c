@@ -24,6 +24,7 @@
 #include "mapgen.h"
 #include "game.h"
 #include "bdeb.h"
+#include "bsprite.h"
 #include "bproj.h"
 
 uint8_t ba_fill(const bashot_t *q, fu_t *f, shot_t *s) __banked;   // bact.c
@@ -287,6 +288,7 @@ uint16_t ba_fire(bafire_t *q) __banked
 	u.tu -= q->tu;
 	u_set(i, &u);
 	uint8_t shots = a->action == BA_AUTOSHOT ? w.auto_shots : 1;
+	us_aim(a->page, i, a->n, 1);             // ProjectileFlyBState:398 aim(true): поза прицеливания
 	for (uint8_t k = 0; k < shots; k++) {
 		if (w.compatible_ammo.n) {               // BattleItem::spendBullet; кончились — очередь обрывается
 			bitem_t c;
@@ -297,6 +299,7 @@ uint16_t ba_fire(bafire_t *q) __banked
 		else ba_shot(a);
 		fx_cam(FC_BACK);                     // перед следующей пулей очереди и после последней
 	}
+	us_aim(a->page, i, a->n, 0);             // последний выстрел очереди попал — опустил (:626, ExplosionBState:299)
 	fx_cam(FC_DROP);
 	return 0;
 }
