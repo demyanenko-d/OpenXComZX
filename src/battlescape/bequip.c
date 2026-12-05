@@ -329,9 +329,12 @@ uint8_t be_auto(const beq_t *q) __banked
 		far_read(FAR(SOLDIER_PAGE, 0) + (uint16_t)s * sizeof sd, &sd, sizeof sd);
 		str[u] = sd.cur.strength;
 	}
-	for (uint8_t pass = 0; pass < 4; pass++)
+	// Неудача ничего не меняет: такой же предмет (тот же item и обойма — они лежат подряд, по
+	// sort_rank) после неудачи в этом проходе тоже никто не возьмёт — не пробовать (склад базы — сотня штук)
+	for (uint8_t pass = 0; pass < 4; pass++) {
+		uint16_t f_it = 0xFFFF, f_am = 0xFFFF;
 		for (uint8_t i = 0; i < ng; i++) {
-			if (gi[i].used) continue;
+			if (gi[i].used || (gi[i].item == f_it && gi[i].ammo == f_am)) continue;
 			r_items_t it;
 			rtab_get(&ti, gi[i].item, &it);
 			uint8_t arm = it.battle_type == BT_FIREARM || it.battle_type == BT_MELEE;
@@ -343,7 +346,9 @@ uint8_t be_auto(const beq_t *q) __banked
 				if (q->who[u] == 0xFF) continue;
 				if (add_item(&gi[i], u, str[u], pass == 3)) { gi[i].used = 1; break; }
 			}
+			if (!gi[i].used) { f_it = gi[i].item; f_am = gi[i].ammo; }
 		}
+	}
 	for (uint8_t i = 0; i < ng; i++)                // не разобранное — на земле корабля
 		if (!gi[i].used) put(BI_GROUND, sec_g, q->gx, q->gy, q->gz, &gi[i]);
 	return eq_n;
