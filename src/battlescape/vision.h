@@ -45,6 +45,12 @@ void vis_fill(vu_t *v, uint8_t n, uint8_t seen) __banked;
 #define FOG_C 4                // пол и содержимое (с ним — и обе стены)
 #define FOG_L 8                // клетка уже отмечена линией (соседям стены выставлены) — виду не нужен
 uint8_t vis_fog_page(void) __banked;
+// Тень клетки для отрисовки (0..15, blight.c relight) — старшая тетрада того же байта тумана
+#define FOG_SHADE(b) ((uint8_t)((b) >> 4))
+// Маска обзора (байт на клетку, номер — как у тумана): крыши для солнца (blight.c)
+uint8_t vis_mask_page(void) __banked;
+#define VMASK_F 8              // vision.c VM_F: пол глухой или держит обзор
+#define VMASK_O 4              // VM_O: объект держит обзор (старшая тетрада — Big_Wall)
 // Открытое с прошлого вызова: прямоугольник вида (мировые lo, hi, top, bot) — 1, ничего — 0
 uint8_t vis_fog_rect(int16_t *r) __banked;
 // Нарисованная область вида (r: lo, hi, top, bot; 0 — вся карта): вновь открытое вне её в

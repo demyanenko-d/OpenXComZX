@@ -23,6 +23,7 @@
 #include "bview.h"
 #include "bwalk.h"
 #include "bsprite.h"
+#include "blight.h"
 
 #define VIEW_H     144               // окно карты; ниже — панель ICONS (56 строк)
 #define TILE_W     32
@@ -35,7 +36,7 @@ static uint8_t level;                // этаж камеры
 // в оригинале Camera::toggleShowAllLayers. С одним этажом крыша корабля не мешает смотреть
 // внутрь, но верхние этажи не видны — как в оригинале.
 static uint8_t all_levels = 1;
-static int16_t cam_x, cam_y;         // начало координат карты на экране
+int16_t cam_x, cam_y;                // начало координат карты на экране (и bwalk.c, blight.c)
 int16_t vx_lo, vx_hi;                // мировой диапазон X, который сейчас нарисован (Y — vy_lo, vy_hi; bview.h)
 static uint8_t __at(0xBC00) tile_y[256];   // вертикальное смещение тайла (MCD.P_Level) — память банка
 static far_t cells;                  // начало клеток карты
@@ -87,6 +88,9 @@ static uint8_t __at(0xB340) cur_tab[CUR_FRAMES * TE_SIZE];   // до #B388
 // Предметы на полу (bv_floor, loader.h TV_FLOOR): x, y, z, слот кадра; кадры FLOOROB по слотам
 static uint8_t __at(0xB388) fl[FI_MAX][4];   // до #B3E8
 static uint8_t __at(0xB3E8) fl_n;
+// Тень клетки для её кадров (Ф2, 25 §4.2): старшая тетрада байта тумана — блиты scr_battle_s.s берут
+// затенённую копию кадра (кэш — банк 41); курсор, стрелка и пуля — без тени. #B3EA — запись-копия
+static uint8_t __at(0xB3E9) dl_sh;
 static uint8_t __at(0xBE40) fl_te[FL_MAX * TE_SIZE];   // до #BEA0
 static uint8_t cur_on, cur_cx, cur_cy;   // курсор на клетке (cur_cx, cur_cy) текущего этажа
 static uint8_t cur_aim;                  // курсор прицела (CT_AIM)
@@ -331,15 +335,18 @@ static void draw_units_cell(uint8_t y, uint8_t x, int16_t px, int16_t py, uint8_
 // Стоящий юнит в клетке (x, y) сразу за краем отрезка ряда: спрайт юнита двойной ширины (UnitSprite,
 // offXSprite = 16) — предмет в руке и рука прицела выходят за клетку до 16 точек и ложатся в
 // прямоугольник [lo, hi], хотя клетка его не задевает. Рисуется только юнит, обрезанный по нему
-static void side_unit(uint8_t y, int16_t x, int16_t px, int16_t py, int16_t lo, int16_t hi)
+static void side_unit(uint8_t z, uint8_t y, int16_t x, int16_t px, int16_t py, int16_t lo, int16_t hi)
 {
 	if (x < 0 || x >= m_sx) return;
-	uint8_t wu = wk_u, yy = y, xx = (uint8_t)x;   // сравнения — с копиями (SDCC 4.5)
+	uint8_t wu = wk_u, yy = y, zz = z, xx = (uint8_t)x;   // сравнения — с копиями (SDCC 4.5)
 	for (uint8_t k = 0; k < rn; k++) {
 		uint8_t i = rl[k];
 		const runit_t *u = &units[i];
 		uint8_t ux = u->x, uy = u->y;
 		if (i == wu || (u->flags & RU_BIG) || ux != xx || uy != yy) continue;
+		// тень — его клетки (Map::drawUnit tileShade, :456): её байта тумана в ряду нет
+		dl_sh = fog_pg != PG_NONE
+			? far_byte(FAR(fog_pg, 0) + (uint16_t)(((uint16_t)zz * m_sy + yy) * m_sx + xx)) >> 4 : 0;
 		draw_pd(i, 0, 1, px, py, lo, hi + 1, py - 32);
 	}
 }
@@ -394,7 +401,7 @@ static void build_range(int16_t lo, int16_t hi, int16_t top, int16_t bot)
 				if ((u->flags & RU_ALIVE) && u->z == z && (uy == y || ((i == wu || (u->flags & RU_BIG)) && uy + 1 == y) || (i == wu && uy == y + 1))) rl[ru++] = i;
 			}
 			rn = ru;
-			if (ru) side_unit((uint8_t)y, x0 - 1, px - 16, py - 8, lo, hi);
+			if (ru) side_unit(z, (uint8_t)y, x0 - 1, px - 16, py - 8, lo, hi);
 			for (int16_t x = x0; x <= x1; x++, p += 4, px += 16, py += 8) {
 				uint8_t cx = cur_cx, cy = cur_cy;   // сравнения байтов — с копиями (SDCC 4.5)
 				uint8_t here = cur_on && z == level && (uint8_t)x == cx && (uint8_t)y == cy;
@@ -403,6 +410,7 @@ static void build_range(int16_t lo, int16_t hi, int16_t top, int16_t bot)
 				if (cur_aim) cb = cf = un ? (uint8_t)(5 + (cur_anim >> 1)) : 4;
 				else if (un) { cb = cur_anim & 1; cf = (uint8_t)(2 + (cur_anim & 1)); }
 				uint8_t fd = *fp++;
+				dl_sh = fd >> 4;         // tileShade: части, юниты, предметы на полу (Map.cpp:647)
 				for (uint8_t k = 0; k < 4; k++) {
 					uint8_t t = p[k];
 					// неразведанная клетка — только дверь, открытая своим битом стены (Map.cpp:730, 744)
@@ -424,10 +432,11 @@ static void build_range(int16_t lo, int16_t hi, int16_t top, int16_t bot)
 				if (ru) draw_units_cell((uint8_t)y, (uint8_t)x, px, py, 0);
 				if (here) dl_blit(cur_tab + cf * TE_SIZE, px, py);    // передняя половина
 			}
-			if (ru) side_unit((uint8_t)y, x1 + 1, px, py, lo, hi);
+			if (ru) side_unit(z, (uint8_t)y, x1 + 1, px, py, lo, hi);
 			pg_map3(old);
 		}
 	}
+	dl_sh = 0;
 	// стрелка над выбранным бойцом — поверх всего (Map.cpp:1185); только задевшая прямоугольник:
 	// дальняя по кольцу легла бы в него же
 	if (ar_on && ar_x + 9 >= lo && ar_x <= hi && ar_y + 8 >= top && ar_y <= bot) {
@@ -452,6 +461,14 @@ void bv_fx(uint8_t n, int16_t lo, int16_t hi, int16_t top, int16_t bot) __banked
 	repaint(lo, hi, top, bot);
 }
 
+// Список прямоугольника и затенённые кадры для него (банк 41 sh_fill): кэш переполнился — он сброшен,
+// список собирается заново (его кадры без места в кэше были бы без тени)
+static void build_sh(int16_t lo, int16_t hi, int16_t top, int16_t bot)
+{
+	build_range(lo, hi, top, bot);
+	if (sh_fill()) { build_range(lo, hi, top, bot); sh_fill(); }
+}
+
 // Полная сборка: окно камеры с запасом PAD по краям
 static void build_list(void)
 {
@@ -459,7 +476,7 @@ static void build_list(void)
 	vx_hi = -cam_x + SCREEN_W - 1 + PAD_X;
 	vy_lo = -cam_y - PAD_Y;
 	vy_hi = -cam_y + VIEW_H - 1 + PAD_Y;
-	build_range(vx_lo, vx_hi, vy_lo, vy_hi);
+	build_sh(vx_lo, vx_hi, vy_lo, vy_hi);
 	dl_ok = 1;
 }
 
@@ -483,7 +500,7 @@ static void draw_rect(int16_t lo, int16_t hi, int16_t top, int16_t bot)
 {
 	tgt_d = vis_pg ^ CANVAS_X;
 	ring_fill(lo, hi, top, bot);
-	build_range(lo, hi, top, bot);
+	build_sh(lo, hi, top, bot);
 	dl_run();
 	dma_wait();
 	ring_copy(lo, hi, top, bot);
@@ -837,16 +854,6 @@ void bv_snapshot(void) __banked
 void bv_center(uint8_t x, uint8_t y) __banked
 {
 	center_at(x, y);
-}
-
-// Юнит в клетке на экране (Camera::isOnScreen для идущего, :558-597): точка у ног в окне карты
-// с запасом в полклетки (у 2x2 — в клетку); панель во всю ширину — ниже окна не считается
-uint8_t bv_on_screen(uint8_t x, uint8_t y, uint8_t z, uint8_t big) __banked
-{
-	int16_t mx = big ? 32 : 16, my = big ? 16 : 20;
-	int16_t sx = ((int16_t)x - y) * 16 + 16 + cam_x;
-	int16_t sy = ((int16_t)x + y) * 8 - (int16_t)z * 24 + (big ? 24 : 32) + cam_y;
-	return sx >= -mx && sx < SCREEN_W + mx && sy >= -my && sy < VIEW_H + my;
 }
 
 uint8_t bv_level(void) __banked
