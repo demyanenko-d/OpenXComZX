@@ -23,7 +23,8 @@
   `project_docs/01_environment.md`.
 - `REF/` — справочные материалы, не редактировать.
 - Сборка и тесты (подробно — `project_docs/07_debug_tools.md`):
-  `powershell -File tools\build.ps1`,
+  `powershell -File tools\build.ps1` (инкрементальная: компилирует изменённые файлы, смена
+  заголовков или игры — всё; `-Full` — всё заново; ~25 с против ~9 мин полной),
   `powershell -File tools\run.ps1 -Script tests\selftest.oxs -Headless`,
   `powershell -File tools\run.ps1 -Script tests\ui_geoscape.oxs -Headless`,
   `powershell -File tools\run.ps1 -Script tests\campaign.oxs -Headless`,

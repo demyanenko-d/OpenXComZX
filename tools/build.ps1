@@ -1,9 +1,11 @@
 # Сборка OpenXComZX: SDCC -> Intel HEX -> проверка map -> SPG (+ пакеты данных) + метки.
 # Раскладка — src/inc/memmap.h, project_docs/08_ui_port_plan.md §4.
 # Все выходные файлы — в tmp\build (правило проекта: артефакты только в tmp\).
-#   powershell -File tools\build.ps1 [-Game TFTD|UFO] [-NoCard]
+#   powershell -File tools\build.ps1 [-Game TFTD|UFO] [-NoCard] [-Full]
+# Инкрементальная: компилируются только изменённые файлы (смена заголовков или игры — всё);
+# -Full — всё заново.
 # -NoCard — не трогать карту (oxz_card.img): так зовёт dist.ps1, он соберёт её сам.
-param([string]$Game = 'TFTD', [switch]$NoCard)
+param([string]$Game = 'TFTD', [switch]$NoCard, [switch]$Full)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $src  = Join-Path $root 'src'
@@ -139,6 +141,38 @@ $cflags = @('-mz80', '--sdcccall', '1', '--opt-code-size', '--std-sdcc11', '--de
 $rels = @()
 $utf8 = New-Object System.Text.UTF8Encoding $false
 
+# Инкрементальная сборка: .rel пересобирается, если его нет, исходник новее, файл сменил банк
+# (--codeseg) или изменилось общее — заголовки и включаемые файлы (по содержимому: заголовки
+# конвертера переписываются каждый раз), флаги, игра. Состояние прошлой удачной сборки —
+# tmp\build\inc_state.txt (пишется после компоновки). -Full — собрать всё заново.
+$sha = [System.Security.Cryptography.SHA1]::Create()
+$hdrs = @(Get-ChildItem $src -Recurse -File -Include *.h, *.inc) + @(Get-ChildItem $gen -File -Include *.h -ErrorAction SilentlyContinue)
+$hsb = New-Object System.Text.StringBuilder
+[void]$hsb.Append($Game + '|' + ($cflags -join ' ') + '|')
+foreach ($h in ($hdrs | Sort-Object FullName)) {
+    [void]$hsb.Append($h.FullName.Substring($root.Length) + ':' + [BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes($h.FullName))) + ';')
+}
+$hdrHash = [BitConverter]::ToString($sha.ComputeHash($utf8.GetBytes($hsb.ToString()))).Replace('-', '')
+$stateFile = Join-Path $out 'inc_state.txt'
+$prevSeg = @{}; $allStale = $true
+if (-not $Full -and (Test-Path $stateFile)) {
+    $st = [IO.File]::ReadAllLines($stateFile, $utf8)
+    if ($st.Count -gt 0 -and $st[0] -eq $hdrHash) {
+        $allStale = $false
+        foreach ($l in ($st | Select-Object -Skip 1)) { $kv = $l.Split('='); if ($kv.Count -eq 2) { $prevSeg[$kv[0]] = $kv[1] } }
+    }
+}
+$newSeg = @{}; $nBuilt = 0; $nSkip = 0
+function Stale([string]$srcFile, [string]$rel, [string]$seg) {
+    $script:newSeg[$rel] = $seg
+    if ($script:allStale -or -not (Test-Path $rel)) { return $true }
+    if ($script:prevSeg[$rel] -ne $seg) { return $true }
+    return ((Get-Item $srcFile).LastWriteTime -gt (Get-Item $rel).LastWriteTime)
+}
+function Compile([string]$srcFile, [string]$rel, [string]$seg, [scriptblock]$cmd) {
+    if (Stale $srcFile $rel $seg) { & $cmd; $script:nBuilt++ } else { $script:nSkip++ }
+}
+
 # Таблица «банк -> страница» для set_bank (src/kernel/win0/bank.s)
 $maxBank = ($banks | ForEach-Object { $_.n } | Measure-Object -Maximum).Maximum
 $tbl = @("`t.module banks", "`t.area _CODE", '_bank_page::', "`t.db 0x02`t; bank 0: Win2 page at SPG start")
@@ -173,10 +207,11 @@ $packsAsm = Join-Path $out 'packs.s'
 
 foreach ($a in $asm_common) {
     $rel = Join-Path $out ((Split-Path $a -Leaf) + '.rel')
-    Invoke-Tool sdasz80 @('-plosgff', '-o', $rel, (Join-Path $src "$a.s"))
+    $s = Join-Path $src "$a.s"
+    Compile $s $rel 'asm' { Invoke-Tool sdasz80 @('-plosgff', '-o', $rel, $s) }
     $rels += $rel
 }
-foreach ($g in @($banksAsm, $packsAsm)) {
+foreach ($g in @($banksAsm, $packsAsm)) {   # создаются заново каждый раз — собираются всегда
     $rel = Join-Path $out ([System.IO.Path]::GetFileNameWithoutExtension($g) + '.rel')
     Invoke-Tool sdasz80 @('-plosgff', '-o', $rel, $g)
     $rels += $rel
@@ -184,7 +219,8 @@ foreach ($g in @($banksAsm, $packsAsm)) {
 
 foreach ($c in $c_common) {
     $rel = Join-Path $out ((Split-Path $c -Leaf) + '.rel')
-    Invoke-Tool sdcc ($cflags + @('-c', (Join-Path $src "$c.c"), '-o', $rel))
+    $cf = Join-Path $src "$c.c"
+    Compile $cf $rel 'common' { Invoke-Tool sdcc ($cflags + @('-c', $cf, '-o', $rel)) }
     $rels += $rel
 }
 
@@ -195,8 +231,11 @@ foreach ($b in $banks) {
     foreach ($c in $b.files) {
         $rel = Join-Path $out ((Split-Path $c -Leaf) + '.rel')
         $s = Join-Path $src "$c.s"               # ассемблер банка: область .area _BANKn в самом файле
-        if (Test-Path $s) { Invoke-Tool sdasz80 @('-plosgff', '-o', $rel, $s) }
-        else { Invoke-Tool sdcc ($cflags + @('--codeseg', $seg, '--constseg', $seg, '-c', (Join-Path $src "$c.c"), '-o', $rel)) }
+        if (Test-Path $s) { Compile $s $rel $seg { Invoke-Tool sdasz80 @('-plosgff', '-o', $rel, $s) } }
+        else {
+            $cf = Join-Path $src "$c.c"
+            Compile $cf $rel $seg { Invoke-Tool sdcc ($cflags + @('--codeseg', $seg, '--constseg', $seg, '-c', $cf, '-o', $rel)) }
+        }
         $rels += $rel
     }
     $base = $n * 0x10000 + 0x8000
@@ -222,6 +261,10 @@ Invoke-Tool node (@((Join-Path $root 'tools\checkasm.js')) + $asmFiles)
 $ihx = Join-Path $out 'oxz.ihx'
 Invoke-Tool sdcc (@('-mz80', '--sdcccall', '1', '--no-std-crt0', '--debug',
     '--code-loc', $CODE_LOC, '--data-loc', $DATA_LOC, "-Wl-b_DMABUF=$DMABUF_LOC", "-Wl-b_MUSIC=$MUSIC_LOC") + $bankLink + @('-o', $ihx) + $rels)
+# состояние для следующей инкрементальной сборки — только после удачной компоновки
+$stl = @($hdrHash) + ($newSeg.Keys | Sort-Object | ForEach-Object { "$_=$($newSeg[$_])" })
+[IO.File]::WriteAllLines($stateFile, $stl, $utf8)
+Write-Host ("compiled {0}, up to date {1}" -f $nBuilt, $nSkip)
 
 Invoke-Tool node (@((Join-Path $root 'tools\checkmap.js'), (Join-Path $out 'oxz.map'),
     "_CODE,_HOME,_INITIALIZER,_GSINIT,_GSFINAL=$CODE_LOC-$CODE_END",
