@@ -184,12 +184,34 @@ static void bd_step(void)
 	}
 }
 
-// GeoscapeState::handleBaseDefense: НЛО своё отработало; защитники — бой на базе
-// (не перенесён), нет — база уничтожена. op — A_PUSH / A_POP_PUSH.
+// GeoscapeState::handleBaseDefense (:2207-2229): НЛО своё отработало; защитники — бой на базе
+// (STR_BASE_DEFENSE: карта из построек, отряд — солдаты базы, раса — НЛО, BriefingState(0, base)),
+// нет — база уничтожена. Техника без солдат — бой не начинается: HWP в бою нет (26 §5, Э4).
+// op — A_PUSH / A_POP_PUSH.
 static void assault(uint8_t op)
 {
-	if (ST->ufo[ctx.ufo].type != NONE8) ST->ufo[ctx.ufo].status = US_DESTROYED;
-	if (base_defenders(ctx.base)) {
+	uint8_t def = base_defenders(ctx.base), race = 0xFF;
+	ufo_t *u = &ST->ufo[ctx.ufo];
+	if (u->type != NONE8) {
+		u->status = US_DESTROYED;
+		uint8_t m = u->mission;              // Ufo::getAlienRace — раса миссии НЛО
+		if (m < MAX_MISSIONS && ST->mission[m].type != NONE8) race = ST->mission[m].race;
+	}
+	if (def == 2) {
+		rtab_t t;
+		uint16_t d = 0;
+		rtab_open(RES_RULE_ALIENDEPLOYMENTS, &t);   // Mod::getDeployment("STR_BASE_DEFENSE")
+		for (; d < t.n; d++) {
+			uint16_t w = rtab_word(&t, d, 0);    // сравнение — с копией (SDCC 4.5)
+			if (w == STR_BASE_DEFENSE) break;
+		}
+		bd_real = 0;
+		ST->base[ctx.base].flags &= ~BF_RETALIATION;   // BriefingState: setRetaliationTarget(false)
+		bat_mission(d, 0xFFFF, 0xFFFF, 0x8000 | ctx.base, 0xFF, race, 0);
+		UI_GO(op, SCR_BRIEFING);
+		return;
+	}
+	if (def) {
 		bd_real = 0;
 		strcpy(ui_msg, "BASE DEFENSE\x02\nnot ported yet");
 		UI_GO(op, SCR_ERROR);

@@ -5,7 +5,8 @@
 #include <stdint.h>
 
 // Запрос (на стеке вызывающего): who[u] — запись солдата бойца без раскладки (ему autoEquip),
-// #FF — не трогать; nb — занято записей bitem_t; gx, gy, gz — клетка земли корабля
+// #FF — не трогать; nb — занято записей bitem_t; gx, gy, gz — клетка земли корабля; craft — корабль
+// (#FF — нет); при обороне базы (mis_crew, bbase.h) — склад и корабли базы (bbase.c)
 typedef struct {
 	uint8_t page, nb, craft, n, gx, gy, gz;
 	const uint8_t *who;

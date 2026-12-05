@@ -54,7 +54,7 @@ $banks = @(
     @{ n = 11; page = 0x3A; files = @('kernel\gfx', 'kernel\cursor', 'kernel\boot'); ram = 0xBC00 }   # графика, опрос ввода, запуск; с #BC00 — свободно (была палитра вспышки взрыва — теперь crt0.s), с #BF00 — фон под всплывающими окнами (gfx.c)
     @{ n = 12; page = 0x3B; files = @('kernel\fat', 'kernel\sdres', 'kernel\music'); ram = 0xBB00 }   # музыка: состояние плеера с #BF00, каталог и кэш SD (sdres.c) — с #BB00
     @{ n = 13; page = 0x3C; files = @('common\scr_ufop') }
-    @{ n = 14; page = 0x3E; files = @('test\bank_a', 'test\mathtest', 'kernel\sddiag'); ram = 0xB000 }   # служебный: самотест джампера, диагностика SD (с #B000 — её результаты)
+    @{ n = 14; page = 0x3E; files = @('test\bank_a', 'test\mathtest', 'kernel\sddiag', 'battlescape\bbase'); ram = 0xB000 }   # служебный: самотест джампера, диагностика SD (с #B000 — её результаты); оборона базы X-COM — снаряжение со склада (bbase.c, 26 §5: банки боя полны)
     @{ n = 15; page = 0x3F; files = @('test\bank_b', 'common\screens', 'battlescape\bequip', 'battlescape\bcover'); ram = 0xB000 }   # самотест джампера; диспетчер экранов (зовёт ui.c; банк 1 переполнился); снаряжение боя из груза корабля и пришельцам (bequip.c; с #B300 — его рабочая память); укрытия и засады ИИ (bcover.c, для bthink.c)
     @{ n = 16; page = 0x3D; files = @('geoscape\month', 'battlescape\bpsi', 'battlescape\bdie', 'battlescape\bthink'); ram = 0xBF00 }   # конец месяца; пси-атаки боя (bpsi.c: в банках боя места нет); гибель и падение юнита (bdie.c, UnitDieBState); режимы ИИ — патруль, засада, бегство (bthink.c; с #BF00 — режимы юнитов)
     @{ n = 17; page = 0x40; files = @('geoscape\earth\world', 'geoscape\earth\geo') }   # ГСЧ, регионы, сфера, маска суши

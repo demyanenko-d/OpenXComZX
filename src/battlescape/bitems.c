@@ -18,6 +18,7 @@
 #include "units.h"
 #include "bitems.h"
 #include "bequip.h"
+#include "bbase.h"
 #include "bfx.h"
 #include "bfire.h"
 #include "blight.h"
@@ -46,37 +47,7 @@ static uint8_t sec_named(uint16_t name)
 uint8_t bi_dbg;                          // сценарии: тип предмета (BT_*) отладочному бою вместо оружия;
                                          // 2 — оружие с обоймой со взрывчаткой, 10 — ракетомёт (waypoints)
 
-// Отладочное оружие: первое ручное огнестрельное без исследований, что продаётся, и его обойма
-
-static uint8_t debug_gun(uint16_t *gun, uint16_t *clip, uint8_t *rounds)
-{
-	rtab_t t;
-	r_items_t it;
-	uint8_t d = bi_dbg;
-	if (!rtab_open(RES_RULE_ITEMS, &t)) return 0;
-	for (uint16_t i = 0; i < t.n; i++) {
-		rtab_get(&t, i, &it);
-		if (d && d != BT_AMMO && d != 10) {
-			// аптечка и пси-оружие пришельцев не продаются (costBuy нет) — их берём без этого условия
-			if (it.battle_type != d || it.requires.n || (!it.cost_buy && d != BT_MEDIKIT && d != 9)) continue;
-			*gun = i; *clip = 0xFFFF; *rounds = 0;
-			return 1;
-		}
-		if (it.battle_type != BT_FIREARM || !it.compatible_ammo.n
-		    || (it.flags & ITEMS_F_FIXED_WEAPON)) continue;   // не оружие танка
-		if (d == 10 ? !it.waypoints : it.requires.n || !it.cost_buy) continue;   // ракетомёт — и с исследованием
-		uint16_t a;
-		uint8_t k = 0;
-		do rtab_tail(&t, it.compatible_ammo.off + k * 2, &a, 2);   // 2: обойма DT_HE (Heavy Cannon HE, GC-HE)
-		while (d == BT_AMMO && (uint8_t)rtab_word(&t, a, offsetof(r_items_t, damage_type)) != 3 && ++k < it.compatible_ammo.n);
-		if (k == it.compatible_ammo.n) continue;
-		*gun = i; *clip = a;
-		rtab_get(&t, a, &it);
-		*rounds = it.clip_size > 0 ? (uint8_t)it.clip_size : 0;
-		return 1;
-	}
-	return 0;
-}
+// Отладочное оружие — bbase.c bb_debug_gun (банк 14: этот банк полон)
 
 static void hands_build(uint8_t page, uint8_t n);
 
@@ -111,14 +82,14 @@ uint8_t bi_crew(uint8_t page, const uint8_t *sol, uint8_t n) __banked
 		if (!got && s == 0xFF && rh != 0xFF && bi_n < BI_MAX) {   // отладочный бой
 			uint16_t gun, clip;
 			uint8_t r;
-			if (debug_gun(&gun, &clip, &r)) {
+			if (bb_debug_gun(&gun, &clip, &r)) {
 				b.owner = u; b.slot = rh; b.x = b.y = 0; b.z = 0;
 				b.item = gun; b.ammo = clip; b.rounds = r;
 				far_write(bi_at(page, bi_n++), &b, sizeof b);
 			}
 		}
 	}
-	if (craft != NONE8 && n) {               // груз корабля: бойцам без раскладки и на землю (bequip.c)
+	if (n) {                                 // груз корабля (или склад обороняемой базы): бойцам без раскладки и на землю (bequip.c)
 		beq_t q;
 		far_read(FAR(page + 1, TL_UNITS), &q.gx, 3);   // земля — клетка первого бойца (x, y, z)
 		q.page = page; q.nb = bi_n; q.craft = craft; q.n = n < MAX_UNITS ? n : MAX_UNITS; q.who = who;

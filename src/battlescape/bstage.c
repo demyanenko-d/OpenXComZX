@@ -25,20 +25,9 @@
 #include "bact.h"
 #include "bexpl.h"
 #include "bstage.h"
+#include "bbase.h"
 
-uint16_t st_ufo_deploy(uint8_t utype) __banked
-{
-	rtab_t t;
-	if (!rtab_open(RES_RULE_UFOS, &t) || utype >= t.n) return 0xFFFF;
-	uint16_t name = rtab_word(&t, utype, 0);
-	if (!rtab_open(RES_RULE_ALIENDEPLOYMENTS, &t)) return 0xFFFF;
-	uint16_t i;
-	for (i = 0; i < t.n; i++) {
-		uint16_t w = rtab_word(&t, i, 0);    // сравнение — с копией (SDCC 4.5, checkasm)
-		if (w == name) break;
-	}
-	return i < t.n ? i : 0xFFFF;
-}
+// st_ufo_deploy — bbase.c (банк 14): банк 32 полон
 
 void st_side_prepare(uint8_t side, uint8_t n, uint8_t page) __banked
 {
@@ -215,6 +204,7 @@ void st_brief_text(uint8_t slot, char *buf, uint16_t dep, uint16_t craft) __bank
 		if (brief(dep, &d)) str_copy(slot ? d.briefing_desc : d.briefing_title, buf, slot ? 1024 : 64);
 		return;
 	}
+	if ((craft & 0xFF00) == 0x8000) { bb_brief(slot, buf, (uint8_t)craft); return; }   // оборона базы (bbase.c)
 	if (craft >= MAX_CRAFTS || ST->craft[(uint8_t)craft].type == NONE8) return;
 	const craft_t *cr = &ST->craft[(uint8_t)craft];
 	if (slot == 1) { target_name(cr->dest_kind, cr->dest, buf); return; }

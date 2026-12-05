@@ -9,6 +9,7 @@
 // корабля — у середины поля. В оригинале места задают узлы RMP карты корабля — их мы ещё
 // не грузим.
 #include <stdint.h>
+#include <stddef.h>
 #include "far.h"
 #include "pages.h"
 #include "state.h"
@@ -35,7 +36,15 @@ uint8_t crew_deploy(const crew_req_t *q, cunit_t *out, uint8_t max) __banked
 		for (uint8_t i = 0; i < ns && n < max; i++) {
 			soldier_t s;
 			far_read(FAR(SOLDIER_PAGE, 0) + (uint16_t)i * sizeof(soldier_t), &s, sizeof s);
-			if (s.base == NONE8 || s.craft != (uint8_t)q->craft || s.recovery) continue;
+			if (s.base == NONE8 || s.recovery) continue;
+			if (q->craft >= 0x8000) {    // оборона базы: солдаты базы не в пути, корабль — не в полёте (deployXCOM :693-697)
+				if (s.base != (uint8_t)q->craft || s.transit) continue;
+				if (s.craft != NONE8) {
+					uint8_t st;
+					far_read(FAR(STATE_PAGE, offsetof(state_t, craft) + (uint16_t)s.craft * sizeof(craft_t) + offsetof(craft_t, status)), &st, 1);
+					if (st == CS_OUT) continue;
+				}
+			} else if (s.craft != (uint8_t)q->craft) continue;
 			out[n].tu = s.cur.tu;
 			out[n].hp = s.cur.health;
 			out[n].en = s.cur.stamina;
@@ -44,7 +53,7 @@ uint8_t crew_deploy(const crew_req_t *q, cunit_t *out, uint8_t max) __banked
 			n++;
 		}
 	}
-	if (!n) {                            // отладочный бой: фигуры с одинаковыми показателями
+	if (!n && (q->craft & 0xFF00) != 0x8000) {   // отладочный бой: фигуры с одинаковыми показателями
 		n = q->debug_n;
 		if (n > max) n = max;
 		for (uint8_t i = 0; i < n; i++) {
