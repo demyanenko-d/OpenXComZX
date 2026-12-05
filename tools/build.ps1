@@ -54,12 +54,12 @@ $banks = @(
     @{ n = 11; page = 0x3A; files = @('kernel\gfx', 'kernel\cursor', 'kernel\boot'); ram = 0xBC00 }   # графика, опрос ввода, запуск; с #BC00 — палитра на время вспышки взрыва, с #BF00 — фон под всплывающими окнами (gfx.c)
     @{ n = 12; page = 0x3B; files = @('kernel\fat', 'kernel\sdres', 'kernel\music'); ram = 0xBB00 }   # музыка: состояние плеера с #BF00, каталог и кэш SD (sdres.c) — с #BB00
     @{ n = 13; page = 0x3C; files = @('common\scr_ufop') }
-    @{ n = 14; page = 0x3E; files = @('test\bank_a', 'test\mathtest', 'kernel\sddiag', 'battlescape\bcover'); ram = 0xB000 }   # служебный: самотест джампера, диагностика SD (с #B000 — её результаты); укрытия, засады и точки выстрела ИИ (bcover.c, для bthink.c; банки 15 и 41 полны)
+    @{ n = 14; page = 0x3E; files = @('test\bank_a', 'test\mathtest', 'kernel\sddiag', 'battlescape\bbase'); ram = 0xB000 }   # служебный: самотест джампера, диагностика SD (с #B000 — её результаты); оборона базы X-COM — снаряжение со склада (bbase.c, 26 §5: банки боя полны)
     @{ n = 15; page = 0x3F; files = @('test\bank_b', 'common\screens', 'battlescape\bequip', 'battlescape\breact'); ram = 0xB000 }   # самотест джампера; диспетчер экранов (зовёт ui.c; банк 1 переполнился); снаряжение боя из груза корабля и пришельцам (bequip.c; с #B300 — его рабочая память); огонь в ответ и помощники ИИ (breact.c, из банка 36)
     @{ n = 16; page = 0x3D; files = @('geoscape\month', 'battlescape\bpsi', 'battlescape\bdie', 'battlescape\bthink'); ram = 0xBF00 }   # конец месяца; пси-атаки боя (bpsi.c: в банках боя места нет); гибель и падение юнита (bdie.c, UnitDieBState); режимы ИИ — патруль, засада, бегство (bthink.c; с #BF00 — режимы юнитов)
     @{ n = 17; page = 0x40; files = @('geoscape\earth\world', 'geoscape\earth\geo') }   # ГСЧ, регионы, сфера, маска суши
     @{ n = 18; page = 0x41; files = @('geoscape\earth\alien') }   # стратегия и миссии пришельцев
-    @{ n = 19; page = 0x42; files = @('geoscape\earth\ufo') }     # НЛО, обнаружение, места миссий, базы пришельцев
+    @{ n = 19; page = 0x42; files = @('geoscape\earth\ufo', 'battlescape\bcover') }     # НЛО, обнаружение, места миссий, базы пришельцев; бой: укрытия, засады и точки выстрела ИИ (bcover.c, для bthink.c; банки 14, 15 и 41 полны)
     @{ n = 20; page = 0x43; files = @('geoscape\earth\craft', 'battlescape\bsprite'); ram = 0xB800 }   # полёты кораблей X-COM; бой: спрайт юнита по частям — оружие в руках, прицел (bsprite.c: в банках боя места нет; с #B800 — его память)
     @{ n = 21; page = 0x44; files = @('geoscape\earth\scr_fly') }   # окна полёта: перехват, корабль, цель
     @{ n = 22; page = 0x45; files = @('geoscape\earth\dogfight') }   # воздушный бой: логика
