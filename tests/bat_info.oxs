@@ -1,6 +1,7 @@
 # Окно характеристик бойца (UnitInfoState, bstats.c): клик по показателям на панели (107..270,
 # 177..199) — фон UNIBORD.PCK, имя, 18 строк «название — число — полоса»; «>>» — следующий боец,
-# клик по окну — закрыть. Снимки — tmp/shots/bat_info/.
+# клик по окну — закрыть. У бойца 0 — 3 смертельные раны (торс 2, правая нога 1: TV_WOUNDS
+# третьей рабочей страницы) — строка FATAL WOUNDS «3» с полосой (UnitInfoState :484-487). Снимки — tmp/shots/bat_info/.
 # Запуск: powershell -File tools\run.ps1 -Script tests\bat_info.oxs -Headless
 
 waitmark 1 600
@@ -11,6 +12,8 @@ poke _bat_still 1
 poke _ui_request 248
 waitmark 248 900
 wait 150
+poke *scr_battle$pf_page:B101 2
+poke *scr_battle$pf_page:B104 1
 pokew _cursor_x 200
 pokew _cursor_y 186
 click L

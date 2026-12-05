@@ -17,7 +17,10 @@
 #include "text.h"
 #include "state.h"
 #include "units.h"
+#include "bfire.h"
 #include "bstats.h"
+
+extern uint8_t pf_page;
 
 // Броня бойца (BattleUnit(Soldier*)): значения по сторонам и прибавка к характеристикам
 // (_stats += armor->getStats())
@@ -49,6 +52,12 @@ void stats_unit(uint8_t i) __banked
 	s.bravery = u.bravery; s.reactions = u.reactions; s.firing = u.firing; s.throwing = u.throwing;
 	s.melee = u.melee; s.strength = u.strength; s.psi_str = u.psi_str; s.psi_skill = u.psi_skill;
 	memcpy(s.armor, u.armor, 5);
+	s.wounds = 0;                        // раны ведутся у бойцов X-COM (bfire.h TV_WOUNDS)
+	if (i < MAX_UNITS) {
+		uint8_t w[6];
+		far_read(WOUNDS_AT(pf_page, i), w, 6);
+		for (uint8_t k = 0; k < 6; k++) s.wounds += w[k];
+	}
 	stats_draw(&s);
 }
 
@@ -149,7 +158,7 @@ void stats_draw(const ustat_t *s) __banked
 	line(STR_TIME_UNITS, s->tu, s->tu_max, UI_EL_BARTUS, 0);
 	line(STR_ENERGY, s->en, s->en_max, UI_EL_BARENERGY, 0);
 	line(STR_HEALTH, s->hp, s->hp_max, UI_EL_BARHEALTH, s->stun);
-	line(STR_FATAL_WOUNDS, 0, 0, UI_EL_BARWOUNDS, 0);            // ран пока нет
+	line(STR_FATAL_WOUNDS, s->wounds, s->wounds, UI_EL_BARWOUNDS, 0);   // UnitInfoState :484-487
 	line(STR_BRAVERY, s->bravery, s->bravery, UI_EL_BARBRAVERY, 0);
 	line(STR_MORALE, s->mor, 100, UI_EL_BARMORALE, 0);
 	line(STR_REACTIONS, s->reactions, s->reactions, UI_EL_BARREACTIONS, 0);
