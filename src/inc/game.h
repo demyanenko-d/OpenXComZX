@@ -124,7 +124,7 @@ uint8_t craft_add(uint8_t b, uint8_t type, uint8_t transit) __banked;   // за�
 void craft_remove(uint8_t c) __banked;       // груз на склад, экипаж снят, запись свободна
 void craft_lost(uint8_t c) __banked;         // сбит: экипаж погиб, груз потерян, запись свободна
 void base_remove(uint8_t b) __banked;        // база уничтожена: корабли, солдаты, поставки, проекты
-uint8_t base_defenders(uint8_t b) __banked;  // есть солдаты или техника для обороны
+uint8_t base_defenders(uint8_t b) __banked;  // для обороны есть солдаты (2) или только техника (1)
 
 // --- время (gtime.c, банк 8)
 // События хода времени для окон (геоскейп показывает их по очереди и стоит).

@@ -199,11 +199,9 @@ static void promotions(void)
 	while (n / 5 > cnt[2] && (k = s_best(1)) != 0xFF) { s_promote(k); cnt[2]++; }
 }
 
-// Поле за отрядом: трупы и упавшее в бою — на склад базы корабля (кампания)
-static void loot(const debreq_t *q)
+// Поле за отрядом: трупы и упавшее в бою — на склад базы b (корабля или обороняемой)
+static void loot(const debreq_t *q, uint8_t b)
 {
-	if (q->craft >= MAX_CRAFTS || ST->craft[(uint8_t)q->craft].type == NONE8) return;
-	uint8_t b = ST->craft[(uint8_t)q->craft].base;
 	rtab_t ti, ta;
 	unit_t u;
 	rtab_open(RES_RULE_ITEMS, &ti);
@@ -227,25 +225,10 @@ static void loot(const debreq_t *q)
 	}
 }
 
-// field — поле за отрядом (трофеи), kb — база пришельцев уничтожена
-static void campaign(const debreq_t *q, uint8_t alive_x, uint8_t field, uint8_t kb)
+// Бойцы после боя: прежние повышения забыты, вещи выживших — в раскладку, погибшие — с базы,
+// выжившим — опыт
+static void crew_after(const debreq_t *q)
 {
-	uint8_t c = (uint8_t)q->craft;
-	craft_t *cr = &ST->craft[c];
-	if (cr->type == NONE8) return;
-	uint8_t dk = cr->dest_kind, di = cr->dest;
-	geo_t pos = cr->pos;
-	if (field) loot(q);
-	if (alive_x) craft_return(c);                             // returnToBase: цель кораблю меняет — взята раньше
-	if (dk == DK_SITE && di < MAX_SITES && ST->site[di].id) { ST->site[di].id = 0; ST->nsites--; }
-	if (dk == DK_UFO && di < MAX_UFOS && ST->ufo[di].type != NONE8) {
-		if (ST->ufo[di].status == US_LANDED && (q->aborted || !alive_x)) ST->ufo[di].secs = 5;
-		else ufo_free(di);
-	}
-	if (dk == DK_ALIENBASE && kb && di < MAX_ALIEN_BASES) {   // база пришельцев уничтожена (:1104-1137):
-		ST->abase[di].id = 0;                    //   её миссии снабжения — без базы (ClearAlienBase)
-		for (uint8_t m = 0; m < MAX_MISSIONS; m++) if (ST->mission[m].abase == di) ST->mission[m].abase = NONE8;
-	}
 	for (uint8_t i = 0; i < ST->nsoldiers; i++) {   // прежние повышения забыты (_recentlyPromoted)
 		far_t a = FAR(SOLDIER_PAGE, 0) + (uint16_t)i * sizeof(soldier_t) + offsetof(soldier_t, flags);
 		uint8_t f = (uint8_t)(far_byte(a) & ~SF_PROMOTED);
@@ -259,16 +242,62 @@ static void campaign(const debreq_t *q, uint8_t alive_x, uint8_t field, uint8_t 
 		if (!u.alive && !u.hp) soldier_delete(u.sol);
 		else post_soldier(&u, i);
 	}
-	if (!alive_x) {                              // отряд не вернулся: корабль потерян (removeCraft) —
-		if (cr->status == CS_OUT && ST->ncraft_out) ST->ncraft_out--;   //   с экипажем и грузом
-		craft_lost(c);
-	}
+}
+
+// Повышения по составу и сколько их показать
+static void prom_after(void)
+{
 	promotions();
 	for (uint8_t i = 0; i < ST->nsoldiers; i++) {   // кого показать в окне повышений
 		soldier_t s;
 		far_read(FAR(SOLDIER_PAGE, 0) + (uint16_t)i * sizeof s, &s, sizeof s);
 		if (s.base != NONE8 && (s.flags & SF_PROMOTED)) d_prom++;
 	}
+}
+
+// Оборона базы b (DebriefingState.cpp:914-968, 1319-1537): возмездие региона базы и его НЛО снимаются
+// в любом исходе; очки — региону и стране базы; спасена — трофеи на склад, бойцам опыт и повышения;
+// потеряна (прервали или отряда нет) — база удаляется с кораблями и людьми (_destroyBase, :1497-1508),
+// баз не осталось — поражение (GeoscapeState::time5Seconds :694-697: окно — по OK разбора)
+static void base_campaign(const debreq_t *q, uint8_t saved)
+{
+	uint8_t b = (uint8_t)q->craft;
+	geo_t pos = ST->base[b].pos;
+	uint8_t r = region_at((uint16_t)((uint32_t)pos.lon >> 16), (int16_t)(pos.lat >> 16));
+	if (r != NONE8) retaliation_cancel(r);
+	if (saved) loot(q, b);
+	crew_after(q);
+	add_activity(&pos, d_total, 1);
+	if (saved) { prom_after(); return; }
+	base_remove(b);
+	if (!bases_count()) ST->ending = END_LOSE;
+}
+
+// field — поле за отрядом (трофеи), kb — база пришельцев уничтожена
+static void campaign(const debreq_t *q, uint8_t alive_x, uint8_t field, uint8_t kb)
+{
+	uint8_t c = (uint8_t)q->craft;
+	craft_t *cr = &ST->craft[c];
+	if (cr->type == NONE8) return;
+	uint8_t dk = cr->dest_kind, di = cr->dest;
+	geo_t pos = cr->pos;
+	if (field) loot(q, cr->base);
+	if (alive_x) craft_return(c);                             // returnToBase: цель кораблю меняет — взята раньше
+	if (dk == DK_SITE && di < MAX_SITES && ST->site[di].id) { ST->site[di].id = 0; ST->nsites--; }
+	if (dk == DK_UFO && di < MAX_UFOS && ST->ufo[di].type != NONE8) {
+		if (ST->ufo[di].status == US_LANDED && (q->aborted || !alive_x)) ST->ufo[di].secs = 5;
+		else ufo_free(di);
+	}
+	if (dk == DK_ALIENBASE && kb && di < MAX_ALIEN_BASES) {   // база пришельцев уничтожена (:1104-1137):
+		ST->abase[di].id = 0;                    //   её миссии снабжения — без базы (ClearAlienBase)
+		for (uint8_t m = 0; m < MAX_MISSIONS; m++) if (ST->mission[m].abase == di) ST->mission[m].abase = NONE8;
+	}
+	crew_after(q);
+	if (!alive_x) {                              // отряд не вернулся: корабль потерян (removeCraft) —
+		if (cr->status == CS_OUT && ST->ncraft_out) ST->ncraft_out--;   //   с экипажем и грузом
+		craft_lost(c);
+	}
+	prom_after();
 	add_activity(&pos, d_total, 1);
 }
 
@@ -351,7 +380,7 @@ void deb_stage(const debreq_t *q, uint8_t won) __banked
 {
 	ds_reset();
 	score(q, won, q->nsold);
-	if (won) loot(q);
+	if (won && q->craft < MAX_CRAFTS && ST->craft[(uint8_t)q->craft].type != NONE8) loot(q, ST->craft[(uint8_t)q->craft].base);
 	DEB_ACC = 1;
 }
 
@@ -376,17 +405,22 @@ void deb_start(const debreq_t *q) __banked
 	uint8_t obj = ex_obj() & OB_ALL;             // allObjectivesDestroyed (bexpl.c)
 	// успех (:806): не прервали или снесли цели; отряд не вернулся (lostCraft :1305-1318) — провал
 	uint8_t success = alive_x && (!q->aborted || obj);
+	uint8_t bd = (q->craft & 0xFF00) == 0x8000;  // оборона базы: прервали или отряда нет — база потеряна (:1319-1326)
+	if (bd) success = field;
 	score(q, field, 0);
 	if (cv_n) {                                  // живые мирные прошлых фаз — по итогу всей миссии
 		if (field) { ds[D_CIV_OK].qty += cv_n; ds[D_CIV_OK].score += cv_v; }
 		else { ds[D_CIV_A].qty += cv_n; ds[D_CIV_A].score -= cv_v; }
 	}
-	if (!alive_x) {                              // отряд не вернулся: корабль потерян — минус crafts.score
-		int16_t sc = 0;
-		rtab_t tc;
-		uint8_t ct = q->craft < MAX_CRAFTS ? ST->craft[(uint8_t)q->craft].type : NONE8;
-		if (ct != NONE8 && rtab_open(RES_RULE_CRAFTS, &tc) && ct < tc.n) sc = (int16_t)rtab_word(&tc, ct, offsetof(r_crafts_t, score));
-		add_stat(D_CRAFT, -sc);
+	if (bd ? !success : !alive_x) {              // отряд не вернулся: корабль потерян — минус crafts.score;
+		rtab_t tc;                               //   база потеряна — все её корабли
+		rtab_open(RES_RULE_CRAFTS, &tc);
+		for (uint8_t c = 0; c < MAX_CRAFTS; c++) {
+			uint8_t ct = ST->craft[c].type;
+			if (bd ? ct == NONE8 || ST->craft[c].base != (uint8_t)q->craft : c) continue;
+			if (!bd) ct = q->craft < MAX_CRAFTS ? ST->craft[(uint8_t)q->craft].type : NONE8;
+			add_stat(D_CRAFT, ct < tc.n ? -(int16_t)rtab_word(&tc, ct, offsetof(r_crafts_t, score)) : 0);
+		}
 	}
 	uint8_t ab = q->craft < MAX_CRAFTS && ST->craft[(uint8_t)q->craft].dest_kind == DK_ALIENBASE;   // цель — база пришельцев
 	uint8_t kb = ab && (field || obj);           // база уничтожена (:1104-1137)
@@ -407,7 +441,8 @@ void deb_start(const debreq_t *q) __banked
 		if (k != 0xFF && ds[k].str != NOSTR)
 			add_stat(k, k == D_OBJ_OK ? d.objective_complete_score : d.objective_failed_score);
 	}
-	if (success) d_title = q->ufo ? STR_UFO_IS_RECOVERED : ab ? STR_ALIEN_BASE_DESTROYED : STR_ALIENS_DEFEATED;
+	if (bd) d_title = success ? STR_BASE_IS_SAVED : STR_BASE_IS_LOST;
+	else if (success) d_title = q->ufo ? STR_UFO_IS_RECOVERED : ab ? STR_ALIEN_BASE_DESTROYED : STR_ALIENS_DEFEATED;
 	else if (!alive_x) d_title = STR_CRAFT_IS_LOST;
 	else d_title = q->ufo ? STR_UFO_IS_NOT_RECOVERED : ab ? STR_ALIEN_BASE_STILL_INTACT : STR_TERROR_CONTINUES;
 	if (field) recovery(q, (uint8_t)ot);         // части НЛО: поле за отрядом (не прервали), кроме целей
@@ -420,6 +455,7 @@ void deb_start(const debreq_t *q) __banked
 	}
 	d_page = d_prom = 0;
 	if (q->craft < MAX_CRAFTS) campaign(q, alive_x, field, kb);
+	else if (bd) base_campaign(q, success);
 }
 
 // k-й повышенный солдат (порядок записей), #FF — нет
@@ -542,7 +578,9 @@ uint8_t deb_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 	(void)id;
 	if (ev == EVT_BUTTON && arg == 1) {
 		// btnOkClick: были повышения — окно PromotionsState, потом — назад на геоскейп (бой закрывается)
+		uint8_t e = ST->ending;
 		if (!d_page && d_prom) { d_page = 1; UI_GO(A_REDRAW, 0); }
+		else if (e == END_LOSE) { st_ironsave(); UI_GO(A_POP_PUSH, SCR_REPORT_FAILED); }   // последняя база потеряна
 		else UI_GO(A_POP2, 0);
 	}
 	return 0;

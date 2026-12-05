@@ -255,7 +255,7 @@ launcher, armors — по storeItem, ufopaedia — раздел + listOrder, uni
 (структуры `r_<таблица>_t`, флаги `<ТАБЛИЦА>_F_*`). Каждая таблица ≤ 16 КБ.
 
 Таблицы (TFTD / UFO): items 150/145 x 91 Б, research 133/137 x 23,
-manufacture 42/35 x 21, facilities 17 x 43, crafts 5 x 46, craftWeapons 6 x 24,
+manufacture 42/35 x 21, facilities 17 x 44 (с `map_num` — 2026-12-05), crafts 5 x 46, craftWeapons 6 x 24,
 armors 24/28 x 36, soldiers 1 x 54, units 34/37 x 33, alienRaces 12/6 x 5,
 countries 16 x 13, regions 17/15 x 11, ufos 8 x 28, ufopaedia 133/127 x 24.
 Предупреждения о неразрешённых ссылках — в `RULEWARN.TXT` (сейчас только

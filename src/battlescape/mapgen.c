@@ -21,6 +21,9 @@
 #include "game.h"
 #include "mapgen.h"
 #include "dbg.h"
+#include <stddef.h>
+#include "rules.h"
+#include "state.h"
 
 #define MOD_W       10                 // сторона модуля в клетках
 #define MAX_MOD     8                  // модулей по стороне (до 80x80 клеток)
@@ -98,6 +101,7 @@ typedef struct {
 	uint8_t drill[MAX_MOD * MAX_MOD];  // карта сверления (_drillMap): MD_* — какие края модуля сверлить
 	uint8_t ntun;
 	tun_t tun[TUN_MAX];                // digTunnel скрипта — сверлятся после укладки блоков
+	uint8_t base;                      // карта обороны базы (generateBaseMap): открыта целиком
 } gen_t;
 
 static gen_t __at(0xBC00) G;           // до конца страницы: код банка — до #BBFF
@@ -607,6 +611,38 @@ static uint8_t add_line(const cmd_t *c)
 	return ok;
 }
 
+// ------------------------------------------------------------------ база X-COM
+
+// BattlescapeGenerator::generateBaseMap (:2344-2421): модули готовых построек базы b — до скрипта
+// (он сверлит проходы между ними и засыпает остальное землёй). Блок модуля — mapName постройки
+// (facilities.map_num, номер блока в террейне) + номер модуля по рядам (ангар 2x2 — четыре блока
+// подряд); карта сверления — как addBlock по постройке целиком: южный край — на юг, восточный — на
+// восток, угол — оба, внутри постройки — нет. Склады (storage) и модули — дальше (26 §5, Э3–Э4)
+static void base_map(uint8_t b)
+{
+	facility_t f[MAX_FACILITIES];
+	rtab_t t;
+	far_read(FAR(STATE_PAGE, offsetof(state_t, base) + (uint16_t)b * sizeof(base_t) + offsetof(base_t, fac)), f, sizeof f);
+	if (!rtab_open(RES_RULE_FACILITIES, &t)) return;
+	G.base = 1;
+	for (uint8_t i = 0; i < MAX_FACILITIES; i++) {
+		if (f[i].type == NONE8 || f[i].days || f[i].type >= t.n) continue;
+		uint8_t sz = (uint8_t)rtab_word(&t, f[i].type, offsetof(r_facilities_t, size));
+		uint8_t blk = (uint8_t)rtab_word(&t, f[i].type, offsetof(r_facilities_t, map_num));
+		uint8_t x0 = f[i].xy & 15, y0 = f[i].xy >> 4, x1 = x0 + sz - 1, y1 = y0 + sz - 1;
+		if (!sz || x1 >= G.mx || y1 >= G.my || blk >= G.nblk) continue;
+		for (uint8_t y = y0; y <= y1; y++)
+			for (uint8_t x = x0; x <= x1; x++, blk++) {
+				uint8_t m = y * MAX_MOD + x;
+				if (blk >= G.nblk) continue;
+				G.grid[m] = blk + 1;
+				G.head[m] = 1;
+				G.uses[blk]++;
+				G.drill[m] = x == x1 ? (y == y1 ? MD_BOTH : MD_HORIZONTAL) : y == y1 ? MD_VERTICAL : MD_NONE;
+			}
+	}
+}
+
 // ------------------------------------------------------------------ точка входа
 
 // Первый террейн нужного вида (1 — корабль X-COM, 2 — НЛО): пока миссии нет, отладка
@@ -662,7 +698,7 @@ uint8_t mapgen_reveal(uint8_t *out) __banked
 {
 	for (uint8_t i = 0; i < MAX_MOD * MAX_MOD; i++) {
 		uint8_t b = G.grid[i];
-		out[i] = b && b <= G.nblk ? G.blk[b - 1].rev : 0;
+		out[i] = G.base ? 0xFF : b && b <= G.nblk ? G.blk[b - 1].rev : 0;   // база — вся (:2755)
 	}
 	return G.mx;
 }
@@ -701,6 +737,7 @@ uint8_t mapgen_run(uint16_t terrain, uint8_t mods, uint8_t levels) __banked
 	G.cells = FAR(G.page, 0);
 	for (uint8_t i = 0; i < G.pages; i++) far_fill(FAR(G.page + i, 0), 0, 16384);
 	G.npage = pg_alloc(1, 1);            // узлы маршрутов (нет страницы — карта без узлов)
+	if ((gen_craft & 0xFF00) == 0x8000) base_map((uint8_t)gen_craft);   // STR_BASE_DEFENSE (:2039-2042)
 
 	// команды скрипта
 	res_t r;
@@ -762,7 +799,7 @@ uint8_t mapgen_run(uint16_t terrain, uint8_t mods, uint8_t levels) __banked
 						break;
 					case C_ADD_CRAFT:
 						// корабль X-COM: его террейн задаётся миссией, здесь — отладочный
-						if (gen_craft != 0xFFFF) ok |= place_extra(gen_craft, c.rects, c.nrects, 1);
+						if (gen_craft < 0x8000) ok |= place_extra(gen_craft, c.rects, c.nrects, 1);
 						break;
 					case C_ADD_UFO:
 						// НЛО: террейн назван в самой команде (UFOName), иначе берём заданный

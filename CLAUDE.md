@@ -63,6 +63,8 @@
   куски клеток и тумана — `tmp/saves/<игра>/SLOT1nn.SAV`, 12 §3.2), `bat_iron.oxs` (Ironman в бою: пауза без
   Load/Save, автосохранение на ходе 5, «Save and abandon», загрузка из главного меню — сразу бой; Ironman — `poke 06:002D 1`),
   `bat_geo_lose.oxs` (поражение в кампании: отряд погиб — корабль потерян с экипажем),
+  `basedefense.oxs` (оборона базы постройками, затем бой на карте базы — BASE IS SAVED; `poke _nunits 8` — без пришельцев),
+  `bat_basedef_lost.oxs` (бой обороны единственной базы проигран: база удалена, «You have failed» — `waitmark 51`),
   `bat_terrain.oxs` (разрушение местности взрывом гранаты: Die_MCD, счётчик `8D:3D30`),
   `bat_crash.oxs` (сбитый НЛО: источники питания взрываются при сборке карты, `poke scr_battle$mis_crash 1`),
   `bat_acrash.oxs` (AliensCrashState: пришельцев нет после брифинга — окно и разбор),

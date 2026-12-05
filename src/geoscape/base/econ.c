@@ -727,7 +727,7 @@ void base_remove(uint8_t b) __banked
 }
 
 // GeoscapeState::handleBaseDefense: Base::getAvailableSoldiers(true) или техника —
-// солдат на базе без ран или на корабле не в полёте; техника на складе или в трюме
+// солдат на базе без ран или на корабле не в полёте (2); техника на складе или в трюме (1)
 uint8_t base_defenders(uint8_t b) __banked
 {
 	uint8_t n = ST->nsoldiers;
@@ -735,7 +735,7 @@ uint8_t base_defenders(uint8_t b) __banked
 		soldier_t s;
 		soldier_get(i, &s);
 		if (s.base != b || s.transit) continue;
-		if (s.craft != NONE8 ? ST->craft[s.craft].status != CS_OUT : !s.recovery) return 1;
+		if (s.craft != NONE8 ? ST->craft[s.craft].status != CS_OUT : !s.recovery) return 2;
 	}
 	rtab_t t;
 	rtab_open(RES_RULE_ITEMS, &t);
