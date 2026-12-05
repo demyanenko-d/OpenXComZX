@@ -111,6 +111,9 @@ static void ud_part(uint8_t page, uint8_t p, const uint8_t *e, const udoor_t *d,
 	far_write(FAR(page, PF_TU) + p, &tu, 1);
 	far_write(FAR(page, PF_TLEVEL) + p, &d->tlevel, 1);
 	far_write(FAR(page, PF_FLAGS) + p, &fl, 1);
+	uint16_t sg;                         // кадр мини-карты — как у закрытой створки (та же MapData)
+	far_read(FAR(page + 2, TV_SCANG) + (uint16_t)d->part * 2, &sg, 2);
+	far_write(FAR(page + 2, TV_SCANG) + (uint16_t)p * 2, &sg, 2);
 }
 
 uint16_t tiles_load(const tiles_req_t *q, uint8_t *pages, uint8_t *nps,
@@ -127,6 +130,7 @@ uint16_t tiles_load(const tiles_req_t *q, uint8_t *pages, uint8_t *nps,
 	far_fill(FAR(q->page + 1, TL_BIGW), 0, 256);
 	far_fill(FAR(q->page + 2, 0), 0, TV_PROPS + 256 * TV_PSIZE);
 	far_fill(FAR(q->page + 2, TV_TYPE), 0, 256);
+	far_fill(FAR(q->page + 2, TV_SCANG), 0, 512);
 	door_an_n = 0;                            // створки прошлой миссии больше не едут (doors.c)
 	sdres_flush();                       // кэш ресурсов отдаёт страницы: тайлсеты важнее
 	// Двери НЛО открываются заменой на свою часть с открытым кадром (Frame[7]), а пока створка едет
@@ -179,6 +183,11 @@ uint16_t tiles_load(const tiles_req_t *q, uint8_t *pages, uint8_t *nps,
 			if (mc[30]) mc[30] = base + mc[30] < 256 ? (uint8_t)(base + mc[30]) : 0;   // Die_MCD -> часть миссии
 			far_write(FAR(q->page + 2, TV_PROPS) + (uint16_t)part * TV_PSIZE, &mc[28], TV_PSIZE);
 			{ uint8_t ty = mc[5] & 3; far_write(FAR(q->page + 2, TV_TYPE) + part, &ty, 1); }   // слот части
+			{                                // ScanG — за записями набора (мини-карта, bmmap.c)
+				uint16_t sg;
+				far_read(rm.phys + (uint32_t)rm.a * MC_SIZE + i * 2, &sg, 2);
+				far_write(FAR(q->page + 2, TV_SCANG) + part * 2, &sg, 2);
+			}
 			if ((mc[3] & 8) && mc[8] && base + mc[8] < 256) {
 				uint8_t v = (uint8_t)(base + mc[8]);
 				far_write(FAR(q->page, PF_ALT) + part, &v, 1);

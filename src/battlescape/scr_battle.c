@@ -109,6 +109,7 @@ static const wdef_t w_battle[] = {
 	HOT(48, 160, 32, 16, A_CUSTOM, 2, 0),            // на этаж ниже
 	HOT(80, 144, 32, 16, A_CUSTOM, 3, 'q'),          // этаж вверх (и Q)
 	HOT(80, 160, 32, 16, A_CUSTOM, 4, 'a'),          // этаж вниз (и A)
+	HOT(112, 144, 32, 16, A_CUSTOM, 23, 'm'),        // мини-карта (btnShowMapClick, keyBattleMap)
 	HOT(112, 160, 32, 16, A_CUSTOM, 10, 'k'),        // присесть и встать
 	HOT(144, 144, 32, 16, A_CUSTOM, 5, 'i'),         // инвентарь
 	HOT(144, 160, 32, 16, A_CUSTOM, 6, 'c'),         // центрировать на бойце
@@ -1234,16 +1235,12 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 			UI_GO(A_PUSH, SCR_BATTLE_PAUSE);
 			break;
 		case 19:                             // характеристики выбранного бойца
-			if (!nsold || bv_walking() != 0xFF) break;
+		case 18:                             // прервать миссию: окно поверх карты, панель видна
+		case 23:                             // мини-карта (bmmap.c): камера и этаж — заново, если сменились
+			if ((arg == 19 && !nsold) || bv_walking() != 0xFF) break;
 			bv_pause();                      // окно рисует в основной холст, карту не трогает
 			marks_show(0, 0);
-			UI_GO(A_PUSH, SCR_UNIT_INFO);
-			break;
-		case 18:                             // прервать миссию: окно поверх карты, панель видна
-			if (bv_walking() != 0xFF) break;
-			bv_pause();
-			marks_show(0, 0);
-			UI_GO(A_PUSH, SCR_ABORT);
+			UI_GO(A_PUSH, arg == 19 ? SCR_UNIT_INFO : arg == 18 ? SCR_ABORT : SCR_MINIMAP);
 			break;
 		case 16: case 17: amenu_open((uint8_t)(arg - 16)); break;   // handleItemClick
 		case 9:                              // «1/2»: все этажи или только текущий

@@ -21,24 +21,16 @@
 #include "../../battlescape/bitems.h"
 #include "scr_inv2.h"
 
-// Кадр 6 SCANG.DAT 4x4 — значок взведённой гранаты (Inventory.cpp:1034). SCANG лежит в GEO.PAK, а бой
-// забирает его страницы себе (res.h GEO_PACK), поэтому кадр копируется при запуске (inv_boot).
+// Кадр 6 SCANG.DAT 4x4 — значок взведённой гранаты (Inventory.cpp:1034). SCANG — сырой блоб в MCD.PAK
+// (кадры по 16 байт), копия кадра — при запуске (inv_boot).
 // Память банка 10 (build.ps1: ram с #BF00)
 static uint8_t __at(0xBF00) primer[16];
 
 void inv_boot(void) __banked
 {
 	res_t r;
-	uint8_t e[6];
 	memset(primer, 0, sizeof primer);
-	if (!res_find(RES_SCANG_DAT, &r) || r.a <= 6) return;
-	far_read(r.phys + 4 + 6 * 6, e, 6);      // кадр 6: x, y, w, h обрезанного кадра, смещение / 2
-	far_t src = r.phys + 4 + (uint32_t)r.a * 6 + ((uint32_t)(e[4] | (e[5] << 8)) << 1);
-	for (uint8_t y = 0; y < e[3]; y++)
-		for (uint8_t x = 0; x < e[2]; x++) {
-			uint8_t px = e[0] + x, py = e[1] + y;
-			if (px < 4 && py < 4) primer[py * 4 + px] = far_byte(src + (uint16_t)y * e[2] + x);
-		}
+	if (res_find(RES_SCANG_DAT, &r) && r.a > 6) far_read(r.phys + 6 * 16, primer, 16);
 }
 
 // Inventory::drawPrimers: кадр поверх предмета в углу его спрайта, затемнение Pulsate[шаг]

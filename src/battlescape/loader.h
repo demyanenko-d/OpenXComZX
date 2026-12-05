@@ -97,6 +97,8 @@
 // Спрайт юнита по частям (bsprite.c собирает, вид рисует): у юнита i — запись UPD_SIZE байт: число
 // частей, затем части по порядку наложения — запись для блита (TE_SIZE) и сдвиг dx, dy (int8) от
 // угла клетки; у крупного (2x2) — четыре четверти, часть q рисует клетка q
+// Мини-карта (bmmap.c): ScanG части миссии (u16, MCD.ScanG — кадр SCANG.DAT scanG + 35, 0 — нет)
+#define TV_SCANG  12672        // 256 x 2 байта: #3180..#337F
 #define TV_UPD    13312        // MAX_BUNITS x UPD_SIZE: #3400..#3DFF (#3100..#3147 — раны, bfire.h TV_WOUNDS)
 #define UPD_SIZE  64
 #define UPD_PART  (TE_SIZE + 2)

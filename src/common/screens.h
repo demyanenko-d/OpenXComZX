@@ -121,6 +121,8 @@
 // --- графики (банк 4, scr_graph.c); группа 7 делится с Уфопедией: 240.. — сюда
 #define SCR_GRAPHS           240
 
+#define SCR_MINIMAP          244       // MiniMapState: мини-карта боя (bmmap.c, банк 21)
+
 // --- наземный бой (банк 28, battlescape/scr_battle.c); 245.. — сюда
 #define SCR_MEDIKIT          245       // MedikitState: аптечка (bmedi.c, банк 35)
 #define SCR_BRIEFING         246      // BriefingState: брифинг миссии (bstage.c, банк 32)

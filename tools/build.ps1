@@ -63,7 +63,7 @@ $banks = @(
     @{ n = 18; page = 0x41; files = @('geoscape\earth\alien') }   # стратегия и миссии пришельцев
     @{ n = 19; page = 0x42; files = @('geoscape\earth\ufo', 'battlescape\bcover') }     # НЛО, обнаружение, места миссий, базы пришельцев; бой: укрытия, засады и точки выстрела ИИ (bcover.c, для bthink.c; банки 14, 15 и 41 полны)
     @{ n = 20; page = 0x43; files = @('geoscape\earth\craft', 'battlescape\bsprite'); ram = 0xB800 }   # полёты кораблей X-COM; бой: спрайт юнита по частям — оружие в руках, прицел (bsprite.c: в банках боя места нет; с #B800 — его память)
-    @{ n = 21; page = 0x44; files = @('geoscape\earth\scr_fly') }   # окна полёта: перехват, корабль, цель
+    @{ n = 21; page = 0x44; files = @('geoscape\earth\scr_fly', 'battlescape\bmmap'); ram = 0xB400 }   # окна полёта: перехват, корабль, цель; мини-карта боя (bmmap.c, с #B400 — ряд клеток, ScanG частей, юниты и предметы в окне)
     @{ n = 22; page = 0x45; files = @('geoscape\earth\dogfight') }   # воздушный бой: логика
     @{ n = 23; page = 0x46; files = @('geoscape\earth\scr_dogf') }     # воздушный бой: окна
     @{ n = 24; page = 0x47; files = @('geoscape\earth\globe', 'geoscape\earth\globe_s', 'geoscape\earth\globe_tab', 'geoscape\earth\globe_sq'); tab = 0xBC00 }   # глобус (globe.md): globe_s.s — асм, globe_sq.s — таблица _GTAB с #BC00

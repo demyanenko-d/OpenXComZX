@@ -183,7 +183,6 @@ namespace OxzConv
 			{
 				("BASEBITS.PCK", () => Formats.DecodePck(gfs.Read("GEOGRAPH/BASEBITS.PCK"), gfs.Read("GEOGRAPH/BASEBITS.TAB"), 32, 40), "PAL_BASESCAPE"),
 				("INTICON.PCK", () => Formats.DecodePck(gfs.Read("GEOGRAPH/INTICON.PCK"), gfs.Read("GEOGRAPH/INTICON.TAB"), 32, 40), "PAL_BASESCAPE"),
-				("SCANG.DAT", () => Formats.DecodeDatSet(gfs.Read("GEODATA/SCANG.DAT"), 4, 4), "PAL_GEOSCAPE"),
 			};
 			foreach (var (name, load, pal) in sets)
 			{
@@ -211,6 +210,8 @@ namespace OxzConv
 				Preview("TEXTURE.DAT", Sprites.Sheet(Formats.DecodeDatSet(tex, 32, 32)), "PAL_GEOSCAPE");
 				nGeo++;
 			}
+			// SCANG.DAT (кадры мини-карты 4x4) — в MCD.PAK сырым блобом (BattleData.cs): бой забирает страницы GEO.PAK
+			Preview("SCANG.DAT", Sprites.Sheet(Formats.DecodeDatSet(gfs.Read("GEODATA/SCANG.DAT"), 4, 4)), "PAL_GEOSCAPE");
 			var r1 = geo.Write(Path.Combine(OutDir, "GEO.PAK"));
 			var r2 = ufop.Write(Path.Combine(OutDir, "UFOP.PAK"));
 			var r3 = back.Write(Path.Combine(OutDir, "BACK.PAK"));

@@ -140,7 +140,7 @@ offset — от начала данных кадров, в словах, т.е. 
 
 | Файл | Содержимое | Где |
 |---|---|---|
-| `PAL.PAK`, `LANG.PAK`, `RULES.PAK`, `GEO.PAK` | палитры; строки и шрифты; правила; `GEOBORD`, `GRAPH(S)`, `INTERWIN`, `BASEBITS`, `INTICON`, `SCANG` | вшиты в SPG (#50–#AF) |
+| `PAL.PAK`, `LANG.PAK`, `RULES.PAK`, `GEO.PAK` | палитры; строки и шрифты; правила; `GEOBORD`, `GRAPH(S)`, `INTERWIN`, `BASEBITS`, `INTICON` | вшиты в SPG (#50–#AF) |
 | `BACK.PAK` | фоны окон `BACKnn.SCR` (с 2026-09-15; раньше — в `GEO.PAK`) | SD-карта |
 | `UFOP.PAK` | картинки Уфопедии, `UP_BORD*` | SD-карта |
 | `ITEMS.PAK` | предметы (`BIGOBS`…), куклы брони | SD-карта |
@@ -392,7 +392,7 @@ extraSprites, constants.
 | Пакет | TFTD | UFO | Что |
 |---|---|---|---|
 | `PAL.PAK` | 8 палитр | 7 | 3/5 палитр `PALETTES.DAT`, `BACKPALS`, палитры боя (TFTD — 4 глубины из `D0..D3.LBM`, UFO — палитра 4 + серая рампа) |
-| `GEO.PAK` | 7, 0.33 МБ | 6, 0.27 МБ | `GEOBORD`, `GRAPH(S)`, `INTERWIN`, наборы `BASEBITS`, `INTICON`, `SCANG` |
+| `GEO.PAK` | 7, 0.33 МБ | 6, 0.27 МБ | `GEOBORD`, `GRAPH(S)`, `INTERWIN`, наборы `BASEBITS`, `INTICON` (`SCANG.DAT` с 2026-12-05 — в `MCD.PAK` сырым блобом: в бою страницы `GEO.PAK` отданы бою) |
 | `BACK.PAK` | 14, 0.9 МБ | 17, 1.0 МБ | фоны `BACKnn.SCR` (на SD) |
 | `UFOP.PAK` | 113, 7 МБ | 46, 2.9 МБ | картинки Уфопедии (TFTD — BDY, UFO — SPK) |
 | `BATUI.PAK` | 15, 0.6 МБ | 15, 0.5 МБ | панель боя, `CURSOR`, `SMOKE`, `HIT`, `X1`, `MEDIBITS`, `DETBLOB`, `SPICONS` |

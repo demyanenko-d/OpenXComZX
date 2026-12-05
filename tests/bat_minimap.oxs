@@ -1,0 +1,44 @@
+# Мини-карта боя (MiniMapState, bmmap.c, банк 21): отладочный бой, клавиша M (keyBattleMap) — окно
+# SCR_MINIMAP 244 на фоне SCANBORD.PCK, вид сверху клетками SCANG.DAT, центр — центр камеры; этаж выше
+# (кнопка TFTD 280,98) — этаж камеры 1, центр мини-карты тот же; щелчок по виду — камера на клетку;
+# OK (280,144) — назад в бой. Память банка 21 (страница #44): центр мини-карты 44:3C89 / 44:3C8B,
+# этаж 44:3C8D, юнитов и предметов в окне 44:3C88.
+# Снимки — tmp/shots/bat_minimap/. Запуск: powershell -File tools\run.ps1 -Script tests\bat_minimap.oxs -Headless
+waitmark 1 600
+poke _alien_off 1
+poke _bat_still 1
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _ui_request 248
+waitmark 248 900
+wait 150
+key m
+waitmark 244 300
+wait 30
+shot tmp/shots/bat_minimap/00_open.png
+expect 44:3C8D 0
+# этаж выше: центр не сдвигается
+pokew _cursor_x 290
+pokew _cursor_y 103
+click L
+wait 30
+shot tmp/shots/bat_minimap/01_level1.png
+expect 44:3C8D 1
+# этаж ниже и щелчок по виду на 8 клеток правее и 4 ниже центра (колонка 35, ряд 22)
+pokew _cursor_y 120
+click L
+wait 30
+expect 44:3C8D 0
+pokew _cursor_x 190
+pokew _cursor_y 106
+click L
+wait 30
+shot tmp/shots/bat_minimap/02_moved.png
+# OK — назад в бой: вид собран заново на новом центре
+pokew _cursor_x 290
+pokew _cursor_y 149
+click L
+waitmark 248 300
+wait 60
+shot tmp/shots/bat_minimap/03_back.png
+exit 0

@@ -21,6 +21,8 @@
 //   u8  armor, heBlock, dieMcd (часть набора на месте разрушенной, 0 — нет), flammable, footstep,
 //       heType, heStrength, smokeBlockage, fuel, lightSource, targetType (MCD.Target_Type),
 //       tuFly — MapData оригинала (Mod/MapDataSet.cpp:107-153)
+//   за всеми записями — u16 scanG каждой части (MCD.ScanG, MapData::getMiniMapIndex: кадр мини-карты
+//   SCANG.DAT — scanG + 35, 0 — не рисуется; MiniMapView.cpp:87-95)
 //
 // MAPBLK_<блок> (Blob, a = sx, b = sy, c = sz) — блок карты как в оригинале, но снизу вверх:
 //   u8 sx, sy, sz, 0; затем sx*sy*sz клеток по 4 байта (пол, западная стена, северная, объект).
@@ -511,7 +513,7 @@ namespace OxzConv
 					if (!gfs.Has($"TERRAIN/{s}.MCD")) { report.Add($"  battle: no TERRAIN/{s}.MCD"); continue; }
 					var parts = Battle.ReadMcd(gfs.Read($"TERRAIN/{s}.MCD"));
 					SetSize[s] = parts.Count;
-					var data = new byte[parts.Count * 40];
+					var data = new byte[parts.Count * 42];   // за записями — ScanG частей (u16), мини-карта
 					for (int i = 0; i < parts.Count; i++)
 					{
 						var r = parts[i];
@@ -531,6 +533,7 @@ namespace OxzConv
 						data[o + 31] = (byte)r.Flammable; data[o + 32] = (byte)r.Footstep; data[o + 33] = (byte)r.HeType;
 						data[o + 34] = (byte)r.HeStrength; data[o + 35] = (byte)r.SmokeBlock; data[o + 36] = (byte)r.Fuel;
 						data[o + 37] = (byte)r.Light; data[o + 38] = (byte)r.Special; data[o + 39] = (byte)r.TuFly;
+						data[parts.Count * 40 + i * 2] = (byte)r.ScanG; data[parts.Count * 40 + i * 2 + 1] = (byte)(r.ScanG >> 8);
 					}
 					mcdPak.Add(ids.Id($"MCDSET_{s}"), ResType.Blob, data, parts.Count);
 					mcdBytes += data.Length;
@@ -628,6 +631,9 @@ namespace OxzConv
 			// (TileEngine::voxelCheck); a — число масок
 			string lt = gfs.Has("GEODATA/LOFTEMPS.DAT") ? "GEODATA/LOFTEMPS.DAT" : gfs.Has("TERRAIN/LOFTEMPS.DAT") ? "TERRAIN/LOFTEMPS.DAT" : null;
 			if (lt != null) { var lb = gfs.Read(lt); mcdPak.Add(ids.Id("LOFTEMPS"), ResType.Blob, lb, lb.Length / 32); }
+			// SCANG.DAT — кадры мини-карты 4x4 подряд по 16 байт, как в файле (a — число кадров): мини-карта боя
+			// (bmmap.c) и значок взведённой гранаты (scr_inv2.c); в бою GEO.PAK недоступен
+			{ var sg = gfs.Read("GEODATA/SCANG.DAT"); mcdPak.Add(ids.Id("SCANG.DAT"), ResType.Blob, sg, sg.Length / 16); }
 			var rm = mcdPak.Write(Path.Combine(outDir, "MCD.PAK"));
 			var rb = mapPak.Write(Path.Combine(outDir, "MAPS.PAK"));
 			var rt = tilePak.Write(Path.Combine(outDir, "TILES.PAK"));

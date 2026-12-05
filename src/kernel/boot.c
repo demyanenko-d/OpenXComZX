@@ -94,7 +94,7 @@ void boot(void) __banked
 
 	gfx_init();
 	text_init();                        // шрифты копируются DMA в страницу пула — до кэша
-	inv_boot();                         // значок гранаты из GEO.PAK, пока бой не забрал его страницы
+	inv_boot();                         // значок гранаты из SCANG.DAT (MCD.PAK)
 	input_init();
 	input_on = 1;
 	opt.music = 1;
