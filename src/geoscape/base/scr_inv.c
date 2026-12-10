@@ -966,7 +966,7 @@ void inv_scr_text(uint8_t id, uint8_t slot, uint8_t row, char *buf) __banked
 		if (hover_item != NONE16) str_copy(inv_item_str(hover_item), buf, 40);
 		break;
 	case 7:                                      // патронов в оружии под курсором
-		if (hover_ammo == NONE16) break;
+		if (hover_ammo == NONE16 || hover_rounds == 0xFF) break;   // 0xFF — подсказка «чем заряжать»
 		fmt_num(t1, hover_rounds, 0);
 		str_fmt(buf, str_get(STR_AMMO_ROUNDS_LEFT), t1, "");
 		break;
@@ -1113,6 +1113,9 @@ uint8_t inv_scr_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 				uint8_t k = item_at(slot, cx, cy);
 				if (k != 0xFF) { it = sv[k].v.item; am = sv[k].v.ammo; rn = (uint8_t)sv[k].v.rounds; }
 			}
+			// оружие без обоймы — в окошке обоймы та, что к нему подходит, без «патронов осталось»
+			// (пожелание пользователя 2026-12-10: непонятно, чем заряжать; в оригинале окошко пусто)
+			if (it != NONE16 && am == NONE16 && (am = inv_ammo_first(it)) != NONE16) rn = 0xFF;
 		}
 		uint8_t moved = carry != INV_NONE && (cursor_x != carry_x || cursor_y != carry_y);
 		if (it == hover_item && am == hover_ammo && rn == hover_rounds && !moved) break;

@@ -178,6 +178,19 @@ uint8_t inv_ammo_fits(uint16_t weapon, uint16_t ammo) __banked
 	return 0;
 }
 
+// Первая обойма к оружию (compatibleAmmo[0]) — подсказка «чем заряжать»; #FFFF — обойма не нужна
+uint16_t inv_ammo_first(uint16_t weapon) __banked
+{
+	rtab_t t;
+	rlist_t l;
+	uint16_t v = 0xFFFF;
+	rtab_open(RES_RULE_ITEMS, &t);
+	if (weapon >= t.n) return v;
+	far_read(t.base + 8 + (uint32_t)weapon * t.size + offsetof(r_items_t, compatible_ammo), &l, sizeof l);
+	if (l.n) rtab_tail(&t, l.off, &v, 2);
+	return v;
+}
+
 // Патронов в обойме (clipSize; -1 — бесконечно)
 uint16_t inv_clip(uint16_t item) __banked
 {
