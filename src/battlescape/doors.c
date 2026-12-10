@@ -110,12 +110,16 @@ static void door_swap(const dmap_t *m, uint8_t x, uint8_t y, uint8_t z, uint8_t 
 {
 	uint8_t c[4];
 	far_t a = cell_addr(m, x, y, z);
+	uint8_t mv = part_get(m, PF_ALTSLOT + alt) & 0x40, q = door_an_n;   // копия (SDCC 4.5)
+	// очередь створок полна — сразу открытая: «едущая» без анимации осталась бы навсегда, и юнит перед ней
+	// ждал бы вечно (door_open — 3; ход мирных в bat_civ, 2026-12-11)
+	if (mv && q >= AN_MAX) alt = part_get(m, PF_ALT + alt);
 	far_read(a, c, 4);
 	c[slot] = 0;
 	c[as & 3] = alt;
 	far_write(a, c, 4);
 	if (*n < maxcells) { list[*n * 2] = x; list[*n * 2 + 1] = y; (*n)++; }
-	if ((part_get(m, PF_ALTSLOT + alt) & 0x40) && door_an_n < AN_MAX) {   // створка поедет
+	if (mv && q < AN_MAX) {                  // створка поедет
 		uint8_t *c4 = an_c + door_an_n * 4;
 		c4[0] = x; c4[1] = y; c4[2] = z; c4[3] = as & 3;
 		door_an_n++;

@@ -60,6 +60,7 @@
   `bat_zombie.oxs` (превращение в зомби: удар оружием с zombieUnit — новый пришелец на месте бойца, `_nunits` 7 -> 8; bspawn.c, банк 17),
   `bat_boom.oxs` (взрыв при гибели — specab 1/3: биодрон TFTD, взрыв накрывает стрелка; bexpl.c ex_unit),
   `bat_smoke.oxs` (дым: Dye Grenade — клетки дыма `40:3B90` (bsmoke.c, банк 17), на виду — `*scr_battle$pf_page:77E0`),
+  `bat_ufire.oxs` (огонь на горящем юните — кадр SMOKE.PCK 4 поверх; горит ходов — `40:3BA0` + юнит; частичная = полной),
   `bat_smokev.oxs` (дым в обзоре: пришелец за полосой дыма не виден, в двух клетках — виден; vision.c smoked),
   `bat_wound.oxs` (умер от ран — окно InfoboxOK, четвёртый вид SCR_BRIEFING 246; здоровье бойца — `4E:3888`),
   `bat_flee.oxs` (паникующий бросает оружие и бежит),

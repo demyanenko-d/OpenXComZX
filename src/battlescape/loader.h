@@ -56,7 +56,7 @@
 // (0 — огонь, 1..3 — дым smokeOffset + 0..2: кадры у нас не бегут), число клеток и записи x, y,
 // z << 4 | кадр (кадр 0 — огонь: без тени)
 #define TL_SMTE   14224        // SM_FR x TE_SIZE
-#define SM_FR     4
+#define SM_FR     5            // огонь, три кадра дыма, огонь на юните (SMOKE.PCK 4 — Map.cpp:463-468)
 #define TL_SMN    14304
 #define TL_SM     14305        // SM_MAX x 3
 #define SM_MAX    72

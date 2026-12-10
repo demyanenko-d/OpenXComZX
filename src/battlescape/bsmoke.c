@@ -346,6 +346,13 @@ uint8_t fs_burn(uint8_t u, uint16_t armor) __banked
 	return d <= 0 ? 0 : d > 255 ? 255 : (uint8_t)d;
 }
 
+// Кто горит — бит на юнита в d (MAX_BUNITS / 8 байт): вид рисует огонь поверх них (bview.c build_range)
+void fs_ufb(uint8_t *d) __banked
+{
+	memset(d, 0, MAX_BUNITS / 8);
+	for (uint8_t i = 0; i < MAX_BUNITS; i++) if (uf[i]) d[i >> 3] |= (uint8_t)(1 << (i & 7));
+}
+
 uint8_t fs_burning(uint8_t u) __banked
 {
 	return u < MAX_BUNITS ? uf[u] : 0;

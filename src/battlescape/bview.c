@@ -25,6 +25,7 @@
 #include "bview.h"
 #include "bwalk.h"
 #include "bsprite.h"
+#include "bsmoke.h"
 #include "blight.h"
 
 #define VIEW_H     144               // окно карты; ниже — панель ICONS (56 строк)
@@ -71,8 +72,9 @@ static uint8_t sel;                      // выбранный боец: над 
 // (bspr.c arrow_spr): её качание перерисовывало кусок карты раз в 100 мс (~кадр, до 40 % времени
 // открывания двери). В копию карты под окном её кладёт bwalk.c bv_snap_copy (пиксели — TL_ARROW).
 // огонь и дым (bfx.c fl_rebuild -> TL_SM): кадры SMOKE.PCK и клетки x, y, z, кадр | #80 — огонь
-static uint8_t __at(0xBEC0) sm_te[SM_FR * TE_SIZE];   // до #BEE0
-static uint8_t __at(0xBEE0) sm_n;
+static uint8_t __at(0xBEC0) sm_te[SM_FR * TE_SIZE];   // до #BEE8; кадр 4 — огонь на горящем юните
+static uint8_t __at(0xBEF0) sm_n;
+static uint8_t __at(0xBEE8) ufb[MAX_BUNITS / 8];     // горит юнит (bsmoke.c uf) — бит на юнита, build_range
 static uint8_t __at(0xBF00) sm[SM_MAX][3];            // до #BFD8
 static uint8_t __at(0xBFD8) zl[MAX_BUNITS];           // юниты этажа сборки (build_range), до #C000
 uint8_t ar_on;
@@ -316,6 +318,8 @@ static uint8_t walk_mask(uint8_t x, uint8_t y, uint8_t d)
 	return 0;
 }
 
+static const uint8_t ym_bit[8] = { 1, 2, 4, 8, 16, 32, 64, 128 };
+
 // Юниты, которых рисует клетка (Map::drawTerrain). После её содержимого (back = 0) — стоящий в
 // ней и идущий, если он числится в ней или в клетке «перед» ней (frontPos: (-1,+1), (0,+1),
 // (+1,+1), (+1,0), (+1,-1)); сразу после пола (back = 1) — идущий из клеток «за» ней (backPos:
@@ -332,8 +336,15 @@ static void draw_units_cell(uint8_t y, uint8_t x, int16_t px, int16_t py, uint8_
 		if (i != wu) {
 			if (back) continue;
 			// крупный (2x2): клетка рисует свою четверть (Map::drawTerrain, part по смещению клетки)
-			if ((!ax && !ay) || ((u->flags & RU_BIG) && ax <= 0 && ax >= -1 && ay <= 0 && ay >= -1))
+			if ((!ax && !ay) || ((u->flags & RU_BIG) && ax <= 0 && ax >= -1 && ay <= 0 && ay >= -1)) {
 				draw_pd(i, (uint8_t)(-ax - ay * 2), 0, px, py, 0, 0, 0);
+				if (ufb[i >> 3] & ym_bit[i & 7]) {   // горит (Map.cpp:463-468): огонь поверх, без тени
+					uint8_t sh = dl_sh;
+					dl_sh = 0;
+					dl_blit(sm_te + 4 * TE_SIZE, px, py);
+					dl_sh = sh;
+				}
+			}
 			continue;
 		}
 		if (ax < -1 || ax > 1 || ay < -1 || ay > 1 || !((set >> ((ay + 1) * 3 + ax + 1)) & 1)) continue;
@@ -363,7 +374,6 @@ static void side_unit(uint8_t z, uint8_t y, int16_t x, int16_t px, int16_t py, i
 	}
 }
 
-static const uint8_t ym_bit[8] = { 1, 2, 4, 8, 16, 32, 64, 128 };
 static void ym_set(uint8_t *m, uint8_t y)
 {
 	if (y < 80) m[y >> 3] |= ym_bit[y & 7];
@@ -377,6 +387,11 @@ static void build_range(int16_t lo, int16_t hi, int16_t top, int16_t bot)
 	uint8_t wu = wk_u;
 	dl_n = 0;
 	bot += 24;
+	{                                    // кто горит — бит на юнита (bsmoke.c, банк 17)
+		uint8_t b[MAX_BUNITS / 8];
+		fs_ufb(b);
+		memcpy(ufb, b, sizeof b);
+	}
 	int16_t dlo = (lo - TILE_W + 1 + 15) >> 4, dhi = hi >> 4;   // x - y для краёв полосы
 	for (uint8_t z = all_levels ? 0 : level; z <= level; z++) {
 		// Какие ряды могут задеть прямоугольник: по X полоса задаёт x - y = d из [dlo, dhi],
@@ -851,10 +866,8 @@ void bv_sync(uint8_t n) __banked
 	fl_n = k;
 	k = far_byte(FAR(pf_page + 1, TL_SMN));      // огонь и дым (bfx.c fl_rebuild)
 	if (k > SM_MAX) k = SM_MAX;
-	if (k) {
-		far_read(FAR(pf_page + 1, TL_SM), sm, (uint16_t)k * 3);
-		far_read(FAR(pf_page + 1, TL_SMTE), sm_te, sizeof sm_te);
-	}
+	if (k) far_read(FAR(pf_page + 1, TL_SM), sm, (uint16_t)k * 3);
+	far_read(FAR(pf_page + 1, TL_SMTE), sm_te, sizeof sm_te);   // и без списка: огонь на горящем юните
 	sm_n = k;
 }
 

@@ -21,7 +21,8 @@ uint8_t fs_turn(uint8_t n) __banked;
 // Начало хода стороны юнита u (BattleUnit::prepareNewTurn): горит — ход огня долой, вернёт потерю
 // здоровья (5..10 · модификатор DT_IN брони armor)
 uint8_t fs_burn(uint8_t u, uint16_t armor) __banked;
-uint8_t fs_burning(uint8_t u) __banked;      // сколько ходов ещё горит
+uint8_t fs_burning(uint8_t u) __banked;
+void fs_ufb(uint8_t *d) __banked;            // кто горит — бит на юнита (MAX_BUNITS / 8 байт)      // сколько ходов ещё горит
 // Удар огня взрыва по юниту (FIRE_DAMAGE_RANGE 5..10 · модификатор DT_IN брони armor, без брони)
 uint8_t fs_firehit(uint16_t armor) __banked;
 // SPECAB_BURNFLOOR (specab 2, 3): юнит u поджигает клетку силой power — шаг (1) и цель удара (15)

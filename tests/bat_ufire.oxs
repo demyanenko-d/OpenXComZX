@@ -1,0 +1,38 @@
+# Огонь на горящем юните (Map::drawUnit, Map.cpp:463-468; bview.c draw_units_cell — кадр SMOKE.PCK 4 поверх юнита
+# без тени, кто горит — bsmoke.c fs_ufb): боец 0 выведен на дно (6, 30) и подожжён (горит ходов — 40:3BA0 + юнит),
+# боец приседает и встаёт (перерисовка его клетки) — кадр запомнен; вид пересобран целиком («1/2» дважды) — кадр
+# тот же (shotsame). Снимок — tmp/shots/bat_ufire/. Запуск: powershell -File tools\run.ps1 -Script tests\bat_ufire.oxs -Headless
+waitmark 1 600
+poke _alien_off 1
+poke _cursor_off 1
+poke _bat_still 1
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _ui_request 248
+waitmark 248 900
+wait 150
+poke 4E:3886 40
+poke 4E:3880 6
+poke 4E:3881 30
+poke 4E:3882 0
+key c
+wait 100
+poke 40:3BA0 3
+key k
+wait 60
+key k
+wait 60
+pokew _cursor_x 160
+pokew _cursor_y 150
+wait 10
+shot tmp/shots/bat_ufire/00_fire.png
+shotmark
+pokew _cursor_x 220
+click L
+wait 60
+click L
+wait 60
+pokew _cursor_x 160
+wait 10
+shotsame
+exit 0

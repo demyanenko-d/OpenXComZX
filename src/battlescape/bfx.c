@@ -221,7 +221,7 @@ void fx_build(uint8_t page, uint8_t n) __banked
 	if (res_find(RES_SMOKE_PCK, &r)) {           // огонь и дым (Map.cpp:883-907; smokeOffset UFO 8, TFTD 56, под водой 8)
 		uint8_t so = res_game() == 2 && !bat_depth() ? 56 : 8;
 		for (uint8_t i = 0; i < SM_FR; i++) {
-			copy_frame(&r, i ? (uint16_t)(so + i - 1) : 0, pg, &pos, te);
+			copy_frame(&r, i == 4 ? 4 : i ? (uint16_t)(so + i - 1) : 0, pg, &pos, te);   // 4 — огонь на юните
 			far_write(FAR(page + 1, TL_SMTE) + i * TE_SIZE, te, TE_SIZE);
 		}
 	}
