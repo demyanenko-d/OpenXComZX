@@ -686,6 +686,8 @@ static void arrow_tick(void)
 	uint8_t oon = ar_on;                 // сравнения — с копиями (SDCC 4.5)
 	if (on == oon && x == ox && y == oy) return;
 	ar_on = on; ar_x = x; ar_y = y;
+	// качнулась на месте — одним куском (две перерисовки по ~кадру съедали до 40 % времени без дела)
+	if (oon && on && x == ox) { repaint(x, x + 9, oy < y ? oy : y, (oy > y ? oy : y) + 8); return; }
 	if (oon) repaint(ox, ox + 9, oy, oy + 8);
 	if (on) repaint(x, x + 9, y, y + 8);
 }

@@ -1084,7 +1084,7 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 		if (turn_dir != 0xFF && nunits) {    // правая кнопка: разворот по одной восьмой,
 			uint8_t i = sel;   // в конце — попытка открыть дверь
 			if (move_wait) move_wait--;
-			else if (units[i].dir != turn_dir) { turn_to(i, turn_dir); move_wait = 2; }
+			else if (units[i].dir != turn_dir) { turn_to(i, turn_dir); move_wait = 0; }
 			else { door_try(&units[i], turn_dir, 1); turn_dir = 0xFF; ui_dirty(0); }
 		} else if (bv_walking() != 0xFF) {   // идёт: фазы считает вид
 			uint8_t i = bv_walking();
@@ -1120,7 +1120,7 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 			}
 		} else if (path_n) {                 // идём по пути: поворот раз в несколько кадров
 			if (move_wait) move_wait--;
-			else { move_wait = 3; step_unit(); if (!path_n) ui_dirty(0); }   // в конце — обновить панель
+			else { step_unit(); if (!path_n) ui_dirty(0); }   // в конце — обновить панель (UnitTurnBState: 30 мс — такт и так дольше)
 		}
 		if (an_on && (uint8_t)((uint8_t)frames - an_tm) >= 5) door_anim_step();   // 100 мс (Tile::animate)
 		if ((uint8_t)((uint8_t)frames - bl_tm) >= 5) { bl_tm = (uint8_t)frames; marks_blink(); }   // _animTimer

@@ -118,7 +118,7 @@ void bv_walk_done(void) __banked
 	walk_paint();
 }
 
-// Фаза раз в 30 мс, кадр — 20 мс; отставшая перерисовка не копит фазы — не больше одной за такт.
+// Фаза раз в 30 мс, кадр — 20 мс; отставшая перерисовка — фазы догоняют время (до трёх за такт).
 // На середине юнит переходит в новую клетку, на последней — уже стоит в ней.
 // UnitWalkBState::playMovementSound (:559-594): шаг по полу клетки, где юнит сейчас числится, — на фазах
 // 3 и 7 звуки WALK_OFFSET + 2 · Footstep + 0/1 (Tile::getFootstepSound: пол, его перекрывает объект с
@@ -158,17 +158,19 @@ static void move_sound(uint8_t ph)
 uint8_t bv_walk_tick(void) __banked
 {
 	if (wk_u == 0xFF) return 0;
-	uint8_t r = 0;
+	uint8_t r = 0, n = 0;
 	uint16_t f = frames;
 	uint16_t a = wk_acc + (uint16_t)(f - wk_fr) * 20;
 	wk_fr = f;
-	if (a >= 30) {
+	// отставшая перерисовка: фазы догоняют время (до трёх за такт, промежуточные не рисуются) —
+	// иначе шаг шёл по фазе на такт, а такт с перерисовкой — 3..5 кадров вместо 30 мс на фазу
+	if (a > 90) a = 90;
+	while (a >= 30) {
 		a -= 30;
-		if (a >= 30) a = 29;
-		wk_ph++;
+		wk_ph++; n++;
 		uint8_t ph = wk_ph, mid = wk_mid;    // сравнения — с копиями (SDCC 4.5)
-		if (ph == mid) { bv_walk_mid(wk_u, wk_dx, wk_dy); r = 1; }
 		if (ph == 1 || ph == 3 || ph == 7) move_sound(ph);
+		if (ph == mid) { bv_walk_mid(wk_u, wk_dx, wk_dy); r = 1; break; }   // середина — заботы вызывающему
 		if (ph >= wk_end) {                  // стойку не рисуем: дальше bv_walk или bv_walk_done
 			wk_u = 0xFF;
 			wk_pend = 1;
@@ -176,8 +178,8 @@ uint8_t bv_walk_tick(void) __banked
 			wk_acc = 0;
 			return 2;
 		}
-		walk_paint();
 	}
+	if (n) walk_paint();
 	wk_acc = (uint8_t)a;
 	return r;
 }
