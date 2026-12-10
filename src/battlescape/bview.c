@@ -361,6 +361,12 @@ static void side_unit(uint8_t z, uint8_t y, int16_t x, int16_t px, int16_t py, i
 	}
 }
 
+static const uint8_t ym_bit[8] = { 1, 2, 4, 8, 16, 32, 64, 128 };
+static void ym_set(uint8_t *m, uint8_t y)
+{
+	if (y < 80) m[y >> 3] |= ym_bit[y & 7];
+}
+
 // Разложить в список клетки, чей спрайт (32x40 от угла клетки) задевает мировой прямоугольник
 // [lo, hi] x [top, bot]; части с P_Level подняты до 24 точек — берутся и клетки до 24 строк ниже.
 // Мировые X и Y клетки — (x - y) * 16 и (x + y) * 8 - z * 24, от камеры не зависят.
@@ -375,9 +381,17 @@ static void build_range(int16_t lo, int16_t hi, int16_t top, int16_t bot)
 		// значит Y = (2y + d) * 8 - z * 24, и из top - 40 < Y <= bot выводятся границы y.
 		int16_t b = -(int16_t)z * 24;
 		// юниты этажа — один раз на этаж: перебор всех на каждый ряд стоил заметную долю куска
-		uint8_t zn = 0;
-		for (uint8_t i = 0; i < nunits; i++)
-			if ((units[i].flags & RU_ALIVE) && units[i].z == z) zl[zn++] = i;
+		uint8_t zn = 0, ym[10];             // ym — ряды, где юнит может рисоваться (бит на ряд, до 80)
+		memset(ym, 0, sizeof ym);
+		for (uint8_t i = 0; i < nunits; i++) {
+			const runit_t *u = &units[i];
+			if (!(u->flags & RU_ALIVE) || u->z != z) continue;
+			zl[zn++] = i;
+			uint8_t uy = u->y;            // как отбор ряда ниже: свой ряд, у идущего и крупного — следующий,
+			ym_set(ym, uy);               //   у идущего — и прежний
+			if (i == wu || (u->flags & RU_BIG)) ym_set(ym, (uint8_t)(uy + 1));
+			if (i == wu && uy) ym_set(ym, (uint8_t)(uy - 1));
+		}
 		int16_t ylo = (top - TILE_H + 1 - 8 * dhi - b + 15) >> 4;
 		int16_t yhi = (bot - 8 * dlo - b) >> 4;
 		if (ylo < 0) ylo = 0;
@@ -408,8 +422,8 @@ static void build_range(int16_t lo, int16_t hi, int16_t top, int16_t bot)
 			int16_t px = rx + x0 * 16, py = ry + x0 * 8;
 			// Кого рисовать в этом ряду: юниты ряда и идущий из соседнего — клетка перебирает
 			// только их (раньше — всех юнитов на каждую клетку, треть времени шага)
-			uint8_t ru = 0, ux0 = 0xFF, ux1 = 0;
-			for (uint8_t j = 0; j < zn; j++) {
+			uint8_t ru = 0, ux0 = 0xFF, ux1 = 0, yb = (uint8_t)y;
+			if (ym[yb >> 3] & ym_bit[yb & 7]) for (uint8_t j = 0; j < zn; j++) {
 				uint8_t i = zl[j];
 				const runit_t *u = &units[i];
 				uint8_t uy = u->y, ux = u->x;
@@ -429,9 +443,10 @@ static void build_range(int16_t lo, int16_t hi, int16_t top, int16_t bot)
 			uint8_t sp = 0, zy = (uint8_t)(z << 4);
 			while (sp < sm_n && ((sm[sp][2] & 0xF0) < zy || ((sm[sp][2] & 0xF0) == zy && (sm[sp][1] < (uint8_t)y
 			       || (sm[sp][1] == (uint8_t)y && sm[sp][0] < (uint8_t)x0))))) sp++;
+			uint8_t cx = cur_cx, cy = cur_cy;       // сравнения байтов — с копиями (SDCC 4.5)
+			uint8_t hrow = cur_on && z == level && (uint8_t)y == cy;   // курсор клетки в этом ряду
 			for (int16_t x = x0; x <= x1; x++, p += 4, px += 16, py += 8) {
-				uint8_t cx = cur_cx, cy = cur_cy;   // сравнения байтов — с копиями (SDCC 4.5)
-				uint8_t here = cur_on && z == level && (uint8_t)x == cx && (uint8_t)y == cy;
+				uint8_t here = hrow && (uint8_t)x == cx;
 				// на клетке юнит — рамка мигает жёлтым, пустая клетка — красная (Map.cpp:684-696)
 				uint8_t un = here && unit_no(z, (uint8_t)y, (uint8_t)x), cb = 0, cf = 2;
 				if (cur_aim) cb = cf = un ? (uint8_t)(5 + (cur_anim >> 1)) : 4;
