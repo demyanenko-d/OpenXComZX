@@ -112,7 +112,7 @@ static const int8_t wo_y[8] = { 1, 0, -1, -1, -1, 0, 1, 1 };
 // Перерисовать прямоугольник обеих клеток шага (и строку-другую на качание торса); сверху — ещё
 // стрелка над выбранным (y клетки − 7 со смещением шага: всегда между двумя клетками)
 static uint8_t wk_last;                  // кто шёл последним: после шага его спрайт — стоя
-static void walk_paint(void)
+static void walk_paint(uint8_t mid)
 {
 	us_one(wk_u != 0xFF ? wk_u : wk_last);   // спрайт по фазе (bsprite.c): ноги, руки, качание
 	if (wk_u != 0xFF) {
@@ -123,11 +123,22 @@ static void walk_paint(void)
 	int16_t lx = ((int16_t)wk_lx - wk_ly) * 16, dx = ((int16_t)wk_dx - wk_dy) * 16;
 	int16_t ly = ((int16_t)wk_lx + wk_ly) * 8, dy = ((int16_t)wk_dx + wk_dy) * 8;
 	int16_t b = -(int16_t)wk_z * 24;
-	bv_walk_repaint(lx < dx ? lx : dx, (lx > dx ? lx : dx) + TILE_W - 1,
-		(ly < dy ? ly : dy) + b - 8, (ly > dy ? ly : dy) + b + TILE_H + 1);
+	int16_t lo = lx < dx ? lx : dx, hi = (lx > dx ? lx : dx) + TILE_W - 1;
+	int16_t top = (ly < dy ? ly : dy) + b - 8, bot = (ly > dy ? ly : dy) + b + TILE_H + 1;
+	if (mid && bw_mid(lo, hi, top, bot)) return;   // середина шага бойца — вместе с обзором (стрелку
+	bv_walk_repaint(lo, hi, top, bot);             //   переставит такт вида)
 }
 
 static void move_sound(uint8_t ph);
+
+// Шаг бойца игрока: кадр середины пути — отложенным (blight.c bw_mid), вместе с перерисовками обзора
+uint8_t bv_walk_tick_m(void) __banked
+{
+	bw_arm(1);
+	uint8_t r = bv_walk_tick();
+	bw_arm(0);
+	return r;
+}
 
 void bv_walk(uint8_t i, uint8_t lx, uint8_t ly, uint8_t dx, uint8_t dy, uint8_t z, uint8_t d) __banked
 {
@@ -144,11 +155,11 @@ void bv_walk(uint8_t i, uint8_t lx, uint8_t ly, uint8_t dx, uint8_t dy, uint8_t 
 		wk_pend = 0;
 		wk_lx = wk_plx; wk_ly = wk_ply;
 		wk_dx = lx; wk_dy = ly;
-		walk_paint();
+		walk_paint(0);
 	}
 	wk_lx = lx; wk_ly = ly;
 	wk_dx = dx; wk_dy = dy;
-	walk_paint();
+	walk_paint(0);
 	move_sound(0);
 }
 
@@ -157,7 +168,7 @@ void bv_walk_done(void) __banked
 {
 	if (!wk_pend) return;
 	wk_pend = 0;
-	walk_paint();
+	walk_paint(0);
 }
 
 // Фаза раз в 30 мс, кадр — 20 мс; отставшая перерисовка — фазы догоняют время (до трёх за такт).
@@ -222,7 +233,7 @@ uint8_t bv_walk_tick(void) __banked
 			return 2;
 		}
 	}
-	if (n) walk_paint();
+	if (n) walk_paint(r == 1);
 	wk_acc = (uint8_t)a;
 	return r;
 }

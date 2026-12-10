@@ -1,0 +1,35 @@
+# Середина шага бойца (bwalk.c bv_walk_tick_m, blight.c bw_mid / bw_repaint / bw_flush): кадр шага, открывшийся
+# туман и сдвинувшийся свет бойца ночью рисуются одним куском, если объединение не больше суммы площадей.
+# Ночь (poke _lt_world 15), шаг наискось; после него кадр запоминается (shotmark), вид пересобирается целиком
+# («1/2» дважды) — кадр обязан совпасть (shotsame). Отложенный кусок — 0D:3F43..3F4A (после шага — рамка
+# света). Снимок — tmp/shots/bat_midstep/. Запуск: powershell -File tools\run.ps1 -Script tests\bat_midstep.oxs -Headless
+waitmark 1 600
+poke _alien_off 1
+poke _cursor_off 1
+poke _bat_still 1
+poke _lt_world 15
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _ui_request 248
+waitmark 248 900
+wait 150
+pokew _cursor_x 176
+pokew _cursor_y 112
+click L
+wait 150
+pokew _cursor_x 160
+pokew _cursor_y 150
+wait 30
+shot tmp/shots/bat_midstep/00_after.png
+shotmark
+pokew _cursor_x 220
+click L
+wait 30
+click L
+wait 30
+pokew _cursor_x 160
+wait 10
+shotsame
+expect 4E:3880 15
+expect 4E:3881 13
+exit 0

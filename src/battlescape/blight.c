@@ -75,6 +75,17 @@ static uint8_t __at(0xBF35) lt_z;        // lt_map: этаж (#FF — без к�
 void lt_map(uint8_t *dst, const uint8_t *src);
 // Строки круга личного света: [dy][dx + 15] = max(0, 15 − Round(sqrt(dx² + dy²))), dy 0..14 (до #B7D1)
 static uint8_t __at(0xB600) lt_lrow[15 * 31];
+// Отложенная перерисовка середины шага бойца (bw_repaint ниже)
+// Признаки включены только значением DQ_ON: память банка не обнуляется, и при входе в бой в ней мусор
+// (так перерисовки тумана и света копились до первого шага — bat_night)
+#define DQ_ON 0xA5
+static uint8_t __at(0xBF40) dq_arm;      // DQ_ON — идёт такт шага бойца (bv_walk_tick_m)
+static uint8_t __at(0xBF41) dq_mode;     // DQ_ON — копить до bw_flush
+static uint8_t __at(0xBF42) dq_on;       // есть отложенное
+static int16_t __at(0xBF43) dq_lo;
+static int16_t __at(0xBF45) dq_hi;
+static int16_t __at(0xBF47) dq_top;
+static int16_t __at(0xBF49) dq_bot;
 static uint8_t __at(0xBF30) lt_nn;       // lt_add, lt_put: клеток
 static uint8_t __at(0xBF31) lt_j0;       // lt_put: номер первой в ряду
 static uint8_t __at(0xBF32) lt_jmin;     //   первая и последняя сменившиеся
@@ -294,6 +305,7 @@ static void ls_build(uint8_t page, uint8_t sx, uint8_t sy, uint8_t sz);
 
 void lt_build(uint8_t page, uint16_t dep, uint8_t stage) __banked
 {
+	dq_arm = dq_mode = dq_on = 0;           // отложенная перерисовка шага (ниже) — выключена
 	int8_t g = lt_world;
 	if (dep != 0xFFFF) {
 		rtab_t t;
@@ -474,6 +486,47 @@ static void relight(uint8_t x0, uint8_t y0, uint8_t x1, uint8_t y1)
 
 // Сменилось под тенью: перерисовать. Ночью свет бойца после шага меняет тень в круге 15 клеток — больше
 // экрана; нарисованное вне экрана (запас прокрутки) с той стороны забывается, его дорисуют полосы
+// Отложенная перерисовка середины шага бойца (bwalk.c bv_walk_tick_m): на ней подряд шли три куска — кадр
+// шага, открывшийся туман и свет бойца (scr_battle.c see_update), у каждого сборка проходит все клетки
+// заново. Кусок, чьё объединение с отложенным не больше суммы их площадей, сливается с ним; bw_flush рисует
+
+void bw_repaint(int16_t lo, int16_t hi, int16_t top, int16_t bot) __banked
+{
+	if (dq_mode != DQ_ON) { bv_repaint(lo, hi, top, bot); return; }
+	if (dq_on) {
+		int16_t ul = lo < dq_lo ? lo : dq_lo, uh = hi > dq_hi ? hi : dq_hi;
+		int16_t ut = top < dq_top ? top : dq_top, ub = bot > dq_bot ? bot : dq_bot;
+		int32_t a = (int32_t)(uh - ul + 1) * (ub - ut + 1);
+		if (a > (int32_t)(hi - lo + 1) * (bot - top + 1) + (int32_t)(dq_hi - dq_lo + 1) * (dq_bot - dq_top + 1))
+			bv_repaint(dq_lo, dq_hi, dq_top, dq_bot);
+		else { lo = ul; hi = uh; top = ut; bot = ub; }
+	}
+	dq_lo = lo; dq_hi = hi; dq_top = top; dq_bot = bot;
+	dq_on = 1;
+}
+
+void bw_arm(uint8_t on) __banked
+{
+	dq_arm = on ? DQ_ON : 0;
+}
+
+uint8_t bw_mid(int16_t lo, int16_t hi, int16_t top, int16_t bot) __banked
+{
+	if (dq_arm != DQ_ON) return 0;
+	dq_mode = DQ_ON;
+	dq_on = 0;
+	bw_repaint(lo, hi, top, bot);
+	return 1;
+}
+
+void bw_flush(void) __banked
+{
+	dq_mode = 0;
+	if (!dq_on) return;
+	dq_on = 0;
+	bv_repaint(dq_lo, dq_hi, dq_top, dq_bot);
+}
+
 static void lt_paint(int16_t lo, int16_t hi, int16_t top, int16_t bot)
 {
 	if (dl_ok) {
@@ -483,7 +536,7 @@ static void lt_paint(int16_t lo, int16_t hi, int16_t top, int16_t bot)
 		if (top < wt && vy_lo < wt) vy_lo = wt;
 		if (bot > wb && vy_hi > wb) vy_hi = wb;
 	}
-	bv_repaint(lo, hi, top, bot);
+	bw_repaint(lo, hi, top, bot);           // на середине шага бойца — вместе с его кадром (bwalk.c)
 }
 
 static uint8_t em_has(const uint8_t *xs, const uint8_t *ys, uint8_t n, uint8_t x, uint8_t y)

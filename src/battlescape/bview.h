@@ -58,6 +58,14 @@ void bv_aim(uint8_t aim) __banked;           // курсор клетки — п
 void bv_walk(uint8_t i, uint8_t lx, uint8_t ly, uint8_t dx, uint8_t dy, uint8_t z, uint8_t d) __banked;
 // Такт ходьбы: 0 — идёт (или никто), 1 — прошёл середину (числится в новой клетке), 2 — дошёл
 uint8_t bv_walk_tick(void) __banked;
+// Шаг бойца игрока (bwalk.c): как bv_walk_tick, но на середине пути кадр шага откладывается — с ним
+// вместе (bw_repaint) ложатся перерисовки обзора (туман, свет); bw_flush — нарисовать отложенное.
+// Отложенное — blight.c (банк 41, его память): в Win1 и банке 32 места нет
+uint8_t bv_walk_tick_m(void) __banked;
+void bw_arm(uint8_t on) __banked;
+uint8_t bw_mid(int16_t lo, int16_t hi, int16_t top, int16_t bot) __banked;   // 1 — отложено
+void bw_repaint(int16_t lo, int16_t hi, int16_t top, int16_t bot) __banked;
+void bw_flush(void) __banked;
 void bv_walk_done(void) __banked;            // после 2: новый шаг не начат — нарисовать стойку
 uint8_t bv_walking(void) __banked;           // кто идёт (#FF — никто)
 // Для ходьбы (bwalk.c): перерисовать прямоугольник вида (мировые); идущий i — в клетке (x, y)

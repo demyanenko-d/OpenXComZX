@@ -215,7 +215,7 @@ static void see_update(void)
 	r[0] = vx_lo; r[1] = vx_hi; r[2] = vy_lo; r[3] = vy_hi;
 	vis_view(dl_ok ? r : 0);
 	uint8_t n = vis_seen(v, nunits, list, sizeof list);
-	if (vis_fog_rect(r)) bv_repaint(r[0], r[1], r[2], r[3]);
+	if (vis_fog_rect(r)) bw_repaint(r[0], r[1], r[2], r[3]);   // на середине шага — вместе с его кадром
 	if (bt_side == FACTION_PLAYER) {     // выбранный сдвинулся — видят ли его пришельцы
 		aictx_t c;
 		ai_ctx(&c);
@@ -1088,13 +1088,14 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 			else { door_try(&units[i], turn_dir, 1); turn_dir = 0xFF; ui_dirty(0); }
 		} else if (bv_walking() != 0xFF) {   // идёт: фазы считает вид
 			uint8_t i = bv_walking();
-			uint8_t r = bv_walk_tick();
+			uint8_t r = bv_walk_tick_m();
 			if (r == 1) {                    // середина пути: числится в новой клетке
 				unit_t *u = &units[i];
 				u->x = wl_x; u->y = wl_y;
 				ru_put(i);
 				wl_spot = 0;
 				see_update();                // шаг — пересчёт обзора (UnitWalkBState)
+				bw_flush();                  // кадр середины шага и открытое обзором — разом
 			} else if (r == 2) {             // следующий шаг — в том же такте, без кадра стойки
 				aictx_t c;                   // бесконтактная граната рядом — взрыв, путь обрывается
 				ai_ctx(&c);                  //   (UnitWalkBState.cpp:204-208; bproj.c, банк 42)
