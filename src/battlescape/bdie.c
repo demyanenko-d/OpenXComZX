@@ -30,6 +30,7 @@
 #include "sfx.h"
 #include "text.h"
 #include "str_ids.h"
+#include "mapgen.h"
 
 extern volatile uint16_t frames;         // crt0.s: кадры по 20 мс
 extern uint8_t hid_on;                   // scr_battle.c: вместо карты — «Hidden Movement»
@@ -152,6 +153,18 @@ void ba_kill(uint8_t page, uint8_t i, uint8_t n, uint8_t type) __banked
 		r.sheet = v.sheet;
 		r.pad[0] = r.pad[1] = 0;
 		far_write(FAR(page + 1, TL_RUNITS) + (uint16_t)i * sizeof r, &r, sizeof r);
+	}
+	if (v.faction == FACTION_HOSTILE) {          // UnitDieBState.cpp:101-112: узлы рядом (distanceSq < 4) —
+		far_t np;                                //   TYPE_DANGEROUS, патруль туда не идёт (bthink.c)
+		uint16_t nn = mapgen_nodes(&np);
+		for (uint16_t k = 0; k < nn; k++) {
+			uint8_t b[4];                        // x, y, z, type (bnode_t)
+			far_t at = np + (uint32_t)k * sizeof(bnode_t);
+			far_read(at, b, 4);
+			if (b[0] == 0xFF) continue;          // пустышка
+			int16_t dx = (int16_t)b[0] - v.x, dy = (int16_t)b[1] - v.y, dz = (int16_t)b[2] - v.z;
+			if (dx * dx + dy * dy + dz * dz < 4) { b[3] |= NT_DANGEROUS; far_write(at + 3, b + 3, 1); }
+		}
 	}
 	if (v.type == 0xFFFF && (v.hp || type == 0) && ba_dq_n < MAX_UNITS)   // боец X-COM: getOriginalFaction
 		dq[ba_dq_n++] = i | (v.hp ? 0 : DQ_DIED);

@@ -33,6 +33,7 @@ typedef struct {
 	uint16_t link[5];          // номера связанных узлов; #FF00 | v — особые (255 нет, 251..254 — край)
 } bnode_t;
 #define NODE_MAX   800         // в странице по 20 байт
+#define NT_DANGEROUS 0x04      // Node::TYPE_DANGEROUS: рядом погиб пришелец — патруль не идёт (bdie.c)
 uint16_t mapgen_nodes(far_t *where) __banked;
 uint16_t mapgen_sy(void) __banked;
 uint8_t mapgen_sz(void) __banked;

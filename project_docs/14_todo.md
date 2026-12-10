@@ -177,7 +177,8 @@ AVAILABLE» y 24 h 9 стирала верх заголовка на 32), каж
   падающий боец виден и в «Hidden Movement» (setUnitDying). Тесты `bat_die`, `bat_xdie`.
   - [ ] deathFrames > 3 (зомби UFO, 18 кадров — превращение в хриссалида) — у нас не больше 3.
   - [x] Крик гибели (playDeathSound, 2026-12-05). [x] Окна «боец без сознания» / «умер от ран» (InfoboxOKState
-    в UnitDieBState::think; 2026-12-10, bdie.c ba_msg, тест bat_wound). [ ] Узлы TYPE_DANGEROUS у гибели пришельца.
+    в UnitDieBState::think; 2026-12-10, bdie.c ba_msg, тест bat_wound). [x] Узлы TYPE_DANGEROUS у гибели пришельца (2026-12-10: bdie.c — узлы
+    с distanceSq < 4, патруль bthink.c их не выбирает; после загрузки боя пометки нет — узлы из карты).
   - [ ] Выстрел прячет курсор клетки (primaryAction: setCursorType(CT_NONE)) — у нас прицел
     остаётся на цели и закрывает падение; выбранный погибший (стрелка над ним) снимается не сразу
     (UnitDieBState: setSelectedUnit(0)).

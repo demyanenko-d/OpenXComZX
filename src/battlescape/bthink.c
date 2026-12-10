@@ -145,7 +145,7 @@ static uint8_t patrol(th_t *t, uint8_t *path, uint8_t max)
 			if (to == 0xFFFF) to = rng_range(0, nn - 1);
 		}
 		far_read(np + (uint32_t)to * sizeof b, &b, sizeof b);
-		if (b.x != 0xFF && b.z == u->z) {
+		if (b.x != 0xFF && b.z == u->z && !(b.type & NT_DANGEROUS)) {   // getPatrolNode :1318
 			pf_req_t r;
 			r.cells = c->cells; r.sx = c->sx; r.sy = c->sy; r.z = u->z; r.sz = c->sz;
 			r.fx = u->x; r.fy = u->y; r.tx = b.x; r.ty = b.y;
