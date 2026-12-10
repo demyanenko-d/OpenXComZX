@@ -733,6 +733,15 @@ void bv_tick(uint8_t s) __banked
 	arrow_tick();                        // стрелка над выбранным — после шага и прокрутки
 }
 
+// Выстрел и бросок (BattlescapeGame::primaryAction: setCursorType(CT_NONE)): курсор клетки — долой, пока
+// идут пуля, вспышка и падение (они без такта вида); следующий такт вернёт его под мышь
+void bv_cur_off(void) __banked
+{
+	if (!cur_on) return;
+	cur_on = 0;
+	cell_repaint(cur_cx, cur_cy, level);
+}
+
 void bv_aim(uint8_t aim) __banked
 {
 	cur_aim = aim;

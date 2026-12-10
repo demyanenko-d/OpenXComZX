@@ -280,6 +280,7 @@ uint16_t ba_fire(bafire_t *q) __banked
 	// cameraPosition (BattlescapeGame::primaryAction :1515): камера пойдёт за снарядом, потом вернётся
 	// (ProjectileFlyBState::think :464-475; у ИИ и огня в ответ — нет, cameraPosition.z = -1)
 	fx_cam(cam ? FC_SAVE : FC_DROP);
+	bv_cur_off();                            // CT_NONE на время действия (primaryAction :1505)
 	if (a->action == BA_THROW) {
 		uint16_t r = throw_it(q, &u, bi, &b, &w);
 		fx_cam(FC_BACK);
