@@ -691,7 +691,7 @@ void vis_free(void) __banked
 
 uint8_t vis_build(far_t cells, uint8_t sx, uint8_t sy, uint8_t sz, uint8_t page) __banked
 {
-	uint8_t fl[256], bw[256], row[VM_MAXW * 4], out[VM_MAXW];   // строка поля — до 80 клеток
+	uint8_t pm[256], row[VM_MAXW * 4], out[VM_MAXW];   // строка поля — до 80 клеток
 	vis_free();
 	uint16_t total = (uint16_t)sx * sy * sz;
 	vm_np = (uint8_t)((total + 16383) >> 14);
@@ -711,17 +711,25 @@ uint8_t vis_build(far_t cells, uint8_t sx, uint8_t sy, uint8_t sz, uint8_t page)
 	fog_all = 1;
 	bb_on = 0;
 	vis_view(0);
-	far_read(FAR(page, PF_FLAGS), fl, 256);
-	far_read(FAR(page + 1, TL_BIGW), bw, 256);
+	// Свойства части одним байтом (как cell_mask): бит 0 — держит обзор, бит 1 — пол глухой или держит
+	// обзор, старшая тетрада — большая стена; у пустой части (0) — 0. Маска клетки — четыре чтения:
+	// копирование свойств и вызов на клетку стоили ~64 кадра на входе в бой (32000 клеток, 2026-12-10)
+	far_read(FAR(page, PF_FLAGS), pm, 256);
+	far_read(FAR(page + 1, TL_BIGW), row, 256);
+	for (uint16_t k = 0; k < 256; k++) {
+		uint8_t v = pm[k];
+		pm[k] = (uint8_t)((v & 2 ? 1 : 0) | ((v & 2) || !(v & 1) ? 2 : 0) | (row[k] << 4));
+	}
+	pm[0] = 0;
 	uint16_t i = 0;
 	for (uint8_t z = 0; z < sz; z++)
 		for (uint8_t y = 0; y < sy; y++, i += sx) {
 			far_read(cells + (uint32_t)i * 4, row, (uint16_t)sx * 4);
-			for (uint8_t x = 0; x < sx; x++) {
-				const uint8_t *c = row + x * 4;
-				uint8_t f4[4], b4[4];
-				for (uint8_t k = 0; k < 4; k++) { f4[k] = fl[c[k]]; b4[k] = bw[c[k]]; }
-				out[x] = cell_mask(c, f4, b4);
+			const uint8_t *c = row;
+			for (uint8_t x = 0; x < sx; x++, c += 4) {
+				uint8_t o = pm[c[3]];
+				out[x] = (uint8_t)((pm[c[1]] & 1) | ((pm[c[2]] & 1) << 1) | ((o & 1) << 2) | (o & 0xF0)
+				                   | ((pm[c[0]] & 2) << 2));
 			}
 			far_write(FAR(vm_page, 0) + i, out, sx);   // far_t + смещение переходит через страницы
 		}

@@ -38,6 +38,9 @@ typedef struct {
 	uint16_t use_clock;
 	uint8_t idx_page, nslots;
 	uint8_t grow;                   // 1 — после sdres_flush: слоты дозаводить по одному на промах
+	uint16_t id_lo[NPACKS], id_hi[NPACKS];   // номера ресурсов пакета: меньший и больший (поиск — мимо чужих)
+	uint16_t c_id;                  // последняя найденная запись каталога (sdres_size и следом sdres_load)
+	uint8_t c_p, c_e[16];
 } sdst_t;
 static sdst_t __at(0xBB00) S;
 #define pk        S.pk
@@ -93,6 +96,12 @@ static uint8_t packs_open(void)
 		if (fat_read(&pk[p], 16, idx + 16, (uint32_t)n * 16)) continue;
 		pk_n[p] = n;
 		idx_off[p] = (uint16_t)(idx_pos >> 4);   // в записях по 16 байт
+		S.id_lo[p] = 0xFFFF;                     // id_hi — 0 после memset
+		for (uint16_t i = 0; i < n; i++) {       // разброс номеров — для поиска (cat_find)
+			uint16_t v = far_word(idx + 16 + (uint32_t)i * 16);
+			if (v < S.id_lo[p]) S.id_lo[p] = v;
+			if (v > S.id_hi[p]) S.id_hi[p] = v;
+		}
 		idx_pos += 16 + (uint32_t)n * 16;
 		any = 1;
 		dbg_puts("sd: ");
@@ -121,21 +130,48 @@ void sdres_flush(void) __banked
 	grow = 1;
 }
 
+// Запись каталога ресурса id (16 байт в e), пакет — в *pp; 0 — нет. Адрес записи растёт сложением и
+// читается только номер: прежний перебор (16 байт и 32-битное умножение на запись) по каталогам всех
+// пакетов стоил больше десятка кадров на ресурс — вход в бой искал их десятки раз (2026-12-10)
+static uint8_t cat_find(uint16_t id, uint8_t *e, uint8_t *pp)
+{
+	if (!sd_state) sd_state = packs_open() ? 1 : 2;
+	if (sd_state != 1 || !id) return 0;
+	const uint16_t want = id;   // сравнение с параметром SDCC 4.5 портит (CLAUDE.md)
+	if (S.c_id == want) { memcpy(e, S.c_e, 16); *pp = S.c_p; return 1; }
+	for (uint8_t p = 0; p < NPACKS; p++) {
+		if (want < S.id_lo[p] || want > S.id_hi[p]) continue;
+		far_t a = FAR(idx_page, 0) + ((uint32_t)idx_off[p] + 1) * 16;
+		for (uint16_t i = pk_n[p]; i; i--, a += 16) {
+			if (far_word(a) != want) continue;
+			far_read(a, e, 16);
+			*pp = p;
+			S.c_id = want; S.c_p = p; memcpy(S.c_e, e, 16);
+			return 1;
+		}
+	}
+	return 0;
+}
+
+static void ent_res(const uint8_t *e, res_t *r, far_t phys, uint32_t size)
+{
+	r->type = e[2];
+	r->phys = phys;
+	r->size = size;
+	r->a = e[10] | (e[11] << 8);
+	r->b = e[12] | (e[13] << 8);
+	r->c = e[14] | (e[15] << 8);
+}
+
+#define ENT_OFF(e)  ((uint32_t)((e)[4] | ((e)[5] << 8)) << 9)
+#define ENT_SIZE(e) ((e)[6] | ((uint32_t)(e)[7] << 8) | ((uint32_t)(e)[8] << 16) | ((uint32_t)(e)[9] << 24))
+
 // Размер ресурса, не загружая его: нужно, чтобы выделить под него страницы (sdres_load).
 // 0 — ресурса нет.
 uint32_t sdres_size(uint16_t id) __banked
 {
-	uint8_t e[16];
-	const uint16_t want = id;   // сравнение байта с параметром SDCC 4.5 портит (CLAUDE.md)
-	if (!sd_state) sd_state = packs_open() ? 1 : 2;
-	if (sd_state != 1 || !id) return 0;
-	for (uint8_t p = 0; p < NPACKS; p++)
-		for (uint16_t i = 0; i < pk_n[p]; i++) {
-			far_read(FAR(idx_page, 0) + ((uint32_t)idx_off[p] + 1 + i) * 16, e, 16);
-			if ((e[0] | (e[1] << 8)) != want) continue;
-			return e[6] | ((uint32_t)e[7] << 8) | ((uint32_t)e[8] << 16) | ((uint32_t)e[9] << 24);
-		}
-	return 0;
+	uint8_t e[16], p;
+	return cat_find(id, e, &p) ? ENT_SIZE(e) : 0;
 }
 
 // Ресурс целиком в свои страницы, минуя кэш слотов: наборы тайлов миссии занимают десятки
@@ -143,72 +179,48 @@ uint32_t sdres_size(uint16_t id) __banked
 // page — первая из них; возвращает 1 и заполняет r, как sdres_find.
 uint8_t sdres_load(uint16_t id, uint8_t page, res_t *r) __banked
 {
-	uint8_t e[16];
-	if (!sd_state) sd_state = packs_open() ? 1 : 2;
-	if (sd_state != 1 || !id) return 0;
-	for (uint8_t p = 0; p < NPACKS; p++)
-		for (uint16_t i = 0; i < pk_n[p]; i++) {
-			far_read(FAR(idx_page, 0) + ((uint32_t)idx_off[p] + 1 + i) * 16, e, 16);
-			if ((e[0] | (e[1] << 8)) != id) continue;
-			uint32_t off = (uint32_t)(e[4] | (e[5] << 8)) << 9;
-			uint32_t size = e[6] | ((uint32_t)e[7] << 8) | ((uint32_t)e[8] << 16) | ((uint32_t)e[9] << 24);
-			mus_fill();                  // долгое чтение: кольцо музыки не должно опустеть
-			if (fat_read(&pk[p], off, FAR(page, 0), size)) return 0;
-			mus_fill();
-			r->type = e[2];
-			r->phys = FAR(page, 0);
-			r->size = size;
-			r->a = e[10] | (e[11] << 8);
-			r->b = e[12] | (e[13] << 8);
-			r->c = e[14] | (e[15] << 8);
-			return 1;
-		}
-	return 0;
+	uint8_t e[16], p;
+	if (!cat_find(id, e, &p)) return 0;
+	uint32_t size = ENT_SIZE(e);
+	mus_fill();                          // долгое чтение: кольцо музыки не должно опустеть
+	if (fat_read(&pk[p], ENT_OFF(e), FAR(page, 0), size)) return 0;
+	mus_fill();
+	ent_res(e, r, FAR(page, 0), size);
+	return 1;
 }
 
 uint8_t sdres_find(uint16_t id, res_t *r) __banked
 {
-	uint8_t e[16];
+	uint8_t e[16], p;
 	if (!sd_state) sd_state = packs_open() ? 1 : 2;
 	if (sd_state != 1 || !id) return 0;
 	if (!nslots && !slots_open()) return 0;
 	use_clock++;
 	for (uint8_t s = 0; s < nslots; s++)
 		if (slot_id[s] == id) { slot_use[s] = use_clock; *r = slot_res[s]; return 1; }
-	for (uint8_t p = 0; p < NPACKS; p++)
-		for (uint16_t i = 0; i < pk_n[p]; i++) {
-			far_read(FAR(idx_page, 0) + ((uint32_t)idx_off[p] + 1 + i) * 16, e, 16);
-			if ((e[0] | (e[1] << 8)) != id) continue;
-			uint32_t off = (uint32_t)(e[4] | (e[5] << 8)) << 9;
-			uint32_t size = e[6] | ((uint32_t)e[7] << 8) | ((uint32_t)e[8] << 16) | ((uint32_t)e[9] << 24);
-			if (size > (uint32_t)SLOT_PAGES * 16384) return 0;
-			uint8_t s = 0;                   // слот: пустой или давно не запрошенный
-			for (uint8_t k = 1; k < nslots; k++)
-				if (!slot_id[s]) break;
-				else if (!slot_id[k] || (uint16_t)(use_clock - slot_use[k]) > (uint16_t)(use_clock - slot_use[s])) s = k;
-			// Свободных нет — после sdres_flush сперва ещё слот, если пул даст: лениво, по одному
-			// на промах, иначе запрос в загрузке боя забирал бы страницы, нужные листам пришельцев
-			if (slot_id[s] && grow) {
-				uint8_t pg = pg_alloc(SLOT_PAGES, SLOT_PAGES);
-				if (pg != PG_NONE) { slot_page[nslots] = pg; s = nslots++; }
-				grow = nslots < NSLOTS;
-			}
-			slot_id[s] = 0;
-			mus_fill();                  // долгое чтение: кольцо не должно опустеть (20 §8.2)
-			if (fat_read(&pk[p], off, FAR(slot_page[s], 0), size)) return 0;
-			mus_fill();
-			r->type = e[2];
-			r->phys = FAR(slot_page[s], 0);
-			r->size = size;
-			r->a = e[10] | (e[11] << 8);
-			r->b = e[12] | (e[13] << 8);
-			r->c = e[14] | (e[15] << 8);
-			slot_id[s] = id;
-			slot_use[s] = use_clock;
-			slot_res[s] = *r;
-			return 1;
-		}
-	return 0;
+	if (!cat_find(id, e, &p)) return 0;
+	uint32_t size = ENT_SIZE(e);
+	if (size > (uint32_t)SLOT_PAGES * 16384) return 0;
+	uint8_t s = 0;                           // слот: пустой или давно не запрошенный
+	for (uint8_t k = 1; k < nslots; k++)
+		if (!slot_id[s]) break;
+		else if (!slot_id[k] || (uint16_t)(use_clock - slot_use[k]) > (uint16_t)(use_clock - slot_use[s])) s = k;
+	// Свободных нет — после sdres_flush сперва ещё слот, если пул даст: лениво, по одному
+	// на промах, иначе запрос в загрузке боя забирал бы страницы, нужные листам пришельцев
+	if (slot_id[s] && grow) {
+		uint8_t pg = pg_alloc(SLOT_PAGES, SLOT_PAGES);
+		if (pg != PG_NONE) { slot_page[nslots] = pg; s = nslots++; }
+		grow = nslots < NSLOTS;
+	}
+	slot_id[s] = 0;
+	mus_fill();                              // долгое чтение: кольцо не должно опустеть (20 §8.2)
+	if (fat_read(&pk[p], ENT_OFF(e), FAR(slot_page[s], 0), size)) return 0;
+	mus_fill();
+	ent_res(e, r, FAR(slot_page[s], 0), size);
+	slot_id[s] = id;
+	slot_use[s] = use_clock;
+	slot_res[s] = *r;
+	return 1;
 }
 
 // GEO.PAK вшит в SPG (страницы pack_page[GEO_PACK]..), но в бою не нужен: бой берёт его страницы под

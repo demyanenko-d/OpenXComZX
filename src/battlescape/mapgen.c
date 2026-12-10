@@ -887,16 +887,21 @@ void mapgen_craft(uint8_t *x, uint8_t *y, uint8_t *w, uint8_t *l, uint8_t *base)
 // память, которой потом не хватает кораблю и НЛО.
 void mapgen_used(uint8_t *mask) __banked
 {
-	memset(mask, 0, 32);
+	// отметки по номеру части, в биты — в конце: сдвиг на переменное число бит на каждый байт карты
+	// (у SDCC — цикл) стоил ~14 кадров на входе в бой (2026-12-10)
+	uint8_t seen[256], row[80 * 4];
+	memset(seen, 0, sizeof seen);
 	for (uint8_t z = 0; z < G.sz; z++)
 		for (uint16_t y = 0; y < G.sy; y++) {
-			uint8_t row[80 * 4];
 			uint16_t len = G.sx * 4;
 			if (len > sizeof row) len = sizeof row;
 			far_read(G.cells + ((uint32_t)(z * G.sy + y) * G.sx) * 4, row, len);
-			for (uint16_t x = 0; x < len; x++)
-				if (row[x]) mask[row[x] >> 3] |= (uint8_t)(1 << (row[x] & 7));
+			const uint8_t *p = row;
+			for (uint16_t x = len; x; x--) seen[*p++] = 1;
 		}
+	memset(mask, 0, 32);
+	for (uint16_t k = 1; k < 256; k++)
+		if (seen[k]) mask[k >> 3] |= (uint8_t)(1 << (k & 7));
 }
 
 uint16_t mapgen_sx(void) __banked { return G.sx; }
