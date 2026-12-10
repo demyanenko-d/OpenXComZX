@@ -392,7 +392,7 @@ namespace OxzConv
 			if (sets.Count == 0) return;
 			var pak = new PakWriter(Game);
 			// пакет вшивается в SPG одной страницей: блоб с запасом под заголовок и каталог пакета
-			var blob = SoundFx.EncodeAll(sets, 15 * 1024, out int maxF, out int nSnd);
+			var blob = SoundFx.EncodeAll(sets, 47 * 1024, out int maxF, out int nSnd);
 			pak.Add(ids.Id("SFX"), ResType.Blob, blob, SoundFx.SetNames.Length);
 			pak.Add(ids.Id("SFXCONST"), ResType.Blob, consts.Select(c => (byte)(c < 0 || c > 254 ? 255 : c)).ToArray(), consts.Length);
 			var r = pak.Write(Path.Combine(OutDir, "SFX.PAK"));
@@ -402,10 +402,11 @@ namespace OxzConv
 			Directory.CreateDirectory(pdir);
 			foreach (var kv in sets)
 			{
-				var sounds = kv.Value.Select(p => SoundFx.Analyse(p).Take(maxF).ToList()).ToList();
+				var voiced = kv.Value.Select(p => SoundFx.AnalyseX(p).Select(v => v.Take(maxF).ToList()).Where(v => v.Count > 0).ToList()).ToList();
+				var sounds = voiced.Select(v => v.Count > 0 ? v[0] : new List<(int vol, bool tone, bool noise, int tp, int np)>()).ToList();
 				string name = "SFX_" + kv.Key.Replace(".CAT", "");
-				for (int i = 0; i < sounds.Count; i++)
-					if (sounds[i].Count > 0) SoundFx.Preview(Path.Combine(pdir, $"{name}_{i:D3}.wav"), sounds[i]);
+				for (int i = 0; i < voiced.Count; i++)
+					if (voiced[i].Count > 0) SoundFx.PreviewV(Path.Combine(pdir, $"{name}_{i:D3}.wav"), voiced[i]);
 				for (int i = 0; i < kv.Value.Count; i++)          // оригинал рядом — сравнивать на слух
 					if (kv.Value[i] != null) SoundFx.PreviewPcm(Path.Combine(pdir, $"{name}_{i:D3}_orig.wav"), kv.Value[i]);
 				File.WriteAllLines(Path.Combine(pdir, name + ".txt"), sounds.Select((sd, i) => $"{i,3} {sd.Count,3}: " + string.Join(" ", sd.Take(16).Select(q => $"{q.vol}{(q.tone ? "T" + q.tp : "")}{(q.noise ? "N" + q.np : "")}"))));

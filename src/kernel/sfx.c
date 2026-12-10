@@ -14,7 +14,7 @@
 #include "tsconf.h"
 
 // Переменные прерывания (Win0, область _MUSIC: писать их могут только ядро и банк 12)
-extern uint8_t sfx_ch[9];
+extern uint8_t sfx_ch[12];               // по каналу: адрес в Win3 (2), осталось кадров, страница
 extern uint8_t sfx_act, sfx_page, sfx_sel, sfx_shared;
 
 // Память банка 12 за состоянием музыки (music.c mus_t с #BF00 — меньше #F0 байт): глубина боя и
@@ -62,26 +62,40 @@ void sfx_play(uint8_t set, int16_t id) __banked
 	if (!so || (uint16_t)id >= far_byte(r.phys + so)) return;
 	uint16_t o = far_word(r.phys + so + 1 + (uint16_t)id * 2);
 	if (!o) return;
-	uint8_t n = far_byte(r.phys + o);
-	uint16_t at = 0xC000 + FAR_OFFS(r.phys) + o + 1;
-	// канал: общий AY — только C; иначе по панораме, если он свободен; затем свободный, а нет — тот,
-	// которому осталось меньше всех
-	uint8_t k = 2;
-	if (!sfx_shared) {
-		if (want < 3 && !(sfx_act & (1 << want))) k = want;
+	// звук — голоса (SoundFx.cs: u8 голосов; голос — u8 кадров и кадры), каждый — на свой канал: первый — по
+	// панораме, если свободен, иначе свободный или тот, которому осталось меньше всех; общий AY — только
+	// канал C и только первый голос
+	far_t v = r.phys + o;
+	uint8_t nv = far_byte(v++), taken = 0;
+	for (uint8_t i = 0; i < nv; i++) {
+		uint8_t n = far_byte(v);
+		far_t d = v + 1;
+		v = d + (uint16_t)n * 3;
+		uint8_t k = 2;
+		if (sfx_shared) { if (i) break; }
 		else {
-			uint8_t best = 0xFF;
-			for (uint8_t c = 0; c < 3; c++) {
-				uint8_t left = (sfx_act & (1 << c)) ? sfx_ch[c * 3 + 2] : 0;
-				if (left < best) { best = left; k = c; }
+			k = 0xFF;
+			if (!i && want < 3 && !(sfx_act & (1 << want))) k = want;
+			else {
+				uint8_t best = 0xFF;
+				for (uint8_t c = 0; c < 3; c++) {
+					if (taken & (1 << c)) continue;
+					uint8_t left = (sfx_act & (1 << c)) ? sfx_ch[c * 4 + 2] : 0;
+					if (left < best) { best = left; k = c; }
+				}
 			}
+			if (k == 0xFF) break;
 		}
-	}
-	__critical {
-		sfx_ch[k * 3] = (uint8_t)at;
-		sfx_ch[k * 3 + 1] = (uint8_t)(at >> 8);
-		sfx_ch[k * 3 + 2] = n;
-		sfx_act |= (uint8_t)(1 << k);
+		taken |= (uint8_t)(1 << k);
+		uint16_t at = 0xC000 | FAR_OFFS(d);
+		uint8_t pg = FAR_PAGE(d);
+		__critical {
+			sfx_ch[k * 4] = (uint8_t)at;
+			sfx_ch[k * 4 + 1] = (uint8_t)(at >> 8);
+			sfx_ch[k * 4 + 2] = n;
+			sfx_ch[k * 4 + 3] = pg;
+			sfx_act |= (uint8_t)(1 << k);
+		}
 	}
 }
 

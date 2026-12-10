@@ -4,6 +4,8 @@
 ;; канал, адрес кадров в Win3 и число кадров). Страницу эффектов прерывание ставит в Win3 через
 ;; фактическую теневую win3_real (как спрайт курсора, input.s cur_spr) и возвращает прежнюю.
 ;;
+; Звук — до трёх голосов, каждый — свой канал со своим потоком (sfx.c); поток может идти через
+;; границу страниц пакета (sx_rd).
 ;; Кадр: b0 = громкость (0-3) | тон (4) | шум (5) | биты 8-9 периода тона (6-7); b1 = биты 0-7 тона;
 ;; b2 = период шума (0-4) | биты 10-11 тона (5-6).
 ;; Чип и каналы выбирает sfx.c по режиму звука: байт выбора чипа _sfx_sel; _sfx_shared = 1 — AY общий
@@ -29,10 +31,6 @@ sfx_isr::
 	ret	z
 	ld	a, (win3_real)
 	ld	(sfx_w3), a
-	ld	a, (_sfx_page)
-	ld	(win3_real), a		; раньше порта: прерывание курсора вернёт уже эту
-	ld	bc, #PAGE3_PORT
-	out	(c), a
 	ld	a, (_sfx_sel)
 	ld	bc, #0xFFFD
 	out	(c), a
@@ -61,23 +59,29 @@ sx_loop:
 	ld	a, (_sfx_act)
 	and	a, b
 	jp	z, sx_next
-	ld	e, (hl)			; адрес кадров и сколько осталось
+	ld	e, (hl)			; адрес кадров, сколько осталось, страница канала
 	inc	hl
 	ld	d, (hl)
 	inc	hl
 	ld	a, (hl)
 	or	a
-	jr	z, sx_stop
+	jp	z, sx_stop
 	dec	(hl)
-	ld	a, (de)
+	inc	hl
+	ld	a, (hl)
+	ld	(sfx_pg), a
+	ld	(win3_real), a		; раньше порта: прерывание курсора вернёт уже эту
+	ld	bc, #PAGE3_PORT
+	out	(c), a
+	call	sx_rd
 	ld	(sfx_b0), a
-	inc	de
-	ld	a, (de)
+	call	sx_rd
 	ld	(sfx_b1), a
-	inc	de
-	ld	a, (de)
+	call	sx_rd
 	ld	(sfx_b2), a
-	inc	de
+	ld	a, (sfx_pg)		; страница — могла смениться на стыке
+	ld	(hl), a
+	dec	hl
 	dec	hl
 	ld	(hl), d
 	dec	hl
@@ -149,6 +153,7 @@ sx_next:
 	inc	hl
 	inc	hl
 	inc	hl
+	inc	hl
 	ld	a, (sfx_k)
 	inc	a
 	cp	a, #3
@@ -162,6 +167,25 @@ sx_next:
 	out	(c), a
 	ret
 
+;; Байт потока кадров канала: A = (DE), DE + 1; на стыке #FFFF -> #0000 — следующая страница с #C000
+;; (звук идёт через границу страниц пакета). Портит BC
+sx_rd:
+	ld	a, (de)
+	inc	de
+	push	af
+	ld	a, d
+	or	a, a
+	jr	nz, 1$
+	ld	d, #0xC0
+	ld	a, (sfx_pg)
+	inc	a
+	ld	(sfx_pg), a
+	ld	(win3_real), a
+	ld	bc, #PAGE3_PORT
+	out	(c), a
+1$:	pop	af
+	ret
+
 ;; Регистр D чипа (выбран байтом _sfx_sel) = A. Портит BC
 ayw:
 	ld	bc, #0xFFFD
@@ -171,9 +195,9 @@ ayw:
 	ret
 
 	.area	_MUSIC			; после переменных музыки (music_s.s): пишут только ядро и банк 12
-_sfx_ch::	.ds	9		; каналы 0-2: адрес кадров в Win3 (2), осталось кадров (1)
+_sfx_ch::	.ds	12		; каналы 0-2: адрес кадров в Win3 (2), осталось кадров (1), страница (1)
 _sfx_act::	.ds	1		; биты каналов, которые играют
-_sfx_page::	.ds	1		; страница эффектов (пакет SFX.PAK)
+_sfx_page::	.ds	1		; первая страница эффектов (пакет SFX.PAK; 0 — нет)
 _sfx_sel::	.ds	1		; байт выбора чипа (#FFFD)
 _sfx_shared::	.ds	1		; 1 — AY общий с музыкой (только канал C)
 sfx_w3:		.ds	1
@@ -183,3 +207,4 @@ sfx_m:		.ds	1
 sfx_b0:		.ds	1
 sfx_b1:		.ds	1
 sfx_b2:		.ds	1
+sfx_pg:		.ds	1		; страница канала, который читается

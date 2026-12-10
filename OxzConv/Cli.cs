@@ -21,6 +21,8 @@ namespace OxzConv
 			{
 				if (args.Length >= 2 && args[0] == "dump")
 					return Dump.Run(args[1], args.Length > 2 ? args[2] : null, args.Length > 3 ? int.Parse(args[3]) : 5, Console.WriteLine);
+				if (args.Length >= 3 && args[0] == "sfxeval")      // стенд сравнения разборов звуков (SfxEval.cs)
+					return SfxEval.Run(args[1], args[2]);
 				if (args.Length >= 1 && args[0] == "headers")
 				{
 					if (args.Length < 2) { Console.Error.WriteLine("usage: OxzConv headers <dir>"); return 2; }
