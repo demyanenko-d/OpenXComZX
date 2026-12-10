@@ -125,10 +125,10 @@ waitmark 254 900
 wait 100
 shot tmp/shots/bat_obj/2_debriefing.png
 peek EE:3800 20
-# ds[0] — STR_ALIENS_KILLED (49) 24; ds[2] — строка цели (#42C: номер растёт с реестром строк движка) 1, 750; навигации (targetType 3 — цель) в
+# ds[0] — STR_ALIENS_KILLED (49) 20 (с 2026-12-10 раса под водой — _UNDERWATER, было 24); ds[2] — строка цели (#42C: номер растёт с реестром строк движка) 1, 750; навигации (targetType 3 — цель) в
 # трофеях нет (nonRecoverType)
 expect EE:3800 49
-expect EE:3802 24
+expect EE:3802 20
 expectw EE:380A 1068
 expect EE:380C 1
 expectw EE:380D 750

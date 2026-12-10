@@ -25,6 +25,7 @@
 #include "deploy.h"
 #include "bsprite.h"
 #include "str_ids.h"
+#include "sfx.h"
 
 // Node::nodeRank (REF/OpenXcom/src/Savegame/Node.cpp:57): в каком порядке ранг пришельца ищет ранги
 // узлов; 0 — разведчик (снаружи НЛО) — запасной у всех
@@ -255,6 +256,7 @@ uint8_t aliens_deploy(const adreq_t *r, uint8_t nsold, uint8_t sx, uint8_t sy) _
 	if (rtab_open(RES_RULE_ALIENRACES, &t) && race < t.n) {
 		r_alienRaces_t rr;
 		rtab_get(&t, race, &rr);
+		if (bat_depth() && rr.underwater < t.n) rtab_get(&t, rr.underwater, &rr);   // под водой — _UNDERWATER (:1053)
 		nm = rr.members.n > 8 ? 8 : rr.members.n;
 		if (nm) rtab_tail(&t, rr.members.off, members, (uint16_t)nm * 2);
 	}

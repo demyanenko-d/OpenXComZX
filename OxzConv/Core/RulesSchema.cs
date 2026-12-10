@@ -229,7 +229,13 @@ namespace OxzConv
 			t.Add(new TableSchema
 			{
 				Name = "alienRaces", Key = "id", Comment = "расы: члены по рангам 0..7",
-				Fields = { Name("id"), F("members", "refs:units") },
+				Fields =
+				{
+					Name("id"), F("members", "refs:units"),
+					// BattlescapeGenerator.cpp:1053-1056: бой под водой — раса id + _UNDERWATER (TFTD: свои террористы)
+					Fn("underwater", "u16", (e, k, rs) => { if (k.EndsWith("_UNDERWATER")) return 0xFFFF; int i = rs.Find("alienRaces", k + "_UNDERWATER"); return i < 0 ? 0xFFFF : i; },
+						"раса для боя под водой (id + _UNDERWATER), #FFFF — та же"),
+				},
 			});
 
 			t.Add(new TableSchema

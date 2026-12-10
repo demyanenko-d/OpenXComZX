@@ -1792,6 +1792,9 @@ OpenXcom эта часть — 34.9 тыс. строк C++, 04 §1).
 хранит `sfx_depth` в памяти банка 12 (`#BFF0`), читает `bat_depth()`. Что от неё зависит:
 
 - набор звуков боя — `BATTLE2.CAT` под водой, `BATTLE.CAT` на суше (11 «Эффекты»);
+- раса пришельцев под водой — `id + _UNDERWATER` (`BattlescapeGenerator.cpp:1053-1056`): у TFTD свои
+  террористы (у акватоидов — галлюциноиды вместо кальцинитов); конвертер — поле `underwater` таблицы
+  `alienRaces`, `deploy.c` берёт его при `bat_depth()` > 0;
 - частицы пуль — `UnderwaterProjectiles` (ресурс `BULLETS2`) вместо `Projectiles` (`Map.cpp:160-167`,
   `bfx.c fx_build`);
 - облака взрыва X1.PCK — на `EXPLODE_FRAMES` (8) раньше: подводные белые (`ExplosionBState.cpp:103-111`);
