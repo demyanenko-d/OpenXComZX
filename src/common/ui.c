@@ -1164,6 +1164,9 @@ void ui_run(uint8_t first_screen) __banked
 		if (scr_event(cur, EVT_TICK, 0)) redraw_dyn();
 		redraw_dirty();
 		if (process()) mark();
-		wait_frames(1);
+		// такт короче кадра — ждать границу (не больше такта на кадр); длинный (бой: шаг, поворот, дверь —
+		// перерисовки по 1-3 кадра) — следующий сразу, без простоя до границы (~0.5-0.9 кадра на такт)
+		uint16_t t0 = t_start;
+		if (frames == t0) wait_frames(1);
 	}
 }
