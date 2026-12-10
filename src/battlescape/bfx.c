@@ -254,6 +254,25 @@ uint8_t fl_frame(uint8_t page, int16_t fs, uint8_t *te) __banked
 	return 1;
 }
 
+// Тень брошенного (Map::drawTerrain: blitNShade(…, 16) — точка становится последним цветом своего блока из
+// 16): копия кадра te в страницу кадров FLOOROB за последним (TV_FXPOS не сдвигается — место временное, до
+// следующего кадра на пол); места нет — sh[7] = 0 (без тени)
+void fl_shade(uint8_t page, const uint8_t *te, uint8_t *sh) __banked
+{
+	uint16_t pos, sz = (uint16_t)te[7] * te[4];
+	far_read(FAR(page + 2, TV_FXPOS), &pos, 2);
+	memcpy(sh, te, TE_SIZE);
+	if (pos + sz > 16384) { sh[7] = 0; return; }
+	far_t src = FAR(te[0], te[1] | (te[2] << 8)), dst = FAR(te[0], pos);
+	for (uint16_t o = 0; o < sz; o += 64) {
+		uint8_t b[64], n = (uint8_t)(sz - o < 64 ? sz - o : 64);
+		far_read(src + o, b, n);
+		for (uint8_t k = 0; k < n; k++) if (b[k]) b[k] |= 15;
+		far_write(dst + o, b, n);
+	}
+	sh[1] = (uint8_t)pos; sh[2] = (uint8_t)(pos >> 8);
+}
+
 void fl_drop(uint8_t page, uint16_t i, uint8_t x, uint8_t y, uint8_t z) __banked
 {
 	bitem_t b;

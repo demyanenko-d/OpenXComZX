@@ -248,8 +248,9 @@ uint8_t fx_hit(uint8_t page, int16_t ex, int16_t ey, int16_t ez, int16_t key, ui
 
 
 // Полёт брошенного (Projectile::move, Map::drawTerrain): кадр FLOOROB предмета в точке дуги со
-// сдвигом (-16, -26), за тик 1/60 с — 6 шагов (у нас кадр 1/50 с — 7.2); тени (castedShade —
-// тот же кадр тёмным) нет
+// сдвигом (-16, -26), за тик 1/60 с — 6 шагов (у нас кадр 1/50 с — 7.2); тень — тот же кадр с оттенком 16
+// (blitNShade: точка — последний цвет своего блока из 16) на полу этажа (castedShade; как у пули — этаж
+// точки) — bfx.c fl_shade
 void fx_throw(const fxthrow_t *q) __banked
 {
 	far_t t3 = FAR(q->page + 2, 0);
@@ -258,6 +259,8 @@ void fx_throw(const fxthrow_t *q) __banked
 	int16_t fs = (int16_t)rtab_word(&t, q->item, offsetof(r_items_t, floor_sprite));
 	uint8_t te[TE_SIZE];
 	if (!fl_frame(q->page, fs, te)) return;  // кадр FLOOROB (bfx.c, банк 32)
+	uint8_t sh[TE_SIZE];
+	fl_shade(q->page, te, sh);              // тень — копия кадра тёмным (bfx.c)
 	sfx_at((uint8_t)(q->ox >> 4), (uint8_t)(q->oy >> 4));
 	sfx_batc(SC_ITEM_THROW);                 // ProjectileFlyBState.cpp:329
 	rect_t prev, cur;
@@ -276,11 +279,14 @@ void fx_throw(const fxthrow_t *q) __banked
 		vy = q->oy + (int16_t)((int32_t)q->dy * i * 16 / q->r16);
 		int16_t vz = q->oz + (int16_t)((int32_t)q->dz * i * 16 / q->r16) + (int16_t)((int32_t)q->z16 * h / (16 * (int32_t)q->r16));
 		int16_t sx = (vx - vy + 16 - 16) & ~1, sy = ((vx + vy + 40) >> 1) - vz - 26;
-		cur.lo = sx; cur.top = sy; cur.hi = sx + 31; cur.bot = sy + 39;
-		put(t3, 0, sx, sy, te);
+		int16_t fz = vz < 0 ? 0 : vz / 24 * 24, shy = sy + vz - fz;   // тень — на пол этажа
+		cur.lo = sx; cur.top = sy; cur.hi = sx + 31; cur.bot = shy + 39;
+		uint8_t n = 0;
+		if (sh[7]) put(t3, n++, sx, shy, sh);
+		put(t3, n++, sx, sy, te);
 		// камера — за предметом (у брошенного верх снаряда — одна точка, Map.cpp:507)
 		if (fol) follow(q->page, vx - vy + 16, ((vx + vy + 40) >> 1) - vz, lvl(vz, q->sz), &prev);
-		show(q->page, 1, &cur, &prev);
+		show(q->page, n, &cur, &prev);
 		wait_frame();
 		if (done) break;
 	}
