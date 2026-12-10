@@ -38,6 +38,11 @@ static int16_t __at(0xBEA4) h_y[2];
 static int16_t __at(0xBEA8) h_z[2];
 static uint8_t __at(0xBEAC) h_cont;
 static uint8_t c_part[4], c_unit;
+static uint8_t __at(0xBEC0) c_lay;       // слой, для которого взяты c_lf (#FF — нет; сбрасывает смена клетки)
+static uint8_t __at(0xBED0) ucol[10];   // столбцы x и ряды y с живыми юнитами (бит на столбец, до 80) — fire_setup
+static uint8_t __at(0xBEDA) urow[10];
+static int16_t __at(0xBEC6) c_tzb;      // нижний воксель юнита клетки кэша (c_unit)
+static uint8_t __at(0xBEC1) c_lf[4];     // маски LOFT частей клетки кэша на слое c_lay (0 — части нет)
 static int8_t c_tl;                      // T_Level клетки (Tile::getTerrainLevel)
 
 static far_t cell_at(uint8_t x, uint8_t y, uint8_t z)
@@ -54,8 +59,12 @@ static int8_t tlevel(const uint8_t *c)
 }
 
 // Юнит в клетке (у крупного — любая из четырёх)
+static const uint8_t bitv[8] = { 1, 2, 4, 8, 16, 32, 64, 128 };
+
 static uint8_t unit_in(uint8_t x, uint8_t y, uint8_t z)
 {
+	// в столбце или ряду никого — без перебора
+	if (x >= 80 || y >= 80 || !(ucol[x >> 3] & bitv[x & 7]) || !(urow[y >> 3] & bitv[y & 7])) return 0xFF;
 	for (uint8_t i = 0; i < S->n; i++) {
 		const fu_t *u = &U[i];
 		if (!(u->flags & FU_ALIVE) || u->z != z) continue;
@@ -79,26 +88,36 @@ static int8_t vcheck(int16_t x, int16_t y, int16_t z, uint8_t exclude)
 	if ((x >> 4) >= S->sx || (y >> 4) >= S->sy || tz >= S->sz) return V_OUTOFBOUNDS;
 	if (tx != c_x || ty != c_y || tz != c_z) {
 		c_x = tx; c_y = ty; c_z = tz;
+		c_lay = 0xFF;
 		far_read(cell_at(tx, ty, tz), c_part, 4);
 		c_tl = tlevel(c_part);
 		c_unit = unit_in(tx, ty, tz);
 		// голова юнита снизу торчит в клетку без пола
 		if (c_unit == 0xFF && tz && (!c_part[0] || (far_byte(FAR(S->page, PF_FLAGS) + c_part[0]) & 1)))
 			c_unit = unit_in(tx, ty, tz - 1);
+		if (c_unit != 0xFF) {            // нижний воксель юнита (без парения) — раз на клетку
+			const fu_t *u = &U[c_unit];
+			uint8_t pc[4];
+			far_read(cell_at(u->x, u->y, u->z), pc, 4);
+			c_tzb = (int16_t)u->z * 24 - tlevel(pc);
+		}
 	}
-	uint8_t lay = zlay[z], col = (uint8_t)(x & 15), row = (uint8_t)(y & 15);
+	uint8_t lay = zlay[z], col = (uint8_t)(x & 15), row = (uint8_t)(y & 15), cl = c_lay;
+	if (lay != cl) {                     // номера масок — раз на клетку и слой: вдоль линии они те же
+		c_lay = lay;
+		for (uint8_t i = 0; i < 4; i++) {
+			uint8_t p = c_part[i];
+			c_lf[i] = p ? far_byte(FAR(S->page + 2, TV_LOFT) + (uint16_t)p * 12 + lay) : 0;
+		}
+	}
 	for (uint8_t i = 0; i < 4; i++) {
-		uint8_t p = c_part[i];
-		if (!p) continue;
-		uint8_t lf = far_byte(FAR(S->page + 2, TV_LOFT) + (uint16_t)p * 12 + lay);
-		if (mask_bit(lf, row, col)) return (int8_t)i;
+		uint8_t lf = c_lf[i];
+		if (lf && mask_bit(lf, row, col)) return (int8_t)i;
 	}
 	uint8_t ui = c_unit;
 	if (ui != 0xFF && ui != exclude) {
 		const fu_t *u = &U[ui];
-		uint8_t pc[4];
-		far_read(cell_at(u->x, u->y, u->z), pc, 4);
-		int16_t tzb = (int16_t)u->z * 24 - tlevel(pc);   // нижний воксель юнита (без парения)
+		int16_t tzb = c_tzb;
 		if (z > tzb && z <= tzb + u->height) {
 			uint8_t part = 0;
 			if (u->flags & FU_BIG) {
@@ -172,7 +191,24 @@ uint8_t fire_setup(shot_t *s, const fu_t *u) __banked
 	s->res = V_EMPTY;
 	if (!res_find(RES_LOFTEMPS, &lr)) return 0;
 	lofts = lr.phys;
-	for (uint16_t z = 0; z < 256; z++) { zlev[z] = (uint8_t)(z / 24); zlay[z] = (uint8_t)((z % 24) / 2); }
+	{                                    // этаж и слой маски вокселя по высоте — счётчиком, без 512 делений
+		uint8_t lv = 0, r = 0;
+		for (uint16_t z = 0; z < 256; z++) {
+			zlev[z] = lv; zlay[z] = (uint8_t)(r >> 1);
+			if (++r == 24) { r = 0; lv++; }
+		}
+	}
+	memset(ucol, 0, sizeof ucol);
+	memset(urow, 0, sizeof urow);
+	for (uint8_t i = 0; i < s->n; i++) {
+		if (!(u[i].flags & FU_ALIVE)) continue;
+		for (uint8_t k = 0; k < ((u[i].flags & FU_BIG) ? 2 : 1); k++) {
+			uint8_t x = (uint8_t)(u[i].x + k);
+			uint8_t y = (uint8_t)(u[i].y + k);
+			if (x < 80) ucol[x >> 3] |= bitv[x & 7];
+			if (y < 80) urow[y >> 3] |= bitv[y & 7];
+		}
+	}
 	if (rtab_open(RES_RULE_ARMORS, &t))  // маски юнитов: loftempsSet брони (у крупного — по четверти)
 		for (uint8_t i = 0; i < s->n; i++) {
 			r_armors_t a;
