@@ -26,6 +26,8 @@
 #include "vision.h"
 #include "mapgen.h"
 #include "blight.h"
+#include "bsmoke.h"
+#include <string.h>
 
 #define VM_W   1               // западная стена держит обзор (MCD.Stop_LOS)
 #define VM_N   2               // северная стена
@@ -373,9 +375,76 @@ static uint8_t __at(0xB946) dk_cx;       // последняя проверен�
 static uint8_t __at(0xB947) dk_cy;       //   у всех смотрящих подряд)
 static uint8_t __at(0xB948) dk_cv;
 
+// Дым (TileEngine::visible :421-447): после линии взгляда к её длине в вокселях (16 на клетку по большей оси)
+// прибавляется дым / 3 на каждый воксель в клетке без огня; больше MAX_VOXEL_VIEW_DISTANCE (20 · 16) — не
+// виден. Список клеток дыма (bsmoke.c fs_vis) берётся раз за вызов vis_* и только если линия прошла
+#define SM_MAX_V 72
+#define SMV ((uint8_t *)0xBB00)          // клетки дыма по 3 байта, до #BBD8
+static uint8_t __at(0xBBD8) sm_st;       // 0 — список в этом вызове ещё не брали
+static uint8_t __at(0xBBD9) sm_n;
+static uint8_t __at(0xBBDA) sm_x0;       // рамка клеток дыма — линия мимо неё не проверяется
+static uint8_t __at(0xBBDB) sm_x1;
+static uint8_t __at(0xBBDC) sm_y0;
+static uint8_t __at(0xBBDD) sm_y1;
+
 static void dk_prep(const vu_t *u, uint8_t n)
 {
 	dk_u = u; dk_nu = n; dk_st = 0; dk_cx = 0xFF;
+	sm_st = 0;
+}
+
+static void sm_load(void)
+{
+	uint8_t b[SM_MAX_V * 3], n = fs_vis(b, SM_MAX_V), x0 = 255, x1 = 0, y0 = 255, y1 = 0;
+	memcpy(SMV, b, (uint16_t)n * 3);
+	for (const uint8_t *p = b; p < b + n * 3; p += 3) {
+		uint8_t x = p[0], y = p[1];
+		if (x < x0) x0 = x;
+		if (x > x1) x1 = x;
+		if (y < y0) y0 = y;
+		if (y > y1) y1 = y;
+	}
+	sm_n = n; sm_x0 = x0; sm_x1 = x1; sm_y0 = y0; sm_y1 = y1;
+	sm_st = 1;
+}
+
+// Дым клетки (x, y) на этажах z0..z1 — дым / 3 (наибольший), 0 — нет
+static uint8_t sm_cell(uint8_t x, uint8_t y, uint8_t z0, uint8_t z1)
+{
+	uint8_t w = 0;
+	const uint8_t *p = SMV;
+	for (uint8_t k = sm_n; k; k--, p += 3) {
+		uint8_t z = p[2] & 7, v = p[2] >> 3;
+		if (p[0] == x && p[1] == y && z >= z0 && z <= z1 && v > w) w = v;
+	}
+	return w;
+}
+
+// 1 — дым на линии от (vx, vy, vz) к (x, y, z) закрывает цель
+static uint8_t smoked(uint8_t vx, uint8_t vy, uint8_t vz, uint8_t x, uint8_t y, uint8_t z)
+{
+	if (!sm_st) sm_load();
+	if (!sm_n) return 0;
+	uint8_t lx0 = vx < x ? vx : x, lx1 = vx < x ? x : vx, ly0 = vy < y ? vy : y, ly1 = vy < y ? y : vy;
+	uint8_t a0 = sm_x0, a1 = sm_x1, b0 = sm_y0, b1 = sm_y1;   // сравнения — с копиями (SDCC 4.5)
+	if (lx1 < a0 || lx0 > a1 || ly1 < b0 || ly0 > b1) return 0;
+	int8_t dx = (int8_t)(x - vx), dy = (int8_t)(y - vy), sx = dx < 0 ? -1 : 1, sy = dy < 0 ? -1 : 1;
+	uint8_t ax = iabs(dx), ay = iabs(dy), swap = ay > ax, st = swap ? ay : ax, mn = swap ? ax : ay;
+	uint8_t z0 = vz < z ? vz : z, z1 = vz < z ? z : vz, cx = vx, cy = vy, err = (uint8_t)(st >> 1);
+	uint16_t tot = (uint16_t)st * 16;
+	for (uint8_t i = 0; i <= st; i++) {
+		uint8_t w = sm_cell(cx, cy, z0, z1);
+		if (w) {                         // в своей клетке и в клетке цели — полпути (8 вокселей)
+			tot += (i == 0 || i == st) ? (uint16_t)w * 8 : (uint16_t)w * 16;
+			if (tot > MAX_VIEW * 16) return 1;
+		}
+		err += mn;                       // шаг по большей оси, по меньшей — по ошибке (Брезенхем)
+		uint8_t carry = err >= st && st;
+		if (carry) err -= st;
+		if (swap) { cy += sy; if (carry) cx += sx; }
+		else { cx += sx; if (carry) cy += sy; }
+	}
+	return 0;
 }
 
 static uint8_t dark(uint8_t x, uint8_t y)
@@ -420,7 +489,8 @@ static uint8_t sees(const vu_t *v, uint8_t eye, uint8_t x, uint8_t y, uint8_t z)
 	if (eye & EYE_CONE) { if (!in_cone(v->dir & 7, dx, dy)) return 0; }
 	else if (d2 > MAX_VIEW * MAX_VIEW) return 0;
 	if ((v->dir & VU_XD) && d2 > 81 && dark(x, y)) return 0;
-	return los((int8_t)v->x, (int8_t)v->y, (int8_t)(v->z + ((eye & EYE_SEE) ? 1 : 0)), (int8_t)x, (int8_t)y, (int8_t)z);
+	if (!los((int8_t)v->x, (int8_t)v->y, (int8_t)(v->z + ((eye & EYE_SEE) ? 1 : 0)), (int8_t)x, (int8_t)y, (int8_t)z)) return 0;
+	return !smoked(v->x, v->y, v->z, x, y, z);
 }
 
 // ---------------------------------------------------------------- туман войны

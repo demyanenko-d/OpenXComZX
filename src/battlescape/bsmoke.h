@@ -10,6 +10,8 @@
 void fs_reset(uint8_t page) __banked;        // вход в бой: ничего не горит
 uint8_t fs_count(void) __banked;             // клеток в списке
 uint8_t fs_at(uint8_t k, uint8_t *e) __banked;   // запись k (FS_SIZE байт); 0 — нет
+// Дым для обзора: клетки без огня с дымом от 3 по 3 байта (x, y, z | дым / 3 << 3), до max; вернёт число
+uint8_t fs_vis(uint8_t *d, uint8_t max) __banked;
 // Клетка (x, y, z) задета взрывом типа type (TileEngine::explode): DT_SMOKE — дым, DT_IN — огонь и
 // поджог юнита в ней; прочие — ничего
 void fs_explode(uint8_t x, uint8_t y, uint8_t z, uint8_t type) __banked;

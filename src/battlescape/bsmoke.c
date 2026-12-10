@@ -59,6 +59,22 @@ uint8_t fs_at(uint8_t k, uint8_t *e) __banked
 	return 1;
 }
 
+// Дым для обзора (vision.c, TileEngine::visible :430-447): клетки без огня с дымом от 3 — по 3 байта:
+// x, y, z | (дым / 3) << 3. Видимость юнита теряет дым / 3 на каждый воксель линии в такой клетке
+uint8_t fs_vis(uint8_t *d, uint8_t max) __banked
+{
+	uint8_t n = 0;
+	for (uint8_t k = 0; k < fs_n && n < max; k++) {
+		const fs_t *f = &fs[k];
+		uint8_t w = (uint8_t)(f->smoke / 3);
+		if (f->fire || !w) continue;
+		if (w > 31) w = 31;
+		*d++ = f->x; *d++ = f->y; *d++ = (uint8_t)(f->z | (w << 3));
+		n++;
+	}
+	return n;
+}
+
 static fs_t *find(uint8_t x, uint8_t y, uint8_t z)
 {
 	for (uint8_t k = 0; k < fs_n; k++)
