@@ -883,6 +883,7 @@ static void amenu_event(uint8_t ev, uint8_t arg)
 		uint8_t h = am_hit(cursor_x, cursor_y);
 		if (h == 0xFF) break;
 		bt_action = am_action(h, &bt_action_tu, &bt_acc);
+		if (bt_action == BA_NONE) { UI_GO(A_POP, 0); break; }   // отказ (am_action показал строку)
 		if (bt_action == BA_PRIME) {         // таймер — окном поверх меню (бесконтактная — сразу 0)
 			if (gr_window(pf_page, sel, bt_hand)) UI_GO(A_PUSH, SCR_PRIME);
 			else { UI_GO(A_POP, 0); prime(0); }
@@ -1056,7 +1057,7 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 			UI_GO(A_PUSH, SCR_NEXT_TURN);
 			break;
 		}
-		if (st_popup(bt_dep)) {              // цели снесены: окно objectivePopup (InfoboxOKState, bstage.c)
+		if (st_popup(bt_dep)) {              // окно InfoboxOK (bstage.c): о бойце или цели снесены
 			bv_snapshot();
 			marks_show(0, 0);
 			UI_GO(A_PUSH, SCR_BRIEFING);

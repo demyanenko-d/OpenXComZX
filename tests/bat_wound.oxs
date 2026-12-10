@@ -1,0 +1,34 @@
+# Окна о бойце X-COM (UnitDieBState.cpp:184-201, InfoboxOKState; bdie.c ba_msg): у бойца 0 здоровья 1
+# (units[0].hp — #3888) и смертельная рана (*pf_page:B101). Конец хода, ход пришельцев, снова ход X-COM:
+# раны отнимают здоровье (prepareNewTurn) — боец падает, после окна хода — окно InfoboxOK (четвёртый вид
+# SCR_BRIEFING 246) «{0}{NEWLINE}has died from a fatal wound» (у отладочного бойца имени нет); OK — в бой.
+# Снимки — tmp/shots/bat_wound/.
+# Запуск: powershell -File tools\run.ps1 -Script tests\bat_wound.oxs -Headless
+waitmark 1 600
+poke _alien_off 1
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _bat_still 1
+poke _ui_request 248
+waitmark 248 900
+wait 150
+poke 4E:3888 1
+poke *scr_battle$pf_page:B101 2
+pokew _cursor_x 250
+pokew _cursor_y 150
+click L
+wait 60
+click L
+wait 300
+click L
+waitmark 246 400
+wait 30
+shot tmp/shots/bat_wound/00_infobox.png
+expect 4E:3884 0
+pokew _cursor_x 160
+pokew _cursor_y 121
+click L
+waitmark 248 200
+wait 30
+shot tmp/shots/bat_wound/01_closed.png
+exit 0

@@ -22,6 +22,10 @@
 #include "units.h"
 #include "bfire.h"
 #include "bmenu.h"
+#include "bhud.h"
+#include "sfx.h"
+#include "../geoscape/base/scr_inv2.h"
+#include <stddef.h>
 
 #define AM_MAX 6
 typedef struct {
@@ -29,6 +33,7 @@ typedef struct {
 	uint8_t act[AM_MAX], tu[AM_MAX];
 	int16_t acc[AM_MAX];       // -1 — без меткости (подготовить гранату, использовать)
 	uint16_t name[AM_MAX];
+	uint16_t bad;              // строка отказа по глубине боя (SavedBattleGame::getItemUsable), 0 — годно
 } amenu_t;
 static amenu_t __at(0xB000) am;          // память банка 33 (build.ps1 ram)
 
@@ -98,6 +103,17 @@ uint8_t am_build(const amreq_t *r) __banked
 	rq = r;
 	if (!bi_hand(r->page, r->unit, r->right, &b) || !rtab_open(RES_RULE_ITEMS, &t) || b.item >= t.n) return 0;
 	rtab_get(&t, b.item, &wr);
+	{                                              // getItemUsable (SavedBattleGame.cpp:2130-2145): оружие
+		uint16_t fl = wr.flags;                    //   или обойма только для воды — на суше, только для суши —
+		if (b.ammo < t.n) fl |= rtab_word(&t, b.ammo, offsetof(r_items_t, flags));   //   под водой
+		uint8_t d = bat_depth();
+		// ActionMenuState.cpp:212-219: боец X-COM — неизученный артефакт пришельцев (requires) не годен;
+		// только боец кампании (sol != #FF: у отладочного боя исследований нет)
+		uint8_t so = far_byte(UNITS_FAR + (uint16_t)r->unit * sizeof(unit_t) + offsetof(unit_t, sol));
+		am.bad = so != 0xFF && inv_item_str(b.item) == STR_ALIEN_ARTIFACT ? STR_UNABLE_TO_USE_ALIEN_ARTIFACT_UNTIL_RESEARCHED
+		       : !d && (fl & ITEMS_F_UNDERWATER_ONLY) ? STR_UNDERWATER_EQUIPMENT
+		       : d && (fl & ITEMS_F_LAND_ONLY) ? STR_LAND_EQUIPMENT : 0;
+	}
 	both = bi_hand(r->page, r->unit, !r->right, &o) != 0;
 	if (!(wr.flags & ITEMS_F_FIXED_WEAPON)) add(BA_THROW, STR_THROW);
 	if ((wr.battle_type == BT_GRENADE || wr.battle_type == BT_PROXIMITYGRENADE) && !b.rounds)
@@ -194,6 +210,8 @@ uint8_t am_hit(int16_t x, int16_t y) __banked
 uint8_t am_action(uint8_t i, uint8_t *tu, uint8_t *acc) __banked
 {
 	if (i >= am.n) return BA_NONE;
+	// ActionMenuState.cpp:220-224: всё, кроме броска, с негодным здесь предметом — отказ строкой
+	if (am.bad && am.act[i] != BA_THROW) { hud_warn(am.bad); return BA_NONE; }
 	*tu = am.tu[i];
 	*acc = am.acc[i] < 0 ? 0 : am.acc[i] > 255 ? 255 : (uint8_t)am.acc[i];
 	return am.act[i];

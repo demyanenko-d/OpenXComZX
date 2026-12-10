@@ -52,8 +52,9 @@ uint16_t st_mission(uint8_t utype, uint16_t deploy) __banked;
 void st_brief_text(uint8_t slot, char *buf, uint16_t dep, uint16_t craft) __banked;
 // 1 — нажата кнопка брифинга (не окна целей: после него бой идёт дальше без инвентаря)
 uint8_t st_brief_event(uint8_t ev, uint8_t arg, uint16_t dep) __banked;
-// Снесены цели миссии: окно objectivePopup (InfoboxOKState, третий вид SCR_BRIEFING) — 1, если пора
-// его открыть (после окна хода; bexpl.c ex_obj_pop)
+// Окно InfoboxOKState (вид SCR_BRIEFING) — 1, если пора открыть: сначала окна о бойцах (без сознания,
+// умер от ран — bdie.c ba_msg, текст в ui_msg), затем снесены цели миссии — objectivePopup (после окна
+// хода; bexpl.c ex_obj_pop)
 uint8_t st_popup(uint16_t dep) __banked;
 
 #endif

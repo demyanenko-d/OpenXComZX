@@ -35,7 +35,10 @@ shot tmp/shots/bat_melee/00_menu.png
 pokew _cursor_x 160
 pokew _cursor_y 140
 click L
-wait 60
+# поза прицеливания и кадры удара (meleeAnimation HIT.PCK, bfx.c fx_melee)
+wait 4
+shot tmp/shots/bat_melee/00b_hit.png
+wait 56
 shot tmp/shots/bat_melee/01_after.png
 expect 4E:3886 36
 expect 4E:39B1 52

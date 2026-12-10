@@ -26,6 +26,8 @@ uint8_t ba_shot(const bashot_t *q) __banked;
 // (UnitDieBState; от взрыва DT_HE — сразу), его вещи и труп на пол (bfx.c), клетки перерисовать;
 // n — юнитов всего (bdie.c, банк 16)
 void ba_kill(uint8_t page, uint8_t i, uint8_t n, uint8_t type) __banked;
+// Очередное окно о бойце X-COM (без сознания / умер от ран) — текст в buf; 0 — окон нет
+uint8_t ba_msg(char *buf) __banked;
 // Мораль после гибели victim (checkForCasualties): убийца m (#FF — неизвестен), его и обе стороны
 void ba_morale(uint8_t victim, uint8_t m, uint8_t n) __banked;
 

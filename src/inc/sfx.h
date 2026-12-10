@@ -41,6 +41,7 @@ void sfx_batc(uint8_t k) __banked;
 void sfx_batk(uint8_t k, uint8_t add) __banked;   // служебный SC_* + add (шаги: WALK_OFFSET + 2 · пол + 0/1)
 // Глубина боя (BattlescapeGenerator::setDepth): 0 — суша; задаёт загрузка миссии (bload.c), вне боя — 0
 void sfx_depth(uint8_t d) __banked;
+uint8_t bat_depth(void) __banked;        // глубина боя (графика: подводные кадры, частицы пуль)
 // Панорама следующего звука (Map::getSoundAngle): клетка x, y карты боя -> канал A / B / C по положению
 // на экране (стерео ABC); действует на один ближайший sfx_*
 void sfx_at(uint8_t x, uint8_t y) __banked;

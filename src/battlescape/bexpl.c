@@ -7,7 +7,7 @@
 // (heBlock стен и объектов, horizontalBlockage); клетку берёт первый дошедший луч: юниту — урон
 // (вблизи и сверху — снизу, иначе — со стороны центра), предметы с бронёй меньше мощности — в пыль.
 // Местность — detonate ниже. Чего нет: дыма и огня, юнита из клетки снизу,
-// глубины TFTD (подводные кадры), камеры по этажам выше.
+// камеры по этажам выше.
 #include <stdint.h>
 #include <string.h>
 #include <stddef.h>
@@ -18,6 +18,7 @@
 #include "res_ids.h"
 #include "rules.h"
 #include "game.h"
+#include "sfx.h"
 #include "music.h"
 #include "pathfind.h"
 #include "loader.h"
@@ -361,7 +362,8 @@ static void detonate_all(int16_t tx, int16_t ty, uint8_t tz)
 	bv_redraw();                             // вид — заново (снесённые части)
 }
 
-// Площадной взрыв мощностью power (тип, радиус, первый кадр X1.PCK) в точке (вокселях): экран
+// Площадной взрыв мощностью power (тип, радиус, первый кадр X1.PCK; -1 — EXPLOSION_OFFSET) в точке
+// (вокселях): экран
 // (quiet — без него: крушение НЛО при сборке карты), затем урон; выбывшие — со сцены
 static void blast_at(int16_t vx, int16_t vy, int16_t vz, uint16_t power, uint8_t type, uint8_t rad, int16_t anim)
 {
@@ -370,6 +372,11 @@ static void blast_at(int16_t vx, int16_t vy, int16_t vz, uint16_t power, uint8_t
 		if (tz != bv_level()) bv_set_level(tz, 0);
 		bv_center((uint8_t)(vx >> 4), (uint8_t)(vy >> 4));   // centerOnPosition
 		bv_draw();
+		// ExplosionBState.cpp:103-111: кадр — hitAnimation или explosionOffset (vars.rul:39 — у TFTD 8,
+		// у UFO 0, Mod.cpp:147); под водой — на EXPLODE_FRAMES (8) раньше: подводные облака
+		if (anim < 0) anim = res_game() == 2 ? 8 : 0;
+		if (bat_depth()) anim -= 8;
+		if (anim < 0) anim = 0;
 		fx_blast(Q->page, vx, vy, vz, power, anim);
 	}
 	// юниты и предметы на земле рядом — в память банка
@@ -411,7 +418,7 @@ static void chain(void)
 		eq_n--;
 		const uint8_t *e = eq[eq_n];
 		blast_at((int16_t)e[0] * 16 + 8, (int16_t)e[1] * 16 + 8, (int16_t)e[2] * 24, e[3], DT_HE,
-			 (uint8_t)(e[3] / 10 > R_MAX ? R_MAX : e[3] / 10), 0);
+			 (uint8_t)(e[3] / 10 > R_MAX ? R_MAX : e[3] / 10), -1);
 	}
 	eq_n = 0;
 }
@@ -437,7 +444,7 @@ static void blast(int16_t vx, int16_t vy, int16_t vz, uint16_t item)
 	uint8_t rad = radius(&w);
 	if (!rad) return;
 	eq_n = 0;
-	blast_at(vx, vy, vz, w.power, w.damage_type, rad, w.hit_animation < 0 ? 0 : w.hit_animation);
+	blast_at(vx, vy, vz, w.power, w.damage_type, rad, w.hit_animation);
 	chain();
 }
 
@@ -472,7 +479,7 @@ void ex_crash(const exreq_t *q) __banked
 				uint8_t o = far_byte(cell_at(x, y, z) + 3);
 				if (!o || prop(o, 10) != 2 || !rng_percent(75)) continue;
 				ex_ncrash++;
-				blast_at((int16_t)x * 16, (int16_t)y * 16, (int16_t)z * 24 + 12, 180 + rng_range(0, 70), DT_HE, 10, 0);
+				blast_at((int16_t)x * 16, (int16_t)y * 16, (int16_t)z * 24 + 12, 180 + rng_range(0, 70), DT_HE, 10, -1);
 			}
 	chain();
 	ex_quiet = 0;

@@ -183,6 +183,7 @@ static const wdef_t w_infok[] = {
 static const scr_t tab_infok = SCR(SCR_BRIEFING, UI_SCR_BATTLESCAPE, RES_PAL_BATTLESCAPE, 0, SF_POPUP | SF_RAWPAL, w_infok);
 static uint8_t st_bstage;                    // 1 — брифинг следующей фазы поверх боя, 2 — AliensCrashState,
                                              // 3 — окно целей миссии (InfoboxOKState)
+                                             // 4 — окно о бойце (без сознания / умер от ран, ui_msg)
 
 static uint8_t brief(uint16_t dep, r_alienDeployments_t *d)
 {
@@ -210,7 +211,7 @@ uint8_t st_get(uint8_t id, sdef_t *s, wdef_t *w, uint8_t page, uint16_t dep) __b
 	r_alienDeployments_t d;
 	if (id == SCR_ABORT) return abort_get(s, w, page, dep);
 	if (st_bstage == 2) return scr_find(&tab_crash, 1, SCR_BRIEFING, s, w);
-	if (st_bstage == 3) return scr_find(&tab_infok, 1, SCR_BRIEFING, s, w);
+	if (st_bstage >= 3) return scr_find(&tab_infok, 1, SCR_BRIEFING, s, w);
 	scr_find(&tab_brief, 1, SCR_BRIEFING, s, w);
 	if (!brief(dep, &d)) return 1;
 	if (d.briefing_bg) s->bg = d.briefing_bg;
@@ -225,6 +226,7 @@ void st_brief_text(uint8_t slot, char *buf, uint16_t dep, uint16_t craft) __bank
 {
 	r_alienDeployments_t d;
 	buf[0] = 0;
+	if (st_bstage == 4) { strcpy(buf, ui_msg); return; }   // окно о бойце (bdie.c ba_msg)
 	if (st_bstage == 3) {                        // окно целей: objectivePopup
 		if (brief(dep, &d)) str_copy(d.objective_popup, buf, 256);
 		return;
@@ -246,7 +248,7 @@ uint8_t st_brief_event(uint8_t ev, uint8_t arg, uint16_t dep) __banked
 {
 	r_alienDeployments_t d;
 	uint8_t m = st_bstage;                       // копия (SDCC 4.5: сравнения с глобальной)
-	if (m == 3) {                                // InfoboxOKState: рамка, OK — назад в бой
+	if (m >= 3) {                                // InfoboxOKState: рамка, OK — назад в бой
 		if (ev == EVT_DRAW)
 			gfx_frame(30, 48, 261, 89, ui_color_in(UI_SCR_BATTLESCAPE, UI_EL_INFOBOXOK, 2),   // border, color2 (State::add)
 				ui_color_in(UI_SCR_BATTLESCAPE, UI_EL_INFOBOXOK, 1), 3, 2);
@@ -271,6 +273,7 @@ uint8_t st_brief_event(uint8_t ev, uint8_t arg, uint16_t dep) __banked
 uint8_t st_popup(uint16_t dep) __banked
 {
 	r_alienDeployments_t d;
+	if (ba_msg(ui_msg)) { st_bstage = 4; return 1; }   // боец без сознания / умер от ран (bdie.c)
 	if (!ex_obj_pop() || !brief(dep, &d) || d.objective_popup == NOSTR) return 0;
 	st_bstage = 3;
 	return 1;

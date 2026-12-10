@@ -31,6 +31,12 @@ pokew _cursor_y 150
 click L
 wait 60
 click L
+# боец без сознания — окно «has become unconscious» ещё в ход пришельцев (InfoboxOKState): OK
+waitmark 246 400
+wait 10
+pokew _cursor_x 160
+pokew _cursor_y 121
+click L
 wait 200
 shot tmp/shots/bat_amelee/00.png
 expect 4E:39A0 4

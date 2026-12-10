@@ -20,6 +20,7 @@
 #include "far.h"
 #include "pages.h"
 #include "res.h"
+#include "sfx.h"
 #include "res_ids.h"
 #include "rules.h"
 #include "loader.h"
@@ -27,6 +28,7 @@
 #include "bview.h"
 #include "bwalk.h"
 #include "bsprite.h"
+#include "state.h"
 
 // Память банка (build.ps1 ram = #B800)
 // Поза, по которой собрана запись юнита: направление, флаги, лист, руки, фаза ходьбы, затем из
@@ -230,10 +232,18 @@ static void compose(uint8_t i, const runit_t *r, const uint8_t *k)
 		if (rt <= 10) { a1 = 232; l2h = 240; a2 = 248; sh = 256; }
 		else { a1 = 248; l2h = 232; a2 = 240; sh = 240; }
 		uint16_t torso;                          // мужской и женский торс (:221-274, 310-332)
-		uint8_t tftd = res_game() == 2;          // _helmet: глубина боя — как в конвертере, подводный
-		if (xc) torso = 24;                      // лист бойца: торс переложен в 24.. (BattleData.cs)
+		uint8_t tftd = res_game() == 2;
+		uint8_t helm = tftd && bat_depth();     // _helmet (Map.cpp:1542): бой под водой
+		if (xc) {                                // лист бойца: торс переложен в 24.., в шлеме — 267.., женский
+			torso = 24;                          //   — 267.. у UFO, 278.. у TFTD (BattleData.cs)
+			uint8_t sol = far_byte(UNITS_FAR + (uint16_t)i * sizeof(unit_t) + offsetof(unit_t, sol));
+			uint8_t fem = sol != 0xFF &&
+				(far_byte(FAR(SOLDIER_PAGE, 0) + (uint16_t)sol * sizeof(soldier_t) + offsetof(soldier_t, look)) & SF_FEMALE);
+			if (helm) { if (sh_n >= 275) torso = 267; }
+			else if (fem && sh_n >= (tftd ? 286 : 275)) torso = tftd ? 278 : 267;
+		}
 		else if (rt <= 10) torso = (us_fl & SHI_FEMALE) && rt == 0 ? 267 : 32;
-		else if (rt == 13) torso = (us_fl & SHI_FEMALE) ? (tftd ? 286 : 262) : (tftd ? 32 : 270);
+		else if (rt == 13) torso = (us_fl & SHI_FEMALE) ? (helm ? 286 : 262) : (helm ? 32 : 270);
 		else torso = (us_fl & SHI_FEMALE) && tftd ? 262 : 32;
 		int8_t bob = 0;                          // torsoHandsWeaponY
 		if (walk) {

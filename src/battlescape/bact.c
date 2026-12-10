@@ -23,6 +23,10 @@
 #include "bproj.h"
 #include "game.h"
 #include "sfx.h"
+#include "bsprite.h"
+#include "music.h"
+
+extern volatile uint16_t frames;         // crt0.s: кадры по 20 мс
 
 static void u_get(uint8_t i, unit_t *u)
 {
@@ -144,8 +148,17 @@ static uint8_t melee(const bashot_t *a, const unit_t *u, const r_items_t *w, uin
 {
 	uint16_t acc = w->accuracy_melee;            // getFiringAccuracy(BA_HIT): навык — если skillApplied
 	if (w->flags & ITEMS_F_SKILL_APPLIED) acc = acc * u->melee / 100;
+	// MeleeAttackBState::performMeleeAttack (:197): поза прицеливания, пока играет meleeAnimation (затем
+	// ExplosionBState.cpp:299 aim(false))
+	us_aim(a->page, a->shooter, a->n, 1);
 	sfx_at(a->tx, a->ty);
 	sfx_bat(w->melee_sound);                     // MeleeAttackBState.cpp:201-207
+	// кадры удара (meleeAnimation HIT.PCK) в середину цели, если отряд видит хоть одного; нет кадров — пауза
+	unit_t tv;
+	u_get(h, &tv);
+	if ((u->seen || tv.seen) && !fx_melee(a->page, (int16_t)a->tx * 16 + 8, (int16_t)a->ty * 16 + 8, (int16_t)a->tz * 24 + UNIT_H(&tv) / 2, a->weapon))
+		for (uint16_t f0 = frames; (uint16_t)(frames - f0) < 10; ) { mus_fill(); __asm__("halt"); }
+	us_aim(a->page, a->shooter, a->n, 0);
 	if (rng_range(0, 99) >= acc) return 0xFF;
 	sfx_at(a->tx, a->ty);
 	sfx_bat(w->melee_hit_sound);                 // :264-266

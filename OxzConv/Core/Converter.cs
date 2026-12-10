@@ -271,10 +271,12 @@ namespace OxzConv
 			// Частицы пуль (extraSprites Projectiles, 105x33 по 3x3: 35 на тип пули, Map::drawTerrain):
 			// кадр шириной 4 (DMA — словами), за ними — те же кадры тенью (blitNShade 16: тень больше
 			// 15 — «так темно, что перешло бы в другой цвет» — точка цвета 15, чёрная в палитре боя;
-			// Surface.cpp:946-949). У TFTD — наземный набор (UnderwaterProjectiles — когда у боя
-			// будет глубина)
-			string proj = Extra("Projectiles");
-			if (proj != null)
+			// Surface.cpp:946-949). У TFTD ещё подводный набор BULLETS2 (UnderwaterProjectiles: бой с
+			// глубиной > 0, Map.cpp:160-167)
+			foreach (var (ptype, pid) in new[] { ("Projectiles", "BULLETS"), ("UnderwaterProjectiles", "BULLETS2") })
+			{
+			string proj = Extra(ptype);
+			if (proj == null) continue;
 			{
 				var p = Png.DecodeIndexed(ox.ReadBytes($"standard/{RuleFolder}/{proj}"));
 				var pf = new List<Img>();
@@ -291,8 +293,9 @@ namespace OxzConv
 								}
 							pf.Add(fr);
 						}
-				bat.Add(ids.Id("BULLETS"), ResType.Sprset, Sprites.EncodeSprset(pf), pf.Count, 4, 3);
+				bat.Add(ids.Id(pid), ResType.Sprset, Sprites.EncodeSprset(pf), pf.Count, 4, 3);
 				nBat++;
+			}
 			}
 			foreach (var file in gfs.List("UFOGRAPH", "BDY"))
 			{

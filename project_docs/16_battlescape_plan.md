@@ -1782,3 +1782,35 @@ OpenXcom эта часть — 34.9 тыс. строк C++, 04 §1).
    раздельным затуханием по диагоналям).
 7. Нужны ли многоэтапные миссии TFTD сразу (Б10) или можно отложить за пределы
    первой играбельной версии.
+
+## 13. Глубина миссии (TFTD, 2026-12-06 — 2026-12-10)
+
+`SavedBattleGame::_depth` (`BattlescapeGenerator::setDepth`, `BattlescapeGenerator.cpp:3030-3046`): 0 — суша
+(порты, острова, суда, база X-COM — у их террейнов `depth` нет), 1..3 — под водой. Конвертер: `depth`
+развёртывания — байт 10 записи `DEPLOYS`, террейна — биты 2-5 байта вида `TERRAINS` (`BattleData.cs`).
+Движок: `mapgen_depth` при загрузке миссии (`bload.c`) — min развёртывания, иначе террейна (без ГСЧ боя),
+хранит `sfx_depth` в памяти банка 12 (`#BFF0`), читает `bat_depth()`. Что от неё зависит:
+
+- набор звуков боя — `BATTLE2.CAT` под водой, `BATTLE.CAT` на суше (11 «Эффекты»);
+- частицы пуль — `UnderwaterProjectiles` (ресурс `BULLETS2`) вместо `Projectiles` (`Map.cpp:160-167`,
+  `bfx.c fx_build`);
+- облака взрыва X1.PCK — на `EXPLODE_FRAMES` (8) раньше: подводные белые (`ExplosionBState.cpp:103-111`);
+  без `hitAnimation` — `explosionOffset` (TFTD 8, UFO 0; `bexpl.c blast_at`). Белая черта у основания
+  кадров 0–1 — в самих кадрах оригинала;
+- шлем бойца X-COM (`UnitSprite::_helmet`, `UnitSprite.cpp:232-246`): лист `TDXCOM_0` дополнен кадрами
+  267–274 (торс 32..39 в шлеме) и 275–277 (падение 259..261); сборка спрайта (`bsprite.c`) берёт торс 267..,
+  загрузка (`bload.c`) — падение 275.. Сборные листы брони (`ASHEET_TDXCOM_1/2`) пока всегда в шлеме;
+- женский торс (2026-12-10, `UnitSprite.cpp:221-274` femaleTorso): лист бойца дополнен — у UFO 267..274
+  (кадры оригинала), у TFTD 278..285 (из 262..269); пол — `look & SF_FEMALE` солдата (`unit.sol`),
+  `bsprite.c`; в шлеме женский торс тот же, что мужской (forcedTorso 0 — TORSO_USE_GENDER);
+- годность предметов (`SavedBattleGame::getItemUsable`, `:2130-2145`): оружие или обойма `underwaterOnly`
+  на суше, `landOnly` под водой — в меню действий всё, кроме броска, отказывает строкой
+  `STR_UNDERWATER_EQUIPMENT` / `STR_LAND_EQUIPMENT` (`bmenu.c am_action`, `ActionMenuState.cpp:220-224`);
+  ИИ и ответный огонь таким оружием не стреляют (`breact.c ai_gun` / `ai_club`, `AIModule.cpp:193`,
+  `TileEngine.cpp:1003-1021`). Там же — неизученный артефакт (`requires` предмета, `isResearched`): боец
+  кампании (`sol` != #FF; у отладочного боя исследований нет) получает `STR_UNABLE_TO_USE_ALIEN_ARTIFACT_UNTIL_RESEARCHED`
+  (`ActionMenuState.cpp:212-219`) и не отвечает огнём таким оружием.
+
+Не сделано: дым под водой (`underwaterSmokeOffset`), пузыри дыхания (`BattleUnit::breathe`), след пара
+снаряда (`vaporColor`), прозрачность по глубине (LUT), случайная глубина между min и max. Проверка —
+`tests/sfx_depth.oxs` (глубина), шлем на снимках — увеличенный фрагмент `tools\zoom.ps1` (07).

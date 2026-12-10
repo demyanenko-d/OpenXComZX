@@ -60,6 +60,7 @@ namespace OxzConv
 			S("UNIT_XCOM_0", 0x01D8); S("UNIT_TDXCOM_0", 0x01D9);
 			// звуковые эффекты (SFX.PAK на SD, SoundFx.cs): наборы OpenXcom и номера служебных звуков
 			S("SFX", 0x01E0); S("SFXCONST", 0x01E1);
+			S("BULLETS2", 0x01E2);  // частицы пуль под водой (extraSprites UnderwaterProjectiles, TFTD; Map.cpp:160-167)
 			// строить после заполнения: инициализаторы полей выполняются раньше тела конструктора
 			staticMap = Static.ToDictionary(kv => kv.Key.ToUpperInvariant(), kv => kv.Value);
 		}

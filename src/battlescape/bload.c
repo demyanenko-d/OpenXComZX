@@ -83,6 +83,10 @@ uint8_t bat_load(bload_t *q) __banked
 		       232, 0, t + TL_SHEET)) {
 		sheet_more(unit_page, 232, 32, t + TL_HARMS);   // руки с оружием (кадры 232..263)
 		sheet_more(unit_page, 264, ASH_DIE, t + TL_XDIE);   // падение (264..266, bdie.c)
+		// под водой у TFTD — шлем (UnitSprite::_helmet, UnitSprite.cpp:232-246): падение 259.. вместо
+		// наземного — в листе 275.. (BattleData.cs); торс 267.. берёт сборка спрайта (bsprite.c)
+		if (res_game() == 2 && bat_depth() && far_word(FAR(unit_page, 0)) >= 267 + 8 + ASH_DIE)
+			sheet_more(unit_page, 267 + 8, ASH_DIE, t + TL_XDIE);
 		// Отряд: экипаж корабля миссии со своими показателями, в отладочном бою — шесть фигур
 		crew_req_t c;
 		cunit_t cu[MAX_UNITS];

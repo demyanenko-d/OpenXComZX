@@ -28,9 +28,32 @@
 #include "bact.h"
 #include "bstats.h"
 #include "sfx.h"
+#include "text.h"
+#include "str_ids.h"
 
 extern volatile uint16_t frames;         // crt0.s: кадры по 20 мс
 extern uint8_t hid_on;                   // scr_battle.c: вместо карты — «Hidden Movement»
+
+// Окна о бойцах X-COM после падения (UnitDieBState.cpp:184-201, InfoboxOKState): без сознания —
+// STR_HAS_BECOME_UNCONSCIOUS, умер от ран (DT_NONE) — STR_HAS_DIED_FROM_A_FATAL_WOUND; убитым окна нет
+// (battleNotifyDeath выключен). Очередь — память банка 16 (за bthink.c); сбрасывает ai_think_init
+uint8_t __at(0xBFE0) ba_dq_n;
+static uint8_t __at(0xBFE1) dq[MAX_UNITS];   // номер юнита | #80 — умер от ран
+#define DQ_DIED 0x80
+
+uint8_t ba_msg(char *buf) __banked
+{
+	if (!ba_dq_n) return 0;
+	uint8_t e = dq[0];
+	ba_dq_n--;
+	for (uint8_t k = 0; k < ba_dq_n; k++) dq[k] = dq[k + 1];
+	unit_t v;
+	far_read(UNITS_FAR + (uint16_t)(e & 0x3F) * sizeof v, &v, sizeof v);
+	char name[48];
+	uint8_t fem = stats_name(v.sol, v.type, 0, name);
+	str_fmt(buf, str_get((e & DQ_DIED) ? STR_HAS_DIED_FROM_A_FATAL_WOUND_MALE + fem : STR_HAS_BECOME_UNCONSCIOUS_MALE + fem), name, "");
+	return 1;
+}
 
 #define DT_HE 3
 
@@ -130,6 +153,8 @@ void ba_kill(uint8_t page, uint8_t i, uint8_t n, uint8_t type) __banked
 		r.pad[0] = r.pad[1] = 0;
 		far_write(FAR(page + 1, TL_RUNITS) + (uint16_t)i * sizeof r, &r, sizeof r);
 	}
+	if (v.type == 0xFFFF && (v.hp || type == 0) && ba_dq_n < MAX_UNITS)   // боец X-COM: getOriginalFaction
+		dq[ba_dq_n++] = i | (v.hp ? 0 : DQ_DIED);
 	fl_corpse(page, i, v.x, v.y, v.z, v.size, v.armor_rule);
 	bv_sync(n);
 	for (uint8_t k = 0; k < v.size * v.size; k++)

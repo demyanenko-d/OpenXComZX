@@ -28,7 +28,7 @@ waitmark 254 600
 wait 100
 shot tmp/shots/bat_objfail/2_debriefing.png
 peek EE:3800 10
-expectw EE:3800 1065
+expectw EE:3800 1069
 expect EE:3802 1
 expectw EE:3803 64786
 exit 0

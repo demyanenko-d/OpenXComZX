@@ -615,6 +615,13 @@ namespace OxzConv
 					for (int i = 40; i < 264; i++) idx.Add(i);
 					int die = game != "TFTD" ? 264 : torso == 270 ? 256 : 259;
 					for (int i = 0; i < 3; i++) idx.Add(die + i);
+					// 267-277 у TFTD — подводный боец в шлеме (бой с глубиной > 0, UnitSprite::_helmet):
+					// торс 32..39 и падение 259..261; движок подставляет их вместо 24..31 и 264..266 (bload.c)
+					if (torso == 270) { for (int i = 32; i < 40; i++) idx.Add(i); for (int i = 259; i < 262; i++) idx.Add(i); }
+					// женский торс без шлема (UnitSprite.cpp:221-274, femaleTorso): у UFO — 267..274 (кадры
+					// оригинала, те же номера), у TFTD — 278..285 из 262..269; в шлеме — тот же, что у мужчины
+					int fem = game != "TFTD" ? 267 : torso == 270 ? 262 : -1;
+					if (fem >= 0) for (int i = 0; i < 8; i++) idx.Add(fem + i);
 				}
 				var frames = new List<Img>();
 				foreach (var i in idx) frames.Add(i < all.Count ? all[i] : all[0]);

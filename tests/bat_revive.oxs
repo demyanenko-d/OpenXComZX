@@ -34,6 +34,12 @@ expect 4E:39A0 4
 expect 4E:39A1 34
 expect 4E:3884 0
 click L
+# после окна хода — окно «has become unconscious» (InfoboxOKState, bdie.c ba_msg): OK
+waitmark 246 200
+wait 10
+pokew _cursor_x 160
+pokew _cursor_y 121
+click L
 wait 60
 poke 4E:3891 40
 pokew _cursor_x 250

@@ -217,22 +217,35 @@ void fx_shot(const fxshot_t *q) __banked
 	}
 	sfx_at((uint8_t)(q->ex >> 4), (uint8_t)(q->ey >> 4));
 	sfx_bat(p.hsnd);                             // попадание (ExplosionBState.cpp:168-172)
-	uint8_t hk = p.anim >= 0 ? slot_of(t3 + TV_FXH, FXH_SIZE, FXH_MAX, p.anim) : 0xFF;
-	if (hk == 0xFF) return;
-	int16_t sx = (q->ex - q->ey + 16 - 15) & ~1, sy = ((q->ex + q->ey + 40) >> 1) - q->ez - 15;
-	int16_t ms = 50 - 10 * (int16_t)p.es;
+	if (p.anim >= 0) fx_hit(q->page, q->ex, q->ey, q->ez, p.anim, p.es, HIT_N, 15);
+}
+
+// Кадры вспышки (SMOKE.PCK, Map.cpp:1237) или удара (HIT.PCK, :1232 — выше на 10) из слота TV_FXH с
+// ключом key в точке (вокселях); n кадров, шаг 50 - 10 · es мс. 0 — слота нет
+uint8_t fx_hit(uint8_t page, int16_t ex, int16_t ey, int16_t ez, int16_t key, uint8_t es, uint8_t nf, uint8_t dy) __banked
+{
+	far_t t3 = FAR(page + 2, 0);
+	uint8_t te[TE_SIZE];
+	rect_t prev, cur;
+	prev.lo = 1; prev.hi = 0;
+	uint8_t hk = slot_of(t3 + TV_FXH, FXH_SIZE, FXH_MAX, key);
+	if (hk == 0xFF) return 0;
+	int16_t sx = (ex - ey + 16 - 15) & ~1, sy = ((ex + ey + 40) >> 1) - ez - dy;
+	int16_t ms = 50 - 10 * (int16_t)es;
 	uint8_t wait = ms <= 20 ? 1 : (uint8_t)((ms + 19) / 20);
-	for (uint8_t f = 0; f < HIT_N; f++) {
+	for (uint8_t f = 0; f < nf; f++) {
 		far_read(t3 + TV_FXH + hk * FXH_SIZE + 2 + f * TE_SIZE, te, TE_SIZE);
 		cur.lo = sx; cur.top = sy; cur.hi = sx + 31; cur.bot = sy + 39;
 		uint8_t n = 0;
 		if (te[7]) put(t3, n++, sx, sy, te);
-		show(q->page, n, &cur, &prev);
+		show(page, n, &cur, &prev);
 		for (uint8_t w = 0; w < wait; w++) wait_frame();
 	}
 	cur.lo = 1; cur.hi = 0;
-	show(q->page, 0, &cur, &prev);
+	show(page, 0, &cur, &prev);
+	return 1;
 }
+
 
 // Полёт брошенного (Projectile::move, Map::drawTerrain): кадр FLOOROB предмета в точке дуги со
 // сдвигом (-16, -26), за тик 1/60 с — 6 шагов (у нас кадр 1/50 с — 7.2); тени (castedShade —
@@ -283,7 +296,8 @@ void fx_throw(const fxthrow_t *q) __banked
 // начала шага, отрисовка шага теперь меньше кадра). Перед ними — кадр вспышки (setBlastFlash): каждая
 // точка карты — первый цвет своего блока из 16; у нас — палитрой от конца панели до разреза следующего
 // кадра (crt0.s flash_req), панель не мигает. Кадры X1.PCK блитуются прямо из набора (раньше — копией в
-// страницы #1C–#1E, теперь там фон окна, bfxv.c). Подводных кадров (глубина TFTD, frame -= 8) нет.
+// страницы #1C–#1E, теперь там фон окна, bfxv.c). Подводные кадры (глубина TFTD, frame -= 8) выбирает
+// bexpl.c blast_at.
 void fx_blast(uint8_t page, int16_t x, int16_t y, int16_t z, uint16_t power, int16_t start) __banked
 {
 	res_t r;

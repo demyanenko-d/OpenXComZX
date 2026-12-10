@@ -12,6 +12,8 @@
 #include "rules.h"
 #include "music.h"
 #include "game.h"
+#include "sfx.h"
+#include "bfxv.h"
 #include "loader.h"
 #include "units.h"
 #include "bitems.h"
@@ -151,6 +153,16 @@ void fl_corpse(uint8_t page, uint8_t unit, uint8_t x, uint8_t y, uint8_t z, uint
 	}
 }
 
+uint8_t fx_melee(uint8_t page, int16_t vx, int16_t vy, int16_t vz, uint16_t item) __banked
+{
+	rtab_t t;
+	if (!rtab_open(RES_RULE_ITEMS, &t) || item >= t.n) return 0;
+	int16_t key = FXH_MELEE | (int16_t)rtab_word(&t, item, offsetof(r_items_t, melee_animation));
+	uint8_t es = (uint8_t)rtab_word(&t, item, offsetof(r_items_t, explosion_speed));
+	fv_begin();                                  // чистое окно камеры — фон кадров (bfxv.c)
+	return fx_hit(page, vx, vy, vz, key, es, MELEE_N, 25);
+}
+
 void fx_build(uint8_t page, uint8_t n) __banked
 {
 	far_t t3 = FAR(page + 2, 0);
@@ -184,10 +196,16 @@ void fx_build(uint8_t page, uint8_t n) __banked
 				for (k = 0; k < nh && hkeys[k] != p.anim; k++) ;
 				if (k == nh && nh < FXH_MAX) hkeys[nh++] = p.anim;
 			}
+			if ((uint8_t)rtab_word(&t, b.item, offsetof(r_items_t, tu_melee))) {   // удар: кадры HIT.PCK
+				int16_t mk = FXH_MELEE | (int16_t)rtab_word(&t, b.item, offsetof(r_items_t, melee_animation));
+				for (k = 0; k < nh && hkeys[k] != mk; k++) ;
+				if (k == nh && nh < FXH_MAX) hkeys[nh++] = mk;
+			}
 		}
 	res_t r;
 	uint8_t te[TE_SIZE];
-	if (nb && res_find(RES_BULLETS, &r)) {      // частицы, за ними тени (BULLETS: 385 + 385)
+	// под водой — свой набор частиц (Map.cpp:160-167: UnderwaterProjectiles), если он есть (TFTD)
+	if (nb && ((bat_depth() && res_find(RES_BULLETS2, &r)) || res_find(RES_BULLETS, &r))) {      // частицы, за ними тени (BULLETS: 385 + 385)
 		uint16_t half = far_word(r.phys) / 2;
 		for (uint8_t k = 0; k < nb; k++) {
 			far_t o = t3 + TV_FXB + k * FXB_SIZE;
@@ -199,15 +217,17 @@ void fx_build(uint8_t page, uint8_t n) __banked
 			}
 		}
 	}
-	if (nh && res_find(RES_SMOKE_PCK, &r))
-		for (uint8_t k = 0; k < nh; k++) {
-			far_t o = t3 + TV_FXH + k * FXH_SIZE;
-			far_write(o, &hkeys[k], 2);
-			for (uint8_t i = 0; i < HIT_N; i++) {
-				copy_frame(&r, (uint16_t)hkeys[k] + i, pg, &pos, te);
-				far_write(o + 2 + i * TE_SIZE, te, TE_SIZE);
-			}
+	for (uint8_t k = 0; k < nh; k++) {           // вспышки пуль — SMOKE.PCK по 10 кадров, удары — HIT.PCK по 4
+		uint8_t ml = (hkeys[k] & FXH_MELEE) != 0;
+		if (!res_find(ml ? RES_HIT_PCK : RES_SMOKE_PCK, &r)) continue;
+		far_t o = t3 + TV_FXH + k * FXH_SIZE;
+		far_write(o, &hkeys[k], 2);
+		for (uint8_t i = 0; i < HIT_N; i++) {
+			if (ml && i >= MELEE_N) memset(te, 0, TE_SIZE);
+			else copy_frame(&r, (uint16_t)(hkeys[k] & ~FXH_MELEE) + i, pg, &pos, te);
+			far_write(o + 2 + i * TE_SIZE, te, TE_SIZE);
 		}
+	}
 	far_write(t3 + TV_FXPOS, &pos, 2);
 	for (uint16_t i = 0; i < BI_MAX; i++) {      // лежащее на земле (груз корабля) — на пол
 		bitem_t b;

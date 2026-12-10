@@ -20,6 +20,9 @@
 #include "bact.h"
 #include "bai.h"
 #include "breact.h"
+#include "sfx.h"
+#include "../geoscape/base/scr_inv2.h"
+#include "str_ids.h"
 
 static const int8_t rdx[8] = { 0, 1, 1, 1, 0, -1, -1, -1 };
 static const int8_t rdy[8] = { -1, -1, 0, 1, 1, 1, 0, -1 };
@@ -47,7 +50,21 @@ void ai_show(const aictx_t *c, uint8_t i, const unit_t *u) __banked
 	bv_sync(c->n);
 }
 
-// Оружие в руке юнита a (getMainHandWeapon): огнестрельное с патронами — правой, иначе левой
+// Годен ли предмет юниту a (TileEngine.cpp:1001-1021): боец X-COM — только изученный (requires,
+// isResearched); на этой глубине (SavedBattleGame::isItemUsable, :2130-2153) — оружие или обойма
+// только для воды — не на суше, только для суши — не под водой
+static uint8_t usable(uint8_t a, const rtab_t *t, const bitem_t *b, const r_items_t *w)
+{
+	// боец кампании (sol != #FF: у отладочного боя исследований нет)
+	if (far_byte(UNITS_FAR + (uint16_t)a * sizeof(unit_t) + offsetof(unit_t, sol)) != 0xFF &&
+	    inv_item_str(b->item) == STR_ALIEN_ARTIFACT) return 0;
+	uint16_t fl = w->flags;
+	if (b->ammo < t->n) fl |= rtab_word(t, b->ammo, offsetof(r_items_t, flags));
+	return !(fl & (bat_depth() ? ITEMS_F_LAND_ONLY : ITEMS_F_UNDERWATER_ONLY));
+}
+
+// Оружие в руке юнита a (getMainHandWeapon): огнестрельное с патронами — правой, иначе левой; негодное
+// на этой глубине — нет оружия (AIModule.cpp:193, TileEngine.cpp:1021 — isItemUsable)
 uint8_t ai_gun(const aictx_t *c, uint8_t a, bitem_t *b, uint8_t *right, r_items_t *w) __banked
 {
 	rtab_t t;
@@ -58,7 +75,7 @@ uint8_t ai_gun(const aictx_t *c, uint8_t a, bitem_t *b, uint8_t *right, r_items_
 		if (w->battle_type != 1) continue;            // BT_FIREARM
 		if (w->compatible_ammo.n && (b->ammo == 0xFFFF || !b->rounds)) continue;
 		*right = h;
-		return 1;
+		return usable(a, &t, b, w);
 	}
 	return 0;
 }
@@ -99,7 +116,7 @@ uint8_t ai_club(const aictx_t *c, uint8_t a, bitem_t *b, uint8_t *right, r_items
 	for (uint8_t h = 1; h != 0xFF; h--) {
 		if (!bi_hand(c->page, a, h, b) || b->item >= t.n) continue;
 		rtab_get(&t, b->item, w);
-		if (w->battle_type == BT_MELEE && w->tu_melee) { *right = h; return 1; }
+		if (w->battle_type == BT_MELEE && w->tu_melee) { *right = h; return usable(a, &t, b, w); }
 	}
 	return 0;
 }

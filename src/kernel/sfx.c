@@ -93,6 +93,11 @@ void sfx_depth(uint8_t d) __banked
 	pref = 0xFF;
 }
 
+uint8_t bat_depth(void) __banked
+{
+	return depth;
+}
+
 // Map::getSoundAngle: x клетки на экране относительно середины — у нас канал AY со стереорасстановкой
 // ABC (Unreal.ini Stereo=ABC, у ZX Evolution так же): левая треть экрана — A, средняя — B, правая — C
 void sfx_at(uint8_t x, uint8_t y) __banked

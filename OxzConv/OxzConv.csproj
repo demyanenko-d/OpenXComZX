@@ -56,6 +56,7 @@
     <EmbeddedResource Include="$(RefDir)\OpenXcom\bin\standard\xcom1\Resources\UI\reserve.png;$(RefDir)\OpenXcom\bin\standard\xcom1\Resources\UI\kneelButton.png" LogicalName="openxcom/standard/xcom1/Resources/UI/%(Filename)%(Extension)" />
     <EmbeddedResource Include="$(RefDir)\OpenXcom\bin\standard\xcom1\Resources\BulletSprites\BulletSprites.png" LogicalName="openxcom/standard/xcom1/Resources/BulletSprites/BulletSprites.png" />
     <EmbeddedResource Include="$(RefDir)\OpenXcom\bin\standard\xcom2\Resources\BulletSprites\TFTD-LAND.png" LogicalName="openxcom/standard/xcom2/Resources/BulletSprites/TFTD-LAND.png" />
+    <EmbeddedResource Include="$(RefDir)\OpenXcom\bin\standard\xcom2\Resources\BulletSprites\TFTD-UNDERWATER.png" LogicalName="openxcom/standard/xcom2/Resources/BulletSprites/TFTD-UNDERWATER.png" />
     <EmbeddedResource Include="$(RefDir)\OpenXcom\bin\standard\xcom2\Resources\UI\globe_tftd.png" LogicalName="openxcom/standard/xcom2/Resources/UI/globe_tftd.png" />    <EmbeddedResource Include="$(RefDir)\OpenXcom\bin\standard\xcom2\Language\en-US.yml" LogicalName="openxcom/standard/xcom2/Language/en-US.yml" />
   </ItemGroup>
 

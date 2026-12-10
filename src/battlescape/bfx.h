@@ -8,6 +8,8 @@
 
 #define PART_N   35                      // частиц на пулю (Map::BULLET_SPRITES)
 #define HIT_N    10                      // кадров вспышки пули (Explosion::BULLET_FRAMES)
+#define MELEE_N  4                       // кадров удара (Explosion::HIT_FRAMES, HIT.PCK)
+#define FXH_MELEE 0x4000                 // ключ слота TV_FXH: удар (meleeAnimation HIT.PCK), не вспышка
 #define FXB_SIZE (2 + 2 * PART_N * TE_SIZE)   // слот TV_FXB: ключ и кадры частиц с тенями (loader.h)
 #define FXH_SIZE (2 + HIT_N * TE_SIZE)        // слот TV_FXH: ключ и кадры вспышки
 
@@ -32,6 +34,12 @@ typedef struct {
 // Пуля летит от ox.. до ex.. (Projectile::move, Map::drawTerrain), потом вспышка попадания
 // (ExplosionBState, SMOKE.PCK); возвращается, когда анимация кончилась
 void fx_shot(const fxshot_t *q) __banked;
+
+// Удар предметом item в точку (vx, vy, vz) — воксели (MeleeAttackBState: ExplosionBState cosmetic): кадры
+// meleeAnimation HIT.PCK со сдвигом (-15, -25), шаг max(1, 50 - 10 · explosionSpeed) мс; 0 — кадров нет
+uint8_t fx_melee(uint8_t page, int16_t vx, int16_t vy, int16_t vz, uint16_t item) __banked;   // bfx.c
+// Кадры слота TV_FXH с ключом key в точке (вокселях): nf кадров, сдвиг вверх dy (bfly.c); 0 — слота нет
+uint8_t fx_hit(uint8_t page, int16_t ex, int16_t ey, int16_t ez, int16_t key, uint8_t es, uint8_t nf, uint8_t dy) __banked;
 
 // Гибель юнита unit: его предметы и труп (armors corpseBattle, у крупного — по четверти на клетку)
 // на пол клеток (x, y, z) записями bitem_t (BI_DROP); виду — перечитать (bv_sync) и перерисовать

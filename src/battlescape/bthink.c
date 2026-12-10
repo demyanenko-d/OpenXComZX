@@ -65,6 +65,7 @@ static uint8_t __at(0xBF35) th_fx;       //   лицом th_ff
 static uint8_t __at(0xBF36) th_fy;
 static uint8_t __at(0xBF37) th_ff;
 static uint8_t __at(0xBF38) th_chg[MAX_BUNITS];   // цель разбега (BattleUnit::_charging), #FF — нет; до #BF5F
+extern uint8_t ba_dq_n;                  // очередь окон о бойцах (bdie.c, #BFE0)
 
 
 static void u_get(uint8_t i, unit_t *u) { far_read(UNITS_FAR + (uint16_t)i * sizeof *u, u, sizeof *u); }
@@ -84,6 +85,7 @@ void ai_think_init(void) __banked
 	memset(th_chg, 0xFF, MAX_BUNITS);
 	th_dbg = 0;
 	th_a = 0xFF;
+	ba_dq_n = 0;
 }
 
 // Засада найдена (_ambushTUs): считается по первому спросу — когда есть известные враги и нет
