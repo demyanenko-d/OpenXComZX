@@ -17,6 +17,7 @@
 #include "far.h"
 #include "pages.h"
 #include "bspr.h"
+#include "bbreath.h"
 #include "units.h"
 #include "loader.h"
 #include "pathfind.h"
@@ -189,6 +190,7 @@ static void split_stop(void)
 {
 	arrow_spr(-1, 0);                    // спрайт стрелки — только над видом карты
 	split_on = 0;
+	br_show();                           // и пузыри дыхания
 	TS_VSINTL = 0;                       // кадровое прерывание — снова в начале кадра
 	TS_VSINTH = 0;
 	map_canvas = 0;                      // глобус (метка луча) берёт холст отсюда же
@@ -529,6 +531,7 @@ static void build_list(void)
 static void arrow_show(void)
 {
 	arrow_spr(split_on && ar_on ? ar_x + cam_x : -1, ar_y + cam_y);
+	br_show();                           // пузыри дыхания — за камерой (bbreath.c)
 }
 
 // Камера в кольце: показать нужное место парой регистров (и холст — разом с ними)

@@ -31,6 +31,7 @@
 #include "tsconf.h"
 #include "vision.h"
 #include "bview.h"
+#include "bbreath.h"
 #include "blight.h"
 
 // Переменные с начальным значением — в коде банка (blight_s.s): страница пишется загрузчиком SPG
@@ -306,6 +307,7 @@ static void ls_build(uint8_t page, uint8_t sx, uint8_t sy, uint8_t sz);
 void lt_build(uint8_t page, uint16_t dep, uint8_t stage) __banked
 {
 	dq_arm = dq_mode = dq_on = 0;           // отложенная перерисовка шага (ниже) — выключена
+	br_reset();                              // пузыри дыхания (bbreath.c): никто не дышит
 	int8_t g = lt_world;
 	if (dep != 0xFFFF) {
 		rtab_t t;

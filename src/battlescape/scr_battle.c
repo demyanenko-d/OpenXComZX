@@ -24,6 +24,7 @@
 #include "doors.h"
 #include "loader.h"
 #include "bview.h"
+#include "bbreath.h"
 #include "deploy.h"
 #include "vision.h"
 #include "rules.h"
@@ -1125,6 +1126,7 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 		}
 		if (an_on && (uint8_t)((uint8_t)frames - an_tm) >= 5) door_anim_step();   // 100 мс (Tile::animate)
 		if ((uint8_t)((uint8_t)frames - bl_tm) >= 5) { bl_tm = (uint8_t)frames; marks_blink(); }   // _animTimer
+		br_tick();                           // пузыри дыхания под водой (bbreath.c)
 		if (hud_warn_tick()) ui_dirty(0);    // плашка исчезла — панель заново
 		// прокрутка, курсор клетки, стрелка над выбранным — только в ход игрока (Map.cpp:1180)
 		bv_tick(bt_side == FACTION_PLAYER ? sel : 0xFF);

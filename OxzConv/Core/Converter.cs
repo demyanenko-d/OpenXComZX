@@ -315,6 +315,7 @@ namespace OxzConv
 				(bat, "HIT.PCK", "UFOGRAPH", 32, 40), (bat, "X1.PCK", "UFOGRAPH", 128, 64),
 				(bat, "MEDIBITS.DAT", "UFOGRAPH", 52, 58), (bat, "DETBLOB.DAT", "UFOGRAPH", 16, 16),
 				(bat, "SPICONS.DAT", "UFOGRAPH", 32, 24),
+				(bat, "BREATH-1.PCK", "UNITS", 32, 40),   // пузыри дыхания под водой (только TFTD; Map.cpp:470-478)
 				(items, "BIGOBS.PCK", "UNITS", 32, 48), (items, "FLOOROB.PCK", "UNITS", 32, 40), (items, "HANDOB.PCK", "UNITS", 32, 40),
 			};
 			foreach (var (pak, name, dir, w, h) in setDefs)
