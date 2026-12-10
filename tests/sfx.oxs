@@ -1,6 +1,6 @@
 # Звуковые эффекты (sfx.c, sfx_s.s): щелчок по кнопке главного меню — звук кнопки (GEO.CAT,
-# buttonPress, с 2026-12-10 урезан конвертером до 3 кадров) на канале 0 и доигрывает раньше, чем
-# всплывает окно новой игры — звук окна (windowPopup) на освободившемся канале 0 (_sfx_act = 1); через 3 с доиграли (0).
+# buttonPress) на канале 0; окно новой игры всплывает — звук окна (windowPopup) на свободном канале 1
+# (_sfx_act = 3); через 3 с оба доиграли (_sfx_act = 0). Ожидания — TFTD.
 # Запуск: powershell -File tools\run.ps1 -Script tests\sfx.oxs -Headless
 waitmark 1 600
 poke _alien_off 1
@@ -9,7 +9,7 @@ pokew _cursor_x 110
 pokew _cursor_y 100
 click L
 waitmark 2 300
-expect _sfx_act 1
+expect _sfx_act 3
 wait 150
 expect _sfx_act 0
 exit 0
