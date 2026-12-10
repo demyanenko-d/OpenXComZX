@@ -1,0 +1,68 @@
+# Вход в финальную миссию с геоскейпа (ConfirmCydoniaState::btnYesClick; scr_geo2.c): новая игра, корабль базы
+# вылетел (начало bat_geo.oxs), окно ConfirmCydonia — запросом (73), «Yes» — финальное развёртывание (флаг
+# finalDestination: у TFTD — STR_TLETH_P1, номер 19) и отряд корабля: брифинг (246), OK — бой (248).
+# Запуск: powershell -File tools\run.ps1 -Script tests\geo_final.oxs -Headless
+
+waitmark 1 600
+poke _alien_off 1
+
+pokew _cursor_x 110
+pokew _cursor_y 100
+click L
+waitmark 2 300
+pokew _cursor_x 160
+pokew _cursor_y 81
+click L
+waitmark 2 100
+pokew _cursor_x 119
+pokew _cursor_y 147
+click L
+waitmark 2 100
+pokew _cursor_y 147
+click L
+waitmark 2 100
+pokew _cursor_x 119
+pokew _cursor_y 172
+click L
+
+waitmark 43 600
+pokew _cursor_x 120
+pokew _cursor_y 110
+click L
+waitmark 42 300
+type atlantis
+wait 10
+key ENTER
+waitmark 32 300
+
+key 3
+wait 60
+key 1
+waitmark 32 100
+
+pokew _cursor_x 288
+pokew _cursor_y 5
+click L
+waitmark 200 300
+pokew _cursor_x 50
+pokew _cursor_y 81
+click L
+waitmark 49 300
+pokew _cursor_x 128
+pokew _cursor_y 120
+click L
+waitmark 203 300
+pokew _cursor_x 93
+pokew _cursor_y 110
+click L
+waitmark 32 300
+poke _ui_request 73
+waitmark 73 300
+pokew _cursor_x 110
+pokew _cursor_y 152
+click L
+waitmark 246 900
+key ENTER
+waitmark 248 1200
+expectw scr_battle$mis_deploy 19
+exit 0

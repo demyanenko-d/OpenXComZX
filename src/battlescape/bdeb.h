@@ -14,6 +14,9 @@ typedef struct {
 
 // Подсчитать очки (prepareDebriefing) по юнитам и предметам боя и применить итог к кампании
 void deb_start(const debreq_t *q) __banked;
+// После deb_start: исход миссии — ролик конца игры (winGame / loseGame развёртывания) — он и статистика вместо
+// разбора; 1 — так и пошло
+uint8_t deb_cut(void) __banked;
 // Конец фазы многофазной миссии: очки пришельцев и мирных фазы копятся до разбора (won — пришельцы
 // фазы перебиты: трофеи — на склад сразу)
 void deb_stage(const debreq_t *q, uint8_t won) __banked;

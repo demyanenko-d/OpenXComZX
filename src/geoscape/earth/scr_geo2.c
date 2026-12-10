@@ -586,8 +586,23 @@ uint8_t geo2_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 			}
 		}
 		break;
-	case SCR_CONFIRM_CYDONIA:
-		if (ev == EVT_BUTTON) not_ported("BATTLESCAPE");
+	case SCR_CONFIRM_CYDONIA:                     // ConfirmCydoniaState::btnYesClick: финальное развёртывание
+		if (ev == EVT_BUTTON) {                   //   (finalDestination) и его раса, отряд корабля — в бой
+			rtab_t t;
+			uint16_t dep = 0xFFFF, race = 0xFFFF;
+			if (rtab_open(RES_RULE_ALIENDEPLOYMENTS, &t))
+				for (uint16_t i = 0; i < t.n; i++)
+					if (rtab_word(&t, i, offsetof(r_alienDeployments_t, flags)) & ALIENDEPLOYMENTS_F_FINAL_DESTINATION) {
+						dep = i;
+						race = rtab_word(&t, i, offsetof(r_alienDeployments_t, race));
+						break;
+					}
+			if (dep == 0xFFFF) { UI_GO(A_POP, 0); break; }
+			craft_t *cr = &ST->craft[ctx.craft];
+			lt_world_at((uint16_t)((uint32_t)cr->pos.lon >> 16), (int16_t)(cr->pos.lat >> 16));
+			bat_mission(dep, 0xFFFF, mapgen_kind_nth(1, cr->type), ctx.craft, 0xFF, (uint8_t)race, 0);
+			UI_GO(A_POP_PUSH, SCR_BRIEFING);      // BriefingState, его OK — бой
+		}
 		break;
 	case SCR_BASE_DEFENSE:
 		if (ev == EVT_OPEN) {                      // setupDefenses, getGravShields

@@ -73,6 +73,8 @@
   `bat_save.oxs` (сохранение посреди боя и загрузка из паузы боя — кадр тот же, `shotsame`; блок боя — страница #09,
   куски клеток и тумана — `tmp/saves/<игра>/SLOT1nn.SAV`, 12 §3.2), `bat_iron.oxs` (Ironman в бою: пауза без
   Load/Save, автосохранение на ходе 5, «Save and abandon», загрузка из главного меню — сразу бой; Ironman — `poke 06:002D 1`),
+  `bat_final.oxs` (финальная фаза T'leth P3 выиграна — слайды победы SCR_SLIDESHOW 24 и статистика 25 вместо разбора; bdeb.c deb_cut),
+  `geo_final.oxs` (ConfirmCydonia «Yes» — бой финального развёртывания: `scr_battle$mis_deploy` 19 у TFTD),
   `bat_geo_lose.oxs` (поражение в кампании: отряд погиб — корабль потерян с экипажем),
   `basedefense.oxs` (оборона базы постройками, затем бой на карте базы — BASE IS SAVED; `poke _nunits 8` — без пришельцев),
   `bat_basedef_lost.oxs` (бой обороны единственной базы проигран: база удалена, «You have failed» — `waitmark 51`),

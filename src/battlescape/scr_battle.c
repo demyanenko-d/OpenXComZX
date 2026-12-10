@@ -706,7 +706,7 @@ static uint8_t battle_end(uint8_t aborted)
 	if (hid_on) hidden_show(0);
 	bv_pause();
 	marks_show(0, 0);
-	UI_GO(aborted ? A_POP_PUSH : A_PUSH, SCR_DEBRIEFING);   // прервали — из окна вопроса
+	if (!deb_cut()) UI_GO(aborted ? A_POP_PUSH : A_PUSH, SCR_DEBRIEFING);   // прервали — из окна вопроса
 	return 1;
 }
 

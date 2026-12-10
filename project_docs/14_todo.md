@@ -456,7 +456,10 @@ AVAILABLE» y 24 h 9 стирала верх заголовка на 32), каж
   но цели снесены — успех (:806), база пришельцев уничтожена при сносе целей и прерывании
   (:1104-1137), строки objectiveComplete / objectiveFailed с очками (:822-833, 1127, 1343-1365,
   1424-1432), части цели — не трофей (nonRecoverType :1372-1384). Тесты `bat_obj`, `bat_objend`, `bat_objfail`.
-  [ ] Финалы (T'лет, Cydonia; ConfirmCydonia, winCutscene) — MUST_DESTROY есть, концовки кампании нет.
+  [x] Финалы (2026-12-11): ConfirmCydonia «Yes» — бой развёртывания с finalDestination (раса — его), фазы —
+  nextStage; конец миссии — ролик по исходу (winCutscene / loseCutscene / abortCutscene развёртывания: winGame /
+  loseGame — концовка END_WIN / END_LOSE, Ironman сохраняется, слайды и статистика вместо разбора; bdeb.c
+  deb_cut). Тесты `bat_final`, `geo_final`. [ ] Заставка T'leth перед боем (CUT_TLETH).
   [ ] Отладочный бой с картой T'лет P3 (развёртывание 21) собирает поле не по TLETH_P2_P3 (сетка
   блоков в gen_t другая, #4C:3C03) — блока CRYPT05 с целями (CRYPT3.MCD 7, targetType 14, 8 штук) на
   карте нет, целей 0. Проверить сборку по сценарию развёртывания (и в кампании).
@@ -1064,8 +1067,8 @@ failed» (экран 51) → главное меню; `defeatScore`/`defeatFunds
 
 ### 3.15 Концовки, Ironman, автосохранение
 
-- [ ] Cydonia/T'leth: кнопка только при `spacecraft` + `unlockFinalMission` + экипаж;
-      ConfirmCydonia → финальный бой (этапы);
+- [x] Cydonia/T'leth: кнопка только при `spacecraft` + `unlockFinalMission` + экипаж;
+      ConfirmCydonia → финальный бой (этапы) — 2026-12-11 (`scr_geo2.c`, `bdeb.c deb_cut`);
 - [x] ~~`END_LOSE` → заставка → StatisticsState → главное меню~~ — 2026-09-15
       (`src/geoscape/scr_end.c`, банк 2: SlideshowState — экран 24, `cut_play`/`cut_start`;
       StatisticsState — экран 25). Слайды — `CUTS.PAK` с SD, палитры и подписи —
@@ -1077,7 +1080,7 @@ failed» (экран 51) → главное меню; `defeatScore`/`defeatFunds
       базы пришельцев, пакты, террор, базы, корабли, учёные/инженеры, исследования);
       миссии, убийства, точность и т. п. — 0 / «None» до §3.14. Тест — `tests/month.oxs`,
       отладочное меню — «Statistics», «Lose/win slideshow»;
-- [ ] `END_WIN` → `cut_play(CUT_WIN, SCR_STATISTICS)` — с финальной миссией; T'leth —
+- [x] `END_WIN` → `cut_play(CUT_WIN, SCR_STATISTICS)` — с финальной миссией (2026-12-11); [ ] T'leth —
       `CUT_TLETH` перед финальным боем TFTD;
 - [ ] музыка заставок (`musicId` уже в таблице) — с §3.16; видео (FLI/VID) не переносятся;
 - решено: подписи GAMEOVER_1/2 TFTD не влезают в рамку 320×48 крупным шрифтом и

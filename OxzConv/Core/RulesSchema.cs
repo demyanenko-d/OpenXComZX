@@ -391,7 +391,12 @@ namespace OxzConv
 					Fn("objectiveFailedStr", "str", (e, k, rs) => Y.List(Y.Get(e, "objectiveFailed"))?.ElementAtOrDefault(0)),
 					Fn("objectiveFailedScore", "i16", (e, k, rs) => Y.List(Y.Get(e, "objectiveFailed"))?.ElementAtOrDefault(1) ?? "0"),
 					F("objectivePopup", "str", comment: "окно InfoboxOKState, когда цели снесены (BattlescapeGame::missionComplete)"),
+					// конец миссии (BattlescapeState::finishBattle :2058-2090): ролик по исходу — winGame / loseGame кончают игру
+					Fn("winCut", "u8", (e, k, rs) => Cut(Y.Str(Y.Get(e, "winCutscene"))), "ролик победы: 0 — нет, 1 — winGame, 2 — loseGame"),
+					Fn("loseCut", "u8", (e, k, rs) => Cut(Y.Str(Y.Get(e, "loseCutscene"))), "ролик гибели отряда"),
+					Fn("abortCut", "u8", (e, k, rs) => Cut(Y.Str(Y.Get(e, "abortCutscene"))), "ролик прерывания"),
 				},
+				Flags = { "finalDestination" },
 			});
 
 			t.Add(new TableSchema
@@ -671,6 +676,15 @@ namespace OxzConv
 				for (int i = 0; i < 10; i++) o.Add((byte)(i < r.Count ? Y.Int(r[i]) : 0));
 			}
 			return o.ToArray();
+		}
+
+		// Ролик конца миссии (CutsceneState::WIN_GAME / LOSE_GAME — «wingame» / «losegame», регистр в правилах любой):
+		// 1 — победа в игре, 2 — поражение, прочие ролики (у стандартных правил их нет) и отсутствие — 0
+		static string Cut(string c)
+		{
+			if (c == null) return "0";
+			c = c.ToLowerInvariant();
+			return c == "wingame" ? "1" : c == "losegame" ? "2" : "0";
 		}
 
 		// alienDeployments.data (AlienDeployment.cpp:58 и :137, YAML::convert<DeploymentData>): по 6 чисел

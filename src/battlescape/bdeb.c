@@ -47,6 +47,9 @@ static uint8_t __at(0xB886) d_prom;      // повышенных в этой м�
 // #B887 — DEB_ACC (bdeb.h)
 static uint8_t __at(0xB888) cv_n;        // живые мирные прошлых фаз (goToTimeOut): сколько и их value
 static int16_t __at(0xB889) cv_v;
+// Ролик конца миссии по исходу (BattlescapeState::finishBattle :2058-2090): прервали — abortCutscene, отряд погиб —
+// loseCutscene, иначе winCutscene; winGame / loseGame кончают игру, разбор не показывается
+static uint8_t __at(0xB88B) d_cut;       // 0 — нет, 1 — победа, 2 — поражение
 static const uint16_t rank_str[6] = { STR_ROOKIE, STR_SQUADDIE, STR_SERGEANT, STR_CAPTAIN, STR_COLONEL, STR_COMMANDER };
 
 static const uint16_t ds_str[DS_MAX] = {
@@ -429,10 +432,12 @@ void deb_start(const debreq_t *q) __banked
 	// одна, :1343-1365), провал (не потеря корабля) — objectiveFailed (:1424-1432)
 	int8_t ot = -1;
 	rtab_t td;
+	d_cut = 0;
 	if (q->dep != 0xFFFF && rtab_open(RES_RULE_ALIENDEPLOYMENTS, &td) && q->dep < td.n) {
 		r_alienDeployments_t d;
 		rtab_get(&td, q->dep, &d);
 		ot = d.objective_type;
+		d_cut = q->aborted ? d.abort_cut : alive_x ? d.win_cut : d.lose_cut;
 		ds[D_OBJ_OK].str = d.objective_complete_str;
 		ds[D_OBJ_NO].str = d.objective_failed_str;
 		uint8_t k = 0xFF;
@@ -456,6 +461,18 @@ void deb_start(const debreq_t *q) __banked
 	d_page = d_prom = 0;
 	if (q->craft < MAX_CRAFTS) campaign(q, alive_x, field, kb);
 	else if (bd) base_campaign(q, success);
+	uint8_t c = d_cut;
+	if (c) ST->ending = c == 1 ? END_WIN : END_LOSE;   // setEnding (:2082-2089)
+}
+
+uint8_t deb_cut(void) __banked
+{
+	uint8_t c = d_cut;
+	if (!c) return 0;
+	d_cut = 0;
+	st_ironsave();                               // игра кончилась — Ironman сохраняется (:2091-2095)
+	cut_play(c == 1 ? CUT_WIN : CUT_LOSE, SCR_STATISTICS);   // CutsceneState, разбора нет
+	return 1;
 }
 
 // k-й повышенный солдат (порядок записей), #FF — нет

@@ -1,0 +1,61 @@
+# Финальная миссия (ConfirmCydoniaState, BattlescapeState::finishBattle :2058-2095; bdeb.c deb_cut): отладочный
+# бой с картой T'leth P3 (развёртывание 21, winCutscene / loseCutscene / abortCutscene — winGame / loseGame / loseGame).
+# Все пришельцы выбыли (alive — байт +4 записи юнита, 48 байт с 4E:3880), конец хода — бой кончен победой:
+# вместо разбора — слайды победы (SCR_SLIDESHOW 24), затем статистика (SCR_STATISTICS 25); концовка — END_WIN
+# (ST->ending, 06:00xx). Снимки — tmp/shots/bat_final/. Запуск: powershell -File tools\run.ps1 -Script tests\bat_final.oxs -Headless
+waitmark 1 600
+poke _alien_off 1
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _ui_request 248
+waitmark 248 900
+wait 150
+pokew scr_battle$mis_deploy 21
+key g
+wait 900
+peek scr_battle$nunits
+peek scr_battle$nsold
+poke 4E:39A4 0
+poke 4E:39D4 0
+poke 4E:3A04 0
+poke 4E:3A34 0
+poke 4E:3A64 0
+poke 4E:3A94 0
+poke 4E:3AC4 0
+poke 4E:3AF4 0
+poke 4E:3B24 0
+poke 4E:3B54 0
+poke 4E:3B84 0
+poke 4E:3BB4 0
+poke 4E:3BE4 0
+poke 4E:3C14 0
+poke 4E:3C44 0
+poke 4E:3C74 0
+poke 4E:3CA4 0
+poke 4E:3CD4 0
+poke 4E:3D04 0
+poke 4E:3D34 0
+poke 4E:3D64 0
+poke 4E:3D94 0
+poke 4E:3DC4 0
+poke 4E:3DF4 0
+poke 4E:3E24 0
+poke 4E:3E54 0
+poke 4E:3E84 0
+poke 4E:3EB4 0
+poke 4E:3EE4 0
+poke 4E:3F14 0
+poke 4E:3F44 0
+poke 4E:3F74 0
+poke 4E:3FA4 0
+poke 4E:3FD4 0
+pokew _cursor_x 250
+pokew _cursor_y 150
+click L
+waitmark 24 900
+shot tmp/shots/bat_final/00_win.png
+key BREAK
+waitmark 25 900
+wait 30
+shot tmp/shots/bat_final/01_statistics.png
+exit 0

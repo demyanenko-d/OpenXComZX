@@ -1905,3 +1905,17 @@ HE мощностью `power` предмета `corpseGeoscape` его брон�
 - **Отличия**: стены пузыри не закрывают (спрайты поверх карты), тень клетки ночью к ним не применяется, в
   ход пришельцев не анимируются. `BREATH-1.PCK` теперь в `BATUI.PAK` (конвертер, только TFTD).
 - Тест — `tests/bat_breath.oxs`.
+
+## 18. Финальная миссия и концовка через бой (2026-12-11)
+
+- **Вход** (`ConfirmCydoniaState::btnYesClick`, `ConfirmCydoniaState.cpp:84-106`): развёртывание с
+  `finalDestination` (UFO — STR_MARS_CYDONIA_LANDING, TFTD — STR_TLETH_P1), раса — его `race`, отряд — корабля.
+  У нас — `scr_geo2.c` (SCR_CONFIRM_CYDONIA): `bat_mission` как при обычной высадке, брифинг, бой. Фазы —
+  `nextStage` (bstage.c, как у кораблей и артефактов).
+- **Конец** (`BattlescapeState::finishBattle`, `BattlescapeState.cpp:2041-2095`): нет следующей фазы (или в зоне
+  выхода никого) — разбор и ролик по исходу: прервали — `abortCutscene`, отряд погиб — `loseCutscene`, иначе —
+  `winCutscene`. Ролики «winGame» / «loseGame» кончают игру (`setEnding`), разбор не показывается, Ironman
+  сохраняется. Конвертер: поля `win_cut`, `lose_cut`, `abort_cut` (0 — нет, 1 — winGame, 2 — loseGame) и флаг
+  `ALIENDEPLOYMENTS_F_FINAL_DESTINATION`. У нас: `bdeb.c deb_start` считает разбор (кампания — как обычно) и
+  ролик, `deb_cut` из `battle_end` вместо окна разбора — слайды CUT_WIN / CUT_LOSE и статистика (`cut_play`).
+- Не сделано: заставка T'leth перед боем (CUT_TLETH). Тесты — `bat_final`, `geo_final`.
