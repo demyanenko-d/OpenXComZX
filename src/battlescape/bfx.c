@@ -14,6 +14,7 @@
 #include "game.h"
 #include "sfx.h"
 #include "bfxv.h"
+#include "bsmoke.h"
 #include "loader.h"
 #include "units.h"
 #include "bitems.h"
@@ -217,6 +218,14 @@ void fx_build(uint8_t page, uint8_t n) __banked
 			}
 		}
 	}
+	if (res_find(RES_SMOKE_PCK, &r)) {           // огонь и дым (Map.cpp:883-907; smokeOffset UFO 8, TFTD 56, под водой 8)
+		uint8_t so = res_game() == 2 && !bat_depth() ? 56 : 8;
+		for (uint8_t i = 0; i < SM_FR; i++) {
+			copy_frame(&r, i ? (uint16_t)(so + i - 1) : 0, pg, &pos, te);
+			far_write(FAR(page + 1, TL_SMTE) + i * TE_SIZE, te, TE_SIZE);
+		}
+	}
+	far_fill(FAR(page + 1, TL_SMN), 0, 1);
 	for (uint8_t k = 0; k < nh; k++) {           // вспышки пуль — SMOKE.PCK по 10 кадров, удары — HIT.PCK по 4
 		uint8_t ml = (hkeys[k] & FXH_MELEE) != 0;
 		if (!res_find(ml ? RES_HIT_PCK : RES_SMOKE_PCK, &r)) continue;
@@ -261,4 +270,27 @@ void fl_rebuild(uint8_t page) __banked
 		far_read(FAR(page + 1, TL_BITEMS) + i * sizeof b, &b, sizeof b);
 		if (b.owner == BI_GROUND) fl_put(t3, b.x, b.y, b.z, b.item);
 	}
+	// огонь и дым (bsmoke.c) — виду: кадр по Map.cpp:883-907 — огонь 0, дым smokeOffset +
+	// floor(smoke / 6 - 0.1) (без анимации и её сдвига: кадры у нас не бегут)
+	uint8_t e[FS_SIZE], k = 0, m = fs_count();
+	for (uint8_t i = 0; i < m && k < SM_MAX; i++) {
+		fs_at(i, e);
+		if (!e[4]) continue;
+		uint8_t f = 0;
+		if (!e[3]) { uint8_t s = (uint8_t)((e[4] - 1) / 6); f = (uint8_t)(1 + (s > 2 ? 2 : s)); }
+		uint8_t r[3] = { e[0], e[1], (uint8_t)(e[2] << 4 | f) };
+		// по порядку отрисовки — этаж, ряд y, x (вид идёт по списку вместе с клетками): вставкой
+		uint16_t key = ((uint16_t)e[2] << 12) | ((uint16_t)e[1] << 6) | e[0];
+		uint8_t j = k;
+		while (j) {
+			uint8_t q[3];
+			far_read(FAR(page + 1, TL_SM) + (uint16_t)(j - 1) * 3, q, 3);
+			if ((((uint16_t)(q[2] >> 4) << 12) | ((uint16_t)q[1] << 6) | q[0]) <= key) break;
+			far_write(FAR(page + 1, TL_SM) + (uint16_t)j * 3, q, 3);
+			j--;
+		}
+		far_write(FAR(page + 1, TL_SM) + (uint16_t)j * 3, r, 3);
+		k++;
+	}
+	far_write(FAR(page + 1, TL_SMN), &k, 1);
 }

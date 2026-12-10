@@ -52,7 +52,15 @@
 #define TL_SHI    14192        // (ASH_MAX + 1) x 4 (до #376C)
 #define SHI_FEMALE 1           // торс — женский (forcedTorso 2: TORSO_ALWAYS_FEMALE)
 #define SHI_XCOM   2           // лист бойца X-COM (bload.c): торс — кадры 24.., колено — 32..
-                               // 14220..15423 свободно
+// Огонь и дым на виду (bfx.c из bsmoke.c, вид рисует после юнитов клетки, Map.cpp:883-911): кадры SMOKE.PCK
+// (0 — огонь, 1..3 — дым smokeOffset + 0..2: кадры у нас не бегут), число клеток и записи x, y,
+// z << 4 | кадр (кадр 0 — огонь: без тени)
+#define TL_SMTE   14224        // SM_FR x TE_SIZE
+#define SM_FR     4
+#define TL_SMN    14304
+#define TL_SM     14305        // SM_MAX x 3
+#define SM_MAX    85
+                               // 14560..15423 свободно
 // Руки бойца X-COM, держащие предмет: кадры листа 232..263 (вид их больше не читает — bsprite.c
 // берёт кадры из листа сам)
 #define TL_HARMS  15424        // 32 кадра рук с оружием (TE_SIZE)

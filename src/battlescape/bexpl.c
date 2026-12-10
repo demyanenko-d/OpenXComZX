@@ -19,6 +19,7 @@
 #include "rules.h"
 #include "game.h"
 #include "sfx.h"
+#include "bsmoke.h"
 #include "music.h"
 #include "pathfind.h"
 #include "loader.h"
@@ -35,6 +36,7 @@
 extern uint8_t hid_on;                   // scr_battle.c: на экране «Hidden Movement» вместо карты
 
 #define DT_IN    2
+#define DT_SMOKE 9
 #define DT_HE    3
 #define DT_STUN  6
 #define BT_MELEE 3
@@ -164,6 +166,9 @@ static int16_t hblock(int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint8_t z,
 // Клетка (x, y) взята лучом мощностью p: юниту в ней — урон, предметы слабее — в пыль
 static void hit_cell(int16_t x, int16_t y, uint8_t z, int16_t p, uint8_t type, int16_t cx, int16_t cy)
 {
+	// огонь и дым в клетке (bsmoke.c, TileEngine.cpp:1361-1393); дым юнитов не бьёт
+	if (type == DT_IN || type == DT_SMOKE) fs_explode((uint8_t)x, (uint8_t)y, z, type);
+	if (type == DT_SMOKE) return;
 	for (uint8_t i = 0; i < Q->n; i++) {
 		if (!us[i] || uz[i] != z) continue;
 		uint8_t sz = us[i] & 0x7F;
@@ -171,6 +176,13 @@ static void hit_cell(int16_t x, int16_t y, uint8_t z, int16_t p, uint8_t type, i
 		unit_t v;
 		dmg_t d;
 		u_get(i, &v);
+		if (type == DT_IN) {                     // огонь: 5..10 · модификатор, без брони (:1377-1387)
+			uint8_t dm = fs_firehit(v.armor_rule);
+			v.hp = dm >= v.hp ? 0 : (uint8_t)(v.hp - dm);
+			if (!v.hp || v.stun >= v.hp) { v.alive = 0; us[i] = 0; dead[i] = 1; }
+			u_set(i, &v);
+			continue;
+		}
 		d.power = (uint16_t)p; d.type = type;
 		int16_t dx = x - cx, dy = y - cy;
 		if (type == DT_HE ? (dx > -2 && dx < 2 && dy > -2 && dy < 2) : (dx * dx + dy * dy < 4))
@@ -397,8 +409,9 @@ static void blast_at(int16_t vx, int16_t vy, int16_t vz, uint16_t power, uint8_t
 	}
 	explode(vx, vy, vz, (int16_t)power, type, rad);
 	if (type == DT_HE) detonate_all(vx >> 4, vy >> 4, tz);   // местность (только HE)
-	fl_rebuild(Q->page);                     // сгоревшее — с пола
+	fl_rebuild(Q->page);                     // сгоревшее — с пола; огонь и дым — виду
 	bv_sync(Q->n);
+	if ((type == DT_IN || type == DT_SMOKE) && !ex_quiet) bv_redraw();   // новый огонь и дым
 	for (uint8_t k = 0; k < gi_n; k++)
 		if (gi_i[k] == 0xFF) bv_cell(gi_x[k], gi_y[k], tz);
 	for (uint8_t i = 0; i < Q->n; i++) {     // checkForCasualties: мораль — при гибели (не оглушении)

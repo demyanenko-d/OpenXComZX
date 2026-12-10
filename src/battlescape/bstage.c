@@ -21,8 +21,10 @@
 #include "gfx.h"
 #include "memmap.h"
 #include "bview.h"
+#include "bfx.h"
 #include "bfire.h"
 #include "bact.h"
+#include "bsmoke.h"
 #include "bexpl.h"
 #include "bstage.h"
 #include "bbase.h"
@@ -58,6 +60,11 @@ void st_side_prepare(uint8_t side, uint8_t n, uint8_t page) __banked
 {
 	uint8_t xcom = side == FACTION_PLAYER;   // копия до вызовов (SDCC 4.5: сравнение параметра-байта)
 	uint16_t wt[MAX_BUNITS];
+	if (xcom && fs_turn(n)) {                // огонь и дым (SavedBattleGame::prepareNewTurn, bsmoke.c)
+		fl_rebuild(page);                    // виду — новые клетки
+		bv_sync(n);
+		bv_redraw();
+	}
 	carried(page, n, wt);
 	for (uint8_t i = 0; i < n; i++) {
 		unit_t u;
@@ -84,12 +91,14 @@ void st_side_prepare(uint8_t side, uint8_t n, uint8_t page) __banked
 		u.en = e < 0 ? 0 : e > u.en_max ? u.en_max : (uint8_t)e;
 		// prepareNewTurn: смертельные раны отнимают здоровье
 		uint8_t sum = w[0] + w[1] + w[2] + w[3] + w[4] + w[5];
+		uint8_t bn = fs_burn(i, u.armor_rule);   // горит (BattleUnit::prepareNewTurn: 5..10 за ход)
+		sum = sum + bn < sum ? 255 : sum + bn;
 		u.hp = sum >= u.hp ? 0 : (uint8_t)(u.hp - sum);
 		if (!u.hp) u.alive = 0;
 		far_write(a, &u, sizeof u);
 		if (!u.hp) {                         // умер от ран (checkForCasualties)
 			ba_morale(i, 0xFF, n);
-			ba_kill(page, i, n, 0);          // DT_NONE: падение, как от выстрела
+			ba_kill(page, i, n, bn ? 2 : 0);  // DT_NONE: падение, как от выстрела (сгорел — DT_IN)
 		}
 	}
 }

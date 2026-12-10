@@ -1,0 +1,77 @@
+# Дым (bsmoke.c; TileEngine::explode DT_SMOKE, SavedBattleGame::prepareNewTurn): сцена bat_gren, но в руке
+# бойца — Dye Grenade (TFTD, правило #2A: damageType 9 — дым). Конец хода: граната взрывается, клетки вокруг —
+# в дыму, к ходу X-COM дым расползся (prepareNewTurn) — 79 клеток, все на виду, кадры — подводный дым
+# (underwaterSmokeOffset); в дыму (список bsmoke.c — fs_n, байт 40:3B90; клеток виду — *pf_page:77E0, TL_SMN). Снимки — tmp/shots/bat_smoke/.
+# Запуск: powershell -File tools\run.ps1 -Script tests\bat_smoke.oxs -Headless
+waitmark 1 600
+poke _alien_off 1
+poke _bi_dbg 4
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _ui_request 248
+waitmark 248 900
+pokew *scr_battle$pf_page:6D04 42
+wait 150
+pokew _cursor_x 296
+pokew _cursor_y 170
+click L
+waitmark 250 300
+wait 30
+shot tmp/shots/bat_smoke/0_menu.png
+pokew _cursor_x 150
+pokew _cursor_y 140
+click L
+waitmark 255 300
+wait 30
+shot tmp/shots/bat_smoke/1_timer.png
+pokew _cursor_x 77
+pokew _cursor_y 75
+click L
+waitmark 248 300
+wait 30
+shot tmp/shots/bat_smoke/2_primed.png
+expect *scr_battle$pf_page:6D08 1
+expect 4E:3886 30
+pokew _cursor_x 296
+pokew _cursor_y 170
+click L
+waitmark 250 300
+wait 30
+shot tmp/shots/bat_smoke/3_menu2.png
+poke 4E:3880 9
+poke 4E:3881 6
+pokew _cursor_x 150
+pokew _cursor_y 180
+click L
+waitmark 248 300
+wait 20
+pokew _cursor_x 127
+pokew _cursor_y 46
+wait 10
+shot tmp/shots/bat_smoke/4_target.png
+click L
+wait 30
+shot tmp/shots/bat_smoke/4b_flight.png
+wait 50
+shot tmp/shots/bat_smoke/5_thrown.png
+expect *scr_battle$pf_page:6D00 254
+expect *scr_battle$pf_page:6D01 254
+expect 4E:3886 15
+poke 4E:38B0 9
+poke 4E:38B1 11
+pokew _cursor_x 256
+pokew _cursor_y 152
+click L
+wait 50
+shot tmp/shots/bat_smoke/6_blast.png
+wait 40
+shot tmp/shots/bat_smoke/7_blast.png
+waitmark 249 600
+expect 40:3B90 79
+expect *scr_battle$pf_page:77E0 79
+click L
+wait 150
+click L
+wait 60
+shot tmp/shots/bat_smoke/8_smoke.png
+exit 0

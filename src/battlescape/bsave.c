@@ -59,6 +59,9 @@ static const bsreg_t reg[] = {
 	{ 0xEE, 0x3900, MAX_UNITS * EXP_N },              // bact.h BA_XP: опыт бойцов (банк 37)
 	{ BANK41_PAGE, 0x3F00, 2 },                              // blight.c lt_g: действующая тень миссии (+ lt_sx)
 	{ BANK40_PAGE, 0x3CCE, 2 },                              // vision.c vis_fog_n: открытых клеток
+	{ 0x40, 0x3800, 0x392 },                          // bsmoke.c (банк 17): огонь и дым #B800..#BB90
+	{ 0x40, 0x3BA0, MAX_BUNITS },                     //   горящие юниты #BBA0..#BBC7
+	{ 0x40, 0x3F00, 0x50 },                           // bspawn.c (банк 17): заражённые #BF00..#BF4F
 };
 #define NREG (sizeof reg / sizeof reg[0])
 #define FOG_ALL_FAR FAR(BANK40_PAGE, 0x3CCD)    // vision.c fog_all: сектора всех заново

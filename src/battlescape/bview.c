@@ -68,6 +68,10 @@ static uint8_t sel;                      // выбранный боец: над 
 // каймой, качается с кадром анимации боя (100 мс, arrowBob). Пиксели — в рабочей странице
 // (TL_ARROW), запись для блита — в памяти банка; рисуется последней в сборке вида.
 static uint8_t __at(0xBEF0) arrow_e[TE_SIZE];
+// огонь и дым (bfx.c fl_rebuild -> TL_SM): кадры SMOKE.PCK и клетки x, y, z, кадр | #80 — огонь
+static uint8_t __at(0xBEC0) sm_te[SM_FR * TE_SIZE];   // до #BEE0
+static uint8_t __at(0xBEE0) sm_n;
+static uint8_t __at(0xBF00) sm[SM_MAX][3];            // до #BFFF
 static uint8_t ar_on;
 static uint8_t fx_n;                     // спрайтов поверх вида (bv_fx, записи — loader.h TV_FX)
 static int16_t ar_x, ar_y;               // где нарисована (мировые)
@@ -402,6 +406,10 @@ static void build_range(int16_t lo, int16_t hi, int16_t top, int16_t bot)
 			}
 			rn = ru;
 			if (ru) side_unit(z, (uint8_t)y, x0 - 1, px - 16, py - 8, lo, hi);
+			// огонь и дым ряда: список отсортирован (этаж, y, x) — первая запись ряда не левее x0
+			uint8_t sp = 0, zy = (uint8_t)(z << 4);
+			while (sp < sm_n && ((sm[sp][2] & 0xF0) < zy || ((sm[sp][2] & 0xF0) == zy && (sm[sp][1] < (uint8_t)y
+			       || (sm[sp][1] == (uint8_t)y && sm[sp][0] < (uint8_t)x0))))) sp++;
 			for (int16_t x = x0; x <= x1; x++, p += 4, px += 16, py += 8) {
 				uint8_t cx = cur_cx, cy = cur_cy;   // сравнения байтов — с копиями (SDCC 4.5)
 				uint8_t here = cur_on && z == level && (uint8_t)x == cx && (uint8_t)y == cy;
@@ -430,6 +438,16 @@ static void build_range(int16_t lo, int16_t hi, int16_t top, int16_t bot)
 				// Юнит идёт сразу за своей клеткой: клетки правее и ниже рисуются позже и
 				// закрывают его — иначе он виден сквозь стены и закрытые двери.
 				if (ru) draw_units_cell((uint8_t)y, (uint8_t)x, px, py, 0);
+				// огонь и дым — после юнитов клетки (Map.cpp:883-911), только в разведанной; огонь — без тени
+				if (sp < sm_n && sm[sp][0] == (uint8_t)x && sm[sp][1] == (uint8_t)y && (sm[sp][2] & 0xF0) == zy) {
+					if (fd & FOG_C) {
+						uint8_t sh = dl_sh, f = sm[sp][2] & 15;
+						if (!f) dl_sh = 0;
+						dl_blit(sm_te + f * TE_SIZE, px, py);
+						dl_sh = sh;
+					}
+					sp++;
+				}
 				if (here) dl_blit(cur_tab + cf * TE_SIZE, px, py);    // передняя половина
 			}
 			if (ru) side_unit(z, (uint8_t)y, x1 + 1, px, py, lo, hi);
@@ -781,6 +799,13 @@ void bv_sync(uint8_t n) __banked
 	for (uint8_t i = 0; i < k; i++) far_read(t3 + TV_FLOOR + 1 + i * 6, fl[i], 4);
 	far_read(t3 + TV_FLTE, fl_te, sizeof fl_te);
 	fl_n = k;
+	k = far_byte(FAR(pf_page + 1, TL_SMN));      // огонь и дым (bfx.c fl_rebuild)
+	if (k > SM_MAX) k = SM_MAX;
+	if (k) {
+		far_read(FAR(pf_page + 1, TL_SM), sm, (uint16_t)k * 3);
+		far_read(FAR(pf_page + 1, TL_SMTE), sm_te, sizeof sm_te);
+	}
+	sm_n = k;
 }
 
 void bv_tile(uint8_t part) __banked
