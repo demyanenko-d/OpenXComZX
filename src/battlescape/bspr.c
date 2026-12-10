@@ -9,6 +9,7 @@
 // Дескрипторы 0..29 S-file — значки, 30-31 — стрелка над выбранным бойцом (arrow_spr), 32 — курсор
 // (input.s CUR_SPR), он поверх.
 #include <stdint.h>
+#include <string.h>
 #include "tsconf.h"
 #include "memmap.h"
 #include "pages.h"
@@ -47,8 +48,8 @@ static void px(uint8_t col, uint8_t x, uint8_t y, uint8_t c)
 
 static void tile_clear(uint8_t col)
 {
-	for (uint8_t y = 0; y < 16; y++)
-		for (uint8_t x = 0; x < 16; x++) px(col, x, y, 0);
+	uint8_t *p = (uint8_t *)0xC000 + (uint16_t)(T_STRIP * 8) * 256 + col * 4;
+	for (uint8_t y = 0; y < 16; y++, p += 256) memset(p, 0, 8);   // 16 точек — 8 байт строки
 }
 
 static void fill_tile(void)

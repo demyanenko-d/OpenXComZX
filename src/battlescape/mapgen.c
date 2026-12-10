@@ -897,7 +897,10 @@ void mapgen_used(uint8_t *mask) __banked
 			if (len > sizeof row) len = sizeof row;
 			far_read(G.cells + ((uint32_t)(z * G.sy + y) * G.sx) * 4, row, len);
 			const uint8_t *p = row;
-			for (uint16_t x = len; x; x--) seen[*p++] = 1;
+			uint8_t *sn = seen;               // по клетке за проход, счётчик байтом (16-битный и индекс
+			for (uint8_t x = (uint8_t)(len >> 2); x; x--, p += 4) {   //   от кадра стека — вдвое дольше)
+				sn[p[0]] = 1; sn[p[1]] = 1; sn[p[2]] = 1; sn[p[3]] = 1;
+			}
 		}
 	memset(mask, 0, 32);
 	for (uint16_t k = 1; k < 256; k++)

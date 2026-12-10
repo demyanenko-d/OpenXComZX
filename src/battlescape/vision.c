@@ -689,9 +689,15 @@ void vis_free(void) __banked
 	lt_free();                           // карта света (blight.c) — вместе с маской обзора
 }
 
+// Свойства частей для vis_build — таблица на границе 256 байт (#BA00..#BAFF памяти банка свободны):
+// чтение — младший байт адреса, без сложения со смещением кадра стека (~25 % времени сборки маски)
+#define PMT 0xBA00
+#define PM(v) (*(uint8_t *)(PMT | (uint8_t)(v)))
+
 uint8_t vis_build(far_t cells, uint8_t sx, uint8_t sy, uint8_t sz, uint8_t page) __banked
 {
-	uint8_t pm[256], row[VM_MAXW * 4], out[VM_MAXW];   // строка поля — до 80 клеток
+	uint8_t row[VM_MAXW * 4], out[VM_MAXW];
+	uint8_t *pm = (uint8_t *)PMT;   // строка поля — до 80 клеток
 	vis_free();
 	uint16_t total = (uint16_t)sx * sy * sz;
 	vm_np = (uint8_t)((total + 16383) >> 14);
@@ -726,10 +732,13 @@ uint8_t vis_build(far_t cells, uint8_t sx, uint8_t sy, uint8_t sz, uint8_t page)
 		for (uint8_t y = 0; y < sy; y++, i += sx) {
 			far_read(cells + (uint32_t)i * 4, row, (uint16_t)sx * 4);
 			const uint8_t *c = row;
-			for (uint8_t x = 0; x < sx; x++, c += 4) {
-				uint8_t o = pm[c[3]];
-				out[x] = (uint8_t)((pm[c[1]] & 1) | ((pm[c[2]] & 1) << 1) | ((o & 1) << 2) | (o & 0xF0)
-				                   | ((pm[c[0]] & 2) << 2));
+			uint8_t *d = out;
+			for (uint8_t x = sx; x; x--, c += 4) {
+				uint8_t o = PM(c[3]), m = (uint8_t)((o & 1) << 2 | (o & 0xF0));
+				if (PM(c[1]) & 1) m |= 1;
+				if (PM(c[2]) & 1) m |= 2;
+				if (PM(c[0]) & 2) m |= 8;
+				*d++ = m;
 			}
 			far_write(FAR(vm_page, 0) + i, out, sx);   // far_t + смещение переходит через страницы
 		}
