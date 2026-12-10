@@ -392,11 +392,13 @@ namespace OxzConv
 			if (sets.Count == 0) return;
 			var pak = new PakWriter(Game);
 			// пакет вшивается в SPG одной страницей: блоб с запасом под заголовок и каталог пакета
-			// Щелчок кнопки (GEO.CAT buttonPress, константа 10): на AY весь сэмпл звучал долгим резким шипением
-			// (замечание пользователя 2026-12-10) — короче (3 кадра, 60 мс) и на 2 ступени тише
+			// Щелчок кнопки (GEO.CAT buttonPress, константа 10): сэмпл на AY выходил низким гудением тона ~120 Гц
+			// (замечание пользователя 2026-12-10: «нужен клац, а не завывание») — вместо него свой щелчок: два кадра
+			// высокого шума с быстрым спадом (40 мс)
 			int btn = consts.Length > 10 ? consts[10] : -1;
+			var click = new List<(int vol, bool tone, bool noise, int tp, int np)> { (12, false, true, 0, 1), (6, false, true, 0, 2) };
 			var blob = SoundFx.EncodeAll(sets, 15 * 1024, out int maxF, out int nSnd,
-				(k, i, fr) => k == 0 && i == btn ? fr.Take(3).Select(q => (Math.Max(0, q.vol - 2), q.tone, q.noise, q.tp, q.np)).ToList() : fr);
+				(k, i, fr) => k == 0 && i == btn ? click : fr);
 			pak.Add(ids.Id("SFX"), ResType.Blob, blob, SoundFx.SetNames.Length);
 			pak.Add(ids.Id("SFXCONST"), ResType.Blob, consts.Select(c => (byte)(c < 0 || c > 254 ? 255 : c)).ToArray(), consts.Length);
 			var r = pak.Write(Path.Combine(OutDir, "SFX.PAK"));
@@ -407,6 +409,7 @@ namespace OxzConv
 			foreach (var kv in sets)
 			{
 				var sounds = kv.Value.Select(p => SoundFx.Analyse(p).Take(maxF).ToList()).ToList();
+				if (kv.Key == "GEO.CAT" && btn >= 0 && btn < sounds.Count) sounds[btn] = click;
 				string name = "SFX_" + kv.Key.Replace(".CAT", "");
 				for (int i = 0; i < sounds.Count; i++)
 					if (sounds[i].Count > 0) SoundFx.Preview(Path.Combine(pdir, $"{name}_{i:D3}.wav"), sounds[i]);
