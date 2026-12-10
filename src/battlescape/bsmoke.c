@@ -24,6 +24,8 @@
 #include "bsmoke.h"
 #include "sfx.h"
 #include "pathfind.h"
+#include "bfx.h"
+#include "bview.h"
 
 extern uint8_t nunits;                   // scr_battle.c (Win1)
 
@@ -178,20 +180,21 @@ static uint8_t blocked(uint8_t x, uint8_t y, uint8_t z, uint8_t dir, uint8_t *nx
 }
 
 // Tile::ignite: шанс power - flammable / 10 + 15 %, если есть чему гореть
-static void ignite(uint8_t x, uint8_t y, uint8_t z, uint8_t power)
+static uint8_t ignite(uint8_t x, uint8_t y, uint8_t z, uint8_t power)
 {
 	uint8_t c[4], flam, fuel;
 	cell(x, y, z, c);
 	burn_props(c, &flam, &fuel);
-	if (flam == 255 || !fuel) return;
+	if (flam == 255 || !fuel) return 0;
 	int16_t p = (int16_t)power - flam / 10 + 15;
-	if (p <= 0 || !rng_percent((uint8_t)(p > 100 ? 100 : p))) return;
+	if (p <= 0 || !rng_percent((uint8_t)(p > 100 ? 100 : p))) return 0;
 	fs_t *f = find(x, y, z);
-	if (f && f->fire) return;
+	if (f && f->fire) return 0;
 	if (!f) f = add(x, y, z);
-	if (!f) return;
+	if (!f) return 0;
 	set_fire(f, (uint8_t)(fuel + 1 > 15 ? 15 : fuel + 1), (uint8_t)(15 - clamp15(flam / 10, 1, 12)));
 	f->ov = (uint8_t)((f->ov & 0xF0) | 1);
+	return 1;
 }
 
 // Tile::addSmoke
@@ -295,6 +298,21 @@ uint8_t fs_turn(uint8_t n) __banked
 		if (fs[k].fire || fs[k].smoke) fs[w++] = fs[k];
 	fs_n = w;
 	return 1;
+}
+
+// SPECAB_BURNFLOOR / BURN_AND_EXPLODE: юнит u поджигает клетку (x, y, z) силой power (UnitWalkBState.cpp:181-183
+// — шаг, ignite(1); MeleeAttackBState.cpp:139-142 — клетка цели удара, ignite(15)); у прочих — ничего
+void fs_burnfloor(uint8_t u, uint8_t x, uint8_t y, uint8_t z, uint8_t power) __banked
+{
+	rtab_t t;
+	uint16_t ty = far_word(UNITS_FAR + (uint16_t)u * sizeof(unit_t) + offsetof(unit_t, type));
+	if (!rtab_open(RES_RULE_UNITS, &t) || ty >= t.n) return;
+	uint8_t sa = (uint8_t)rtab_word(&t, ty, offsetof(r_units_t, specab));
+	if ((sa == 2 || sa == 3) && ignite(x, y, z, power)) {   // загорелось — виду сразу
+		fl_rebuild(fs_page);
+		bv_sync(nunits);
+		bv_cell(x, y, z);
+	}
 }
 
 uint8_t fs_firehit(uint16_t armor) __banked

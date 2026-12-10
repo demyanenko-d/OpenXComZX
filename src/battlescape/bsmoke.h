@@ -22,5 +22,7 @@ uint8_t fs_burn(uint8_t u, uint16_t armor) __banked;
 uint8_t fs_burning(uint8_t u) __banked;      // сколько ходов ещё горит
 // Удар огня взрыва по юниту (FIRE_DAMAGE_RANGE 5..10 · модификатор DT_IN брони armor, без брони)
 uint8_t fs_firehit(uint16_t armor) __banked;
+// SPECAB_BURNFLOOR (specab 2, 3): юнит u поджигает клетку силой power — шаг (1) и цель удара (15)
+void fs_burnfloor(uint8_t u, uint8_t x, uint8_t y, uint8_t z, uint8_t power) __banked;
 
 #endif

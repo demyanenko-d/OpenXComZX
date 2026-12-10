@@ -16,6 +16,7 @@
 #include "res_ids.h"
 #include "rules.h"
 #include "units.h"
+#include "bsmoke.h"
 
 extern uint8_t pf_page;                  // scr_battle.c (Win1)
 
@@ -172,6 +173,7 @@ uint8_t bv_walk_tick(void) __banked
 		if (ph == 1 || ph == 3 || ph == 7) move_sound(ph);
 		if (ph == mid) { bv_walk_mid(wk_u, wk_dx, wk_dy); r = 1; break; }   // середина — заботы вызывающему
 		if (ph >= wk_end) {                  // стойку не рисуем: дальше bv_walk или bv_walk_done
+			fs_burnfloor(wk_u, wk_dx, wk_dy, wk_z, 1);   // силакоид — огонь в клетке (UnitWalkBState.cpp:181)
 			wk_u = 0xFF;
 			wk_pend = 1;
 			wk_plx = wk_lx; wk_ply = wk_ly;

@@ -27,6 +27,7 @@
 #include "music.h"
 #include "bspawn.h"
 #include "bexpl.h"
+#include "bsmoke.h"
 
 extern uint8_t nunits;                   // scr_battle.c (Win1): юнитов миссии (растёт при превращении)
 
@@ -175,6 +176,7 @@ static uint8_t melee(const bashot_t *a, const unit_t *u, const r_items_t *w, uin
 	if ((u->seen || tv.seen) && !fx_melee(a->page, (int16_t)a->tx * 16 + 8, (int16_t)a->ty * 16 + 8, (int16_t)a->tz * 24 + UNIT_H(&tv) / 2, a->weapon))
 		for (uint16_t f0 = frames; (uint16_t)(frames - f0) < 10; ) { mus_fill(); __asm__("halt"); }
 	us_aim(a->page, a->shooter, a->n, 0);
+	fs_burnfloor(a->shooter, a->tx, a->ty, a->tz, 15);   // жжёт клетку цели (MeleeAttackBState.cpp:139-142)
 	if (rng_range(0, 99) >= acc) return 0xFF;
 	sfx_at(a->tx, a->ty);
 	sfx_bat(w->melee_hit_sound);                 // :264-266
