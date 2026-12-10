@@ -124,7 +124,7 @@ static void blit(uint8_t hp, const uint8_t *e)
 
 uint8_t fv_begin(void) __banked
 {
-	int16_t lo = -bv_cam(0), top = -bv_cam(1), hi = lo + SCREEN_W - 1, bot = top + VIEW_H - 1;
+	int16_t lo = -cam_x, top = -cam_y, hi = lo + SCREEN_W - 1, bot = top + VIEW_H - 1;
 	if (lo < vx_lo) lo = vx_lo;              // окно — в нарисованном (оно всегда там после bv_draw)
 	if (hi > vx_hi) hi = vx_hi;
 	if (top < vy_lo) top = vy_lo;

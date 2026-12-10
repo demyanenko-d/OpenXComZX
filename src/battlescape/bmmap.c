@@ -297,7 +297,7 @@ static void open(void)
 	mm_fog = vis_fog_page();
 	mm_lv = bv_level();
 	// Camera::getCenterPosition — клетка в центре окна карты (обратное к bview.c center_at)
-	int16_t a = 160 - bv_cam(0), b = 72 - bv_cam(1) + (int16_t)mm_lv * 24;
+	int16_t a = 160 - cam_x, b = 72 - cam_y + (int16_t)mm_lv * 24;
 	mm_cx = (a + 2 * b) >> 5;
 	mm_cy = (2 * b - a) >> 5;
 	mm_ph = 0;

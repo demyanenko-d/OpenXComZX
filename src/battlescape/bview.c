@@ -216,6 +216,8 @@ uint16_t dl_over;                        // сколько команд не в�
 void dl_run(void);                       // прогон списка в холст tgt_d (scr_battle_s.s)
 
 // Кадр карты по номеру части: вертикальное смещение части (MCD.P_Level) учтено вызывающим
+// Части клеток — целиком и в частичной перерисовке: обрезка по куску (dl_blit_clip) пробовалась
+// 2026-12-10 — шаг стал медленнее (обрезанное идёт по строке на команду DMA, целое — одной командой)
 static void dl_tile(uint8_t t, int16_t x, int16_t y)
 {
 	dl_blit(tile_tab + (uint16_t)t * TE_SIZE, x, y);
@@ -888,11 +890,6 @@ uint8_t bv_level(void) __banked
 	return level;
 }
 
-int16_t bv_cam(uint8_t y) __banked
-{
-	return y ? cam_y : cam_x;
-}
-
 void bv_set_level(uint8_t l, uint8_t recenter) __banked
 {
 	level = l;
@@ -904,9 +901,4 @@ void bv_all_levels(void) __banked
 {
 	all_levels = !all_levels;
 	dl_ok = 0;
-}
-
-uint16_t bv_dl_n(void) __banked
-{
-	return dl_n;
 }

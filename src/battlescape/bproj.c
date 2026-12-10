@@ -229,8 +229,8 @@ static void recs(uint8_t k)
 
 static void btn_place(void)
 {
-	bn_x = (BTN_X - bv_cam(0)) & ~1;     // x чётный: DMA адресует словами
-	bn_y = -bv_cam(1);
+	bn_x = (BTN_X - cam_x) & ~1;     // x чётный: DMA адресует словами
+	bn_y = -cam_y;
 }
 
 void bp_start(uint8_t page, uint8_t unit, uint8_t right) __banked
