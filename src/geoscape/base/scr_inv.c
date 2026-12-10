@@ -226,6 +226,14 @@ static void unit_get(unit_t *u)
 	far_read(UNITS_FAR + (uint16_t)bm_u * sizeof *u, u, sizeof *u);
 }
 
+// Клетка «земли» бойца: его клетка, а перед боем — клетка груза корабля (клетка первого бойца, bitems.c):
+// там OpenXcom ставит всех бойцов на время раскладки (BattlescapeGenerator.cpp:709-717) — кучу видит каждый
+static void ground_get(unit_t *u)
+{
+	unit_get(u);
+	if (bm && !bm_tu) far_read(UNITS_FAR, u, 3);   // x, y, z бойца 0
+}
+
 // Предмет на клетке бойца (owner BI_GROUND): 1 — да
 static uint8_t on_tile(const bitem_t *b, const unit_t *u)
 {
@@ -372,7 +380,7 @@ static void ground_build(void)
 	}
 	unit_t u;
 	bitem_t b;
-	unit_get(&u);
+	ground_get(&u);
 	for (uint16_t i = 0; i < BI_MAX; i++) {
 		far_read(bi_far(i), &b, sizeof b);
 		if (!on_tile(&b, &u)) continue;
@@ -397,7 +405,7 @@ static uint16_t ground_rec(uint8_t ci)
 	if (p)
 		for (uint8_t j = 0; j < ci; j++)
 			if (gtype[j] == it && gqty[j] && BIT(g_pr, j)) k++;
-	unit_get(&u);
+	ground_get(&u);
 	for (uint16_t i = 0; i < BI_MAX; i++) {
 		far_read(bi_far(i), &b, sizeof b);
 		if (!on_tile(&b, &u) || b.item != it || primed(b.item, b.rounds) != p) continue;
@@ -675,7 +683,7 @@ static void carry_to_ground(inv_t *v)
 	if (bm) {                                    // в бою — предмет на клетку бойца (с обоймой)
 		unit_t u;
 		bitem_t b;
-		unit_get(&u);
+		ground_get(&u);
 		far_read(bi_far(carry), &b, sizeof b);
 		b.owner = BI_GROUND; b.slot = INV_GROUND; b.x = u.x; b.y = u.y; b.z = u.z;
 		far_write(bi_far(carry), &b, sizeof b);

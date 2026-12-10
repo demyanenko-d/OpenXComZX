@@ -176,7 +176,8 @@ namespace OxzConv
 		public static readonly string[] SetNames = { "GEO.CAT", "BATTLE.CAT", "BATTLE2.CAT" };
 
 		// Все наборы одним блобом не больше budget байт: длина звуков урезается до первого подходящего предела
-		public static byte[] EncodeAll(Dictionary<string, List<Pcm>> sets, int budget, out int maxFrames, out int nSounds)
+		public static byte[] EncodeAll(Dictionary<string, List<Pcm>> sets, int budget, out int maxFrames, out int nSounds,
+			Func<int, int, List<(int vol, bool tone, bool noise, int tp, int np)>, List<(int vol, bool tone, bool noise, int tp, int np)>> tweak = null)
 		{
 			var an = new Dictionary<Pcm, List<(int vol, bool tone, bool noise, int tp, int np)>>();
 			foreach (var p in sets.Values.SelectMany(l => l)) if (p != null && !an.ContainsKey(p)) an[p] = Analyse(p);
@@ -196,6 +197,7 @@ namespace OxzConv
 					for (int i = 0; i < list.Count; i++)
 					{
 						var fr = list[i] != null ? an[list[i]].Take(maxFrames).ToList() : null;
+						if (fr != null && tweak != null) fr = tweak(k, i, fr);
 						if (fr == null || fr.Count == 0) continue;
 						var bytes = new List<byte> { (byte)fr.Count };
 						foreach (var q in fr)

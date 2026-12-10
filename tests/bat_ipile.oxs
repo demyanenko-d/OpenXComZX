@@ -1,0 +1,34 @@
+# Раскладка перед боем (InventoryState(false)): куча груза корабля — в клетке первого бойца, и OpenXcom на
+# время раскладки ставит туда весь отряд (BattlescapeGenerator.cpp:709-717) — землю видит каждый боец
+# (scr_inv.c ground_get). Отладочный бой, окно раскладки (bt_intro = 1): боец 0 кладёт винтовку из правой
+# руки на землю, кнопка «следующий боец» — у бойца 1 (стоит в другой клетке) на земле та же винтовка:
+# в списке земли одна вещь (gqty[0] — EF:39E0 = 1). Снимки — tmp/shots/bat_ipile/.
+# Запуск: powershell -File tools\run.ps1 -Script tests\bat_ipile.oxs -Headless
+waitmark 1 600
+poke _alien_off 1
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _ui_request 248
+waitmark 248 900
+wait 150
+poke scr_battle$bt_intro 1
+waitmark 198 300
+wait 60
+pokew _cursor_x 16
+pokew _cursor_y 87
+click L
+wait 10
+pokew _cursor_x 100
+pokew _cursor_y 170
+wait 10
+click L
+wait 30
+shot tmp/shots/bat_ipile/0_dropped.png
+expect EF:39E0 1
+pokew _cursor_x 308
+pokew _cursor_y 12
+click L
+wait 40
+shot tmp/shots/bat_ipile/1_next.png
+expect EF:39E0 1
+exit 0

@@ -392,7 +392,11 @@ namespace OxzConv
 			if (sets.Count == 0) return;
 			var pak = new PakWriter(Game);
 			// пакет вшивается в SPG одной страницей: блоб с запасом под заголовок и каталог пакета
-			var blob = SoundFx.EncodeAll(sets, 15 * 1024, out int maxF, out int nSnd);
+			// Щелчок кнопки (GEO.CAT buttonPress, константа 10): на AY весь сэмпл звучал долгим резким шипением
+			// (замечание пользователя 2026-12-10) — короче (3 кадра, 60 мс) и на 2 ступени тише
+			int btn = consts.Length > 10 ? consts[10] : -1;
+			var blob = SoundFx.EncodeAll(sets, 15 * 1024, out int maxF, out int nSnd,
+				(k, i, fr) => k == 0 && i == btn ? fr.Take(3).Select(q => (Math.Max(0, q.vol - 2), q.tone, q.noise, q.tp, q.np)).ToList() : fr);
 			pak.Add(ids.Id("SFX"), ResType.Blob, blob, SoundFx.SetNames.Length);
 			pak.Add(ids.Id("SFXCONST"), ResType.Blob, consts.Select(c => (byte)(c < 0 || c > 254 ? 255 : c)).ToArray(), consts.Length);
 			var r = pak.Write(Path.Combine(OutDir, "SFX.PAK"));
