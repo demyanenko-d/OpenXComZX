@@ -23,6 +23,8 @@ extern uint8_t pf_page;                  // scr_battle.c (Win1)
 // Снимок окна карты в экран (bview.c bv_snapshot; вынесено из банка 28): строки окна VIEW_H из
 // холста pg кольца 512x512 с позиции (gx, gy), по X — с заворотом
 extern uint8_t vis_pg;                   // bview.c: видимый холст
+extern uint8_t ar_on;                    // bview.c: стрелка над выбранным и её место (мировые)
+extern int16_t ar_x, ar_y;
 
 void bv_snap_copy(void) __banked
 {
@@ -36,9 +38,44 @@ void bv_snap_copy(void) __banked
 		far_copy(dst, src + gx, w1);
 		if (w1 < SCREEN_W) far_copy(dst + w1, src, SCREEN_W - w1);
 	}
+	// стрелка над выбранным — спрайт (bview.c arrow_show), в кольце её нет: в копию — по точкам
+	// (TL_ARROW: 9 строк по 10 байт, 0 — прозрачно); split_stop спрячет спрайт
+	int16_t ax = ar_x + cam_x, ay = ar_y + cam_y;
+	if (!ar_on || ax < 0 || ax > SCREEN_W - 10 || ay < 0 || ay > 144 - 9) return;
+	for (uint8_t r = 0; r < 9; r++) {
+		uint8_t a[10], b[10];
+		uint16_t y = (uint16_t)ay + r;
+		far_t dst = FAR(SCREEN_PAGE + (y >> 5), ((y & 31) << 9) + (uint16_t)ax);
+		far_read(FAR(pf_page + 1, TL_ARROW) + r * 10, a, 10);
+		far_read(dst, b, 10);
+		for (uint8_t k = 0; k < 10; k++) if (a[k]) b[k] = a[k];
+		far_write(dst, b, 10);
+	}
 }
 
 extern int16_t cam_x, cam_y;             // камера вида (bview.c, Win1)
+
+// Клетки створок (тройки x, y, z до #FF; doors_anim): меняется только часть клетки — её спрайт 32x40,
+// без полей под юнита. Здесь, а не в bview.c: в банке 28 места нет. Рядом стоящие (пара створок НЛО) — одной перерисовкой общего прямоугольника:
+// у каждого куска сборка проходит все этажи, две клетки по 64x40 стоили ~3 кадра на шаг створки
+void bv_cells(const uint8_t *cl) __banked
+{
+	int16_t lo = 0x7FFF, hi = -0x7FFF, top = 0x7FFF, bot = -0x7FFF;
+	for (const uint8_t *p = cl; *p != 0xFF; p += 3) {
+		int16_t wx = ((int16_t)p[0] - (int16_t)p[1]) * 16;
+		int16_t wy = ((int16_t)p[0] + (int16_t)p[1]) * 8 - (int16_t)p[2] * 24;
+		if (wx < lo) lo = wx;
+		if (wx > hi) hi = wx;
+		if (wy < top) top = wy;
+		if (wy > bot) bot = wy;
+	}
+	if (hi - lo <= 64 && bot - top <= 32) { bv_repaint(lo, hi + 31, top, bot + 39); return; }
+	for (; *cl != 0xFF; cl += 3) {
+		int16_t wx = ((int16_t)cl[0] - (int16_t)cl[1]) * 16;
+		int16_t wy = ((int16_t)cl[0] + (int16_t)cl[1]) * 8 - (int16_t)cl[2] * 24;
+		bv_repaint(wx, wx + 31, wy, wy + 39);
+	}
+}
 
 // Юнит в клетке на экране (Camera::isOnScreen для идущего, :558-597): точка у ног в окне карты
 // с запасом в полклетки (у 2x2 — в клетку); панель во всю ширину — ниже окна не считается.

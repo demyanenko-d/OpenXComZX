@@ -349,8 +349,8 @@ static uint8_t door_anim_step(void)
 	an_on = doors_anim(&bmap, parts, cl);
 	an_tm = (uint8_t)frames;
 	for (uint8_t i = 0; parts[i]; i++) bv_tile(parts[i]);
+	bv_cells(cl);
 	for (uint8_t i = 0; cl[i * 3] != 0xFF; i++) {
-		bv_cell(cl[i * 3], cl[i * 3 + 1], cl[i * 3 + 2]);
 		vis_cell(cells, cl[i * 3], cl[i * 3 + 1], cl[i * 3 + 2], pf_page);   // створка уже не держит обзор
 	}
 	// обзор отряда — раз, когда створки доехали: после смены клетки он пересчитывает сектора всех

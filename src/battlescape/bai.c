@@ -438,8 +438,8 @@ static uint8_t attack(const aictx_t *c, unit_t *u, think_t *q)
 // Клетки двери сменились: перерисовать и пересчитать маску обзора (тройки x, y, z до #FF)
 static void door_cells(const aictx_t *c, const uint8_t *cl, uint8_t n)
 {
+	bv_cells(cl);
 	for (uint8_t i = 0; i < n && cl[i * 3] != 0xFF; i++) {
-		bv_cell(cl[i * 3], cl[i * 3 + 1], cl[i * 3 + 2]);
 		vis_cell(c->cells, cl[i * 3], cl[i * 3 + 1], cl[i * 3 + 2], c->page);
 	}
 }
@@ -708,7 +708,7 @@ static uint8_t ai_step(const aictx_t *c)
 		return finish(c, &u);                        // по пришельцу на такт
 	}
 	{                                                // конец хода: двери НЛО закрываются (endTurn)
-		uint8_t list[24];
+		uint8_t list[25];                            // 8 клеток и #FF (bv_cells — до #FF)
 		dmap_t m;
 		m.cells = c->cells; m.sx = c->sx; m.sy = c->sy; m.sz = c->sz; m.page = c->page;
 		memset(list, 0xFF, sizeof list);

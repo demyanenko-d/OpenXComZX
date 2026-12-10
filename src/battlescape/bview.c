@@ -16,6 +16,7 @@
 #include "input.h"
 #include "far.h"
 #include "pages.h"
+#include "bspr.h"
 #include "units.h"
 #include "loader.h"
 #include "pathfind.h"
@@ -65,17 +66,17 @@ static uint8_t nunits;
 static uint8_t sel;                      // выбранный боец: над ним стрелка
 // #BEB0..#BEEF и #BF00..#BFFF свободны (были кадры листа бойца: стойка и колено)
 // Стрелка над выбранным бойцом (Map::init, Map::drawTerrain): жёлтая (блок 1 палитры) с чёрной
-// каймой, качается с кадром анимации боя (100 мс, arrowBob). Пиксели — в рабочей странице
-// (TL_ARROW), запись для блита — в памяти банка; рисуется последней в сборке вида.
-static uint8_t __at(0xBEF0) arrow_e[TE_SIZE];
+// каймой, качается с кадром анимации боя (100 мс, arrowBob). С 2026-12-10 — аппаратные спрайты TSU
+// (bspr.c arrow_spr): её качание перерисовывало кусок карты раз в 100 мс (~кадр, до 40 % времени
+// открывания двери). В копию карты под окном её кладёт bwalk.c bv_snap_copy (пиксели — TL_ARROW).
 // огонь и дым (bfx.c fl_rebuild -> TL_SM): кадры SMOKE.PCK и клетки x, y, z, кадр | #80 — огонь
 static uint8_t __at(0xBEC0) sm_te[SM_FR * TE_SIZE];   // до #BEE0
 static uint8_t __at(0xBEE0) sm_n;
 static uint8_t __at(0xBF00) sm[SM_MAX][3];            // до #BFD8
 static uint8_t __at(0xBFD8) zl[MAX_BUNITS];           // юниты этажа сборки (build_range), до #C000
-static uint8_t ar_on;
+uint8_t ar_on;
 static uint8_t fx_n;                     // спрайтов поверх вида (bv_fx, записи — loader.h TV_FX)
-static int16_t ar_x, ar_y;               // где нарисована (мировые)
+int16_t ar_x, ar_y;                      // где стоит (мировые)
 
 // Ходьба — bwalk.c (банк 32): её состояние (wk_*) вид только читает
 extern volatile uint16_t frames;         // crt0.s
@@ -186,6 +187,7 @@ static void split_start(void)
 
 static void split_stop(void)
 {
+	arrow_spr(-1, 0);                    // спрайт стрелки — только над видом карты
 	split_on = 0;
 	TS_VSINTL = 0;                       // кадровое прерывание — снова в начале кадра
 	TS_VSINTH = 0;
@@ -464,13 +466,6 @@ static void build_range(int16_t lo, int16_t hi, int16_t top, int16_t bot)
 		}
 	}
 	dl_sh = 0;
-	// стрелка над выбранным бойцом — поверх всего (Map.cpp:1185); только задевшая прямоугольник:
-	// дальняя по кольцу легла бы в него же
-	if (ar_on && ar_x + 9 >= lo && ar_x <= hi && ar_y + 8 >= top && ar_y <= bot) {
-		uint8_t old = pg_map3(dl_n >= DL_PAGE_N ? dl_page + 1 : dl_page);
-		dl_blit(arrow_e, ar_x, ar_y);
-		pg_map3(old);
-	}
 	for (uint8_t i = 0; i < fx_n; i++) {         // пуля и вспышка (bfx.c) — поверх всего
 		uint8_t e[4 + TE_SIZE];
 		far_read(FAR(pf_page + 2, TV_FX + 2) + (uint16_t)i * sizeof e, e, sizeof e);
@@ -507,6 +502,12 @@ static void build_list(void)
 	dl_ok = 1;
 }
 
+// Спрайт стрелки — на её место на экране (мировые + камера)
+static void arrow_show(void)
+{
+	arrow_spr(split_on && ar_on ? ar_x + cam_x : -1, ar_y + cam_y);
+}
+
 // Камера в кольце: показать нужное место парой регистров (и холст — разом с ними)
 static void show_cam(void)
 {
@@ -517,6 +518,7 @@ static void show_cam(void)
 	map_gy = gy;
 	map_canvas = vis_pg - SCREEN_PAGE;
 	__asm__("ei");
+	arrow_show();
 }
 
 // Перерисовать кусок вида [lo, hi] x [top, bot] (мировые): в скрытом холсте гасим прямоугольник
@@ -579,6 +581,7 @@ void bv_walk_repaint(int16_t lo, int16_t hi, int16_t top, int16_t bot) __banked
 		ar_x = x; ar_y = y;
 	}
 	repaint(lo, hi, top, bot);
+	arrow_show();
 }
 
 // Идущий прошёл середину шага: числится в новой клетке (bwalk.c)
@@ -691,23 +694,16 @@ static uint8_t arrow_calc(int16_t *px, int16_t *py)
 	return 1;
 }
 
-// Сменилось место или фаза качания — перерисовать прежний и новый прямоугольники
+// Сменилось место или фаза качания — переставить спрайт
 static void arrow_tick(void)
 {
 	int16_t x = 0, y = 0;
 	uint8_t on = arrow_calc(&x, &y);
-	int16_t ox = ar_x, top = ar_y;
+	int16_t ox = ar_x, oy = ar_y;
 	uint8_t oon = ar_on;                 // сравнения — с копиями (SDCC 4.5)
-	if (on == oon && x == ox && y == top) return;
+	if (on == oon && x == ox && y == oy) return;
 	ar_on = on; ar_x = x; ar_y = y;
-	if (oon) {
-		// качнулась на месте — прежний кусок растягивается на новое место, одна перерисовка (две по
-		// ~кадру съедали до 40 % времени без дела)
-		int16_t bot = top + 8;
-		if (on && x == ox) { if (y < top) top = y; else bot = y + 8; on = 0; }
-		repaint(ox, ox + 9, top, bot);
-	}
-	if (on) repaint(x, x + 9, y, y + 8);
+	arrow_show();
 }
 
 // Клетка под мышью (окно карты): 1 — на поле
@@ -800,7 +796,6 @@ uint8_t bv_load(const bvload_t *q) __banked
 	far_read(t + TL_TILES, tile_tab, sizeof tile_tab);
 	far_read(t + TL_YOFS, tile_y, sizeof tile_y);
 	far_read(t + TL_CURSOR, cur_tab, sizeof cur_tab);
-	far_read(t + TL_ARROWE, arrow_e, TE_SIZE);
 	m_sx = q->sx; m_sy = q->sy; m_sz = q->sz;
 	cells = q->cells;
 	fog_pg = q->fog;

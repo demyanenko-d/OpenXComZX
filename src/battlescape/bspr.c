@@ -6,7 +6,8 @@
 // аппаратными спрайтами TSU, как курсор. Спрайт берёт 16 цветов одной группы палитры, а у значка
 // цвета трёх групп (15, 32..44, 16 + 1) — на значок три спрайта: рамка, заливка, номер.
 // Цвет 32 — нулевой в своей группе, у спрайта он прозрачный: вместо него — 33.
-// Дескрипторы 0..29 S-file — значки, 30 — курсор (input.s CUR_SPR), он поверх.
+// Дескрипторы 0..29 S-file — значки, 30-31 — стрелка над выбранным бойцом (arrow_spr), 32 — курсор
+// (input.s CUR_SPR), он поверх.
 #include <stdint.h>
 #include "tsconf.h"
 #include "memmap.h"
@@ -21,10 +22,17 @@ extern uint8_t cur_lock;                 // input.s: 1 — прерывание 
 #define T_BORDER  0
 #define T_FILL    2
 #define T_DIGIT   4
+#define T_ARROWB  24                     // стрелка: кайма (цвет 15) и заливка (17 — 16 у спрайта прозрачный)
+#define T_ARROWF  26
 
 static const uint8_t dg[10][5] = {
 	{7,5,5,5,7}, {2,6,2,2,7}, {7,1,7,4,7}, {7,1,7,1,7}, {5,5,7,1,1},
 	{7,4,7,1,7}, {7,4,7,5,7}, {7,1,1,1,1}, {7,5,7,5,7}, {7,5,7,1,7},
+};
+
+// Стрелка (Map::init, как bload.c arrow_rows): по строке — начало каймы и начало жёлтого (9 — нет)
+static const uint8_t ar_rows[9][2] = {
+	{ 2, 9 }, { 2, 3 }, { 2, 3 }, { 0, 3 }, { 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 4 }, { 4, 9 },
 };
 
 static uint8_t bl_color = 32, bl_delta = 1;
@@ -72,6 +80,15 @@ void marks_init(void) __banked
 					if (g & (4 >> b)) px(col, (uint8_t)(x0 + k * 4 + b), (uint8_t)(4 + r), 1);
 			}
 	}
+	tile_clear(T_ARROWB);
+	tile_clear(T_ARROWF);
+	for (uint8_t y = 0; y < 9; y++) {
+		uint8_t b = ar_rows[y][0], f = ar_rows[y][1];
+		for (uint8_t x = 0; x < 9; x++) {
+			if (x >= f && x + f <= 8) px(T_ARROWF, x, y, 1);
+			else if (x >= b && x + b <= 8) px(T_ARROWB, x, y, 15);
+		}
+	}
 	pg_map3(old);
 	bl_color = 32; bl_delta = 1;
 	shown = 0;
@@ -101,6 +118,23 @@ void marks_show(uint8_t n, uint8_t color) __banked
 	pg_map3(old);
 	cur_lock = 0;
 	shown = n;
+}
+
+// Стрелка над выбранным (Map.cpp:1185) — два спрайта в точке экрана (sx, sy); вне окна карты
+// (или sx < 0) — спрятана: её качание раз в 100 мс больше не перерисовывает кусок карты
+void arrow_spr(int16_t sx, int16_t sy) __banked
+{
+	uint16_t act = sx >= 0 && sx <= 320 - 9 && sy >= 0 && sy <= 144 - 9 ? 0x2000 : 0;
+	uint16_t w0 = ((uint16_t)sy & 0x1FF) | 0x0200 | act, w1 = ((uint16_t)sx & 0x1FF) | 0x0200;
+	uint8_t old = pg_win3();
+	cur_lock = 1;
+	pg_map3(SCRATCH_PAGE);
+	TS_FMADDR = FMADDR_EN | 0x0C;
+	sfile(30, w0, w1, (uint16_t)((T_STRIP << 6) | T_ARROWB));
+	sfile(31, w0, w1, (uint16_t)(0x1000 | (T_STRIP << 6) | T_ARROWF));
+	TS_FMADDR = 0;
+	pg_map3(old);
+	cur_lock = 0;
 }
 
 void marks_blink(void) __banked

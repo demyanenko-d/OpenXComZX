@@ -33,6 +33,7 @@ uint8_t bv_load(const bvload_t *q) __banked; // таблицы вида из р�
 void bv_sync(uint8_t n) __banked;            // юниты: n записей runit_t из TL_RUNITS; предметы на полу (TV_FLOOR)
 void bv_tile(uint8_t part) __banked;         // запись части из TL_TILES (створки НЛО)
 void bv_cell(uint8_t x, uint8_t y, uint8_t z) __banked;   // перерисовать клетку
+void bv_cells(const uint8_t *cl) __banked;                // клетки створок (тройки до #FF) — их части (bwalk.c)
 void bv_draw(void) __banked;                 // EVT_DRAW: дорисовать или собрать вид заново
 void bv_cur_off(void) __banked;              // курсор клетки снять на время выстрела (CT_NONE)
 void bv_redraw(void) __banked;               // собрать вид заново при следующей отрисовке
