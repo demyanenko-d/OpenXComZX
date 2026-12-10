@@ -1,0 +1,76 @@
+# Взрыв при гибели (SPECAB_EXPLODEONDEATH / BURN_AND_EXPLODE: TileEngine.cpp:1173-1180, ExplosionBState.cpp:87-90,
+# 281-288; bexpl.c ex_unit): сцена bat_kill, но пришелец units[6] — вида биодрона TFTD (вид 10, specab 3 — #39C0)
+# с его бронёй (11 — #39CB: corpseGeoscape — труп биодрона, power 120, blastRadius 6). Третий выстрел
+# убивает его — после падения HE-взрыв в его клетке накрывает стрелка (units[0].hp, #3888: 40 -> 0).
+# Снимки — tmp/shots/bat_boom/. Запуск: powershell -File tools\run.ps1 -Script tests\bat_boom.oxs -Headless
+waitmark 1 600
+poke _alien_off 1
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _bat_still 1
+poke _ui_request 248
+waitmark 248 900
+wait 150
+key j
+wait 60
+key x
+wait 10
+key CS+J
+poke 4E:3898 120
+poke 4E:39A8 1
+pokew 4E:39C0 10
+pokew 4E:39CB 11
+wait 60
+# правая рука -> навскидку -> клик по пришельцу (середина экрана)
+pokew _cursor_x 296
+pokew _cursor_y 172
+click L
+waitmark 250 200
+wait 30
+pokew _cursor_x 160
+pokew _cursor_y 135
+click L
+waitmark 248 200
+wait 40
+pokew _cursor_x 176
+pokew _cursor_y 96
+wait 20
+click L
+wait 60
+pokew _cursor_x 296
+pokew _cursor_y 172
+click L
+waitmark 250 200
+wait 30
+pokew _cursor_x 160
+pokew _cursor_y 135
+click L
+waitmark 248 200
+wait 40
+pokew _cursor_x 176
+pokew _cursor_y 96
+wait 20
+click L
+wait 60
+pokew _cursor_x 296
+pokew _cursor_y 172
+click L
+waitmark 250 200
+wait 30
+pokew _cursor_x 160
+pokew _cursor_y 135
+click L
+waitmark 248 200
+wait 40
+pokew _cursor_x 176
+pokew _cursor_y 96
+wait 20
+click L
+wait 112
+shot tmp/shots/bat_boom/00_blast.png
+waitmark 254 600
+wait 120
+shot tmp/shots/bat_boom/01_debriefing.png
+expect 4E:39A4 0
+expect 4E:3888 0
+exit 0

@@ -26,6 +26,9 @@
 #include "bsprite.h"
 #include "music.h"
 #include "bspawn.h"
+#include "bexpl.h"
+
+extern uint8_t nunits;                   // scr_battle.c (Win1): юнитов миссии (растёт при превращении)
 
 extern volatile uint16_t frames;         // crt0.s: кадры по 20 мс
 
@@ -127,6 +130,18 @@ uint8_t ba_shot(const bashot_t *q) __banked
 	if (bp_shot(q, &s)) return 0xFF;            // со взрывчаткой — площадной взрыв (bproj.c, банк 42)
 	if (s.res != V_UNIT || s.hit == 0xFF) return 0xFF;
 	hurt(q->page, n, q->shooter, s.hit, s.vx, s.vy, s.vz, power, type, f[s.hit].height, EXP_FIRE);
+	// TileEngine.cpp:1173-1180: выбыл от пули (не STUN / HE / IN / MELEE) юнит со specab 1 или 3 — взрыв
+	unit_t v;
+	u_get(s.hit, &v);
+	if (!v.alive && v.type != 0xFFFF && type != 6 && type != 3 && type != 2 && type != 7
+	    && rtab_open(RES_RULE_UNITS, &t) && v.type < t.n) {
+		uint8_t sa = (uint8_t)rtab_word(&t, v.type, offsetof(r_units_t, specab));
+		if (sa == 1 || sa == 3) {
+			exreq_t e;
+			e.page = q->page; e.cells = q->cells; e.sx = q->sx; e.sy = q->sy; e.sz = q->sz; e.n = nunits;
+			ex_unit(&e, s.hit, q->shooter);
+		}
+	}
 	return s.hit;
 }
 

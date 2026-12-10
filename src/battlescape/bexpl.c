@@ -464,6 +464,35 @@ void ex_item(const exreq_t *q, const int16_t *v, uint16_t item, uint8_t by) __ba
 	ex_by = 0xFF;
 }
 
+// Взрыв выбывшего юнита u со SPECAB_EXPLODEONDEATH / BURN_AND_EXPLODE (кибердиск, биодрон: TileEngine.cpp
+// :1173-1180, ExplosionBState.cpp:87-90, 281-288): HE мощностью power предмета corpseGeoscape его брони,
+// радиус — его blastRadius, точка — угол клетки юнита; затем цепь взрывов местности. by — кто его убил.
+// Огня (BURN) у нас нет — только взрыв
+void ex_unit(const exreq_t *q, uint8_t u, uint8_t by) __banked
+{
+	rtab_t t;
+	r_items_t w;
+	unit_t v;
+	far_read(UNITS_FAR + (uint16_t)u * sizeof v, &v, sizeof v);
+	if (!rtab_open(RES_RULE_ARMORS, &t) || v.armor_rule >= t.n) return;
+	uint16_t c = rtab_word(&t, v.armor_rule, offsetof(r_armors_t, corpse_geo));
+	if (!rtab_open(RES_RULE_ITEMS, &t) || c >= t.n) return;
+	rtab_get(&t, c, &w);
+	uint8_t rad = radius(&w);
+	if (!rad) return;
+	Q = q;
+	ex_quiet = 0;
+	ex_by = by;
+	if (by != 0xFF) ex_byf = far_byte(UNITS_FAR + (uint16_t)by * sizeof(unit_t) + offsetof(unit_t, faction));
+	uint8_t h = hid_on;
+	if (h) bv_message(0);
+	eq_n = 0;
+	blast_at((int16_t)v.x * 16, (int16_t)v.y * 16, (int16_t)v.z * 24, w.power, DT_HE, rad, -1);
+	chain();
+	if (h) bv_message(1);
+	ex_by = 0xFF;
+}
+
 // BattlescapeGenerator::explodePowerSources (BattlescapeGenerator.cpp:1808-1830): у сбитого НЛО каждый
 // объект UFO_POWER_SOURCE (specialType 2) с шансом 75 % взрывается — HE 180 + 0..70, радиус 10, точка —
 // угол клетки на середине высоты; затем цепь взрывов местности. Без экрана (идёт сборка карты)
