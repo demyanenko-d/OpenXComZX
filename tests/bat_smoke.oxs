@@ -1,6 +1,6 @@
 # Дым (bsmoke.c; TileEngine::explode DT_SMOKE, SavedBattleGame::prepareNewTurn): сцена bat_gren, но в руке
 # бойца — Dye Grenade (TFTD, правило #2A: damageType 9 — дым). Конец хода: граната взрывается, клетки вокруг —
-# в дыму, к ходу X-COM дым расползся (prepareNewTurn) — 79 клеток, все на виду, кадры — подводный дым
+# в дыму, к ходу X-COM дым расползся (prepareNewTurn) — 79 клеток, на виду — 72 (SM_MAX), кадры — подводный дым
 # (underwaterSmokeOffset); в дыму (список bsmoke.c — fs_n, байт 40:3B90; клеток виду — *pf_page:77E0, TL_SMN). Снимки — tmp/shots/bat_smoke/.
 # Запуск: powershell -File tools\run.ps1 -Script tests\bat_smoke.oxs -Headless
 waitmark 1 600
@@ -68,7 +68,7 @@ wait 40
 shot tmp/shots/bat_smoke/7_blast.png
 waitmark 249 600
 expect 40:3B90 79
-expect *scr_battle$pf_page:77E0 79
+expect *scr_battle$pf_page:77E0 72
 click L
 wait 150
 click L

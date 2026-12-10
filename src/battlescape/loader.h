@@ -59,7 +59,7 @@
 #define SM_FR     4
 #define TL_SMN    14304
 #define TL_SM     14305        // SM_MAX x 3
-#define SM_MAX    85
+#define SM_MAX    72
                                // 14560..15423 свободно
 // Руки бойца X-COM, держащие предмет: кадры листа 232..263 (вид их больше не читает — bsprite.c
 // берёт кадры из листа сам)

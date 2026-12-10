@@ -71,7 +71,8 @@ static uint8_t __at(0xBEF0) arrow_e[TE_SIZE];
 // огонь и дым (bfx.c fl_rebuild -> TL_SM): кадры SMOKE.PCK и клетки x, y, z, кадр | #80 — огонь
 static uint8_t __at(0xBEC0) sm_te[SM_FR * TE_SIZE];   // до #BEE0
 static uint8_t __at(0xBEE0) sm_n;
-static uint8_t __at(0xBF00) sm[SM_MAX][3];            // до #BFFF
+static uint8_t __at(0xBF00) sm[SM_MAX][3];            // до #BFD8
+static uint8_t __at(0xBFD8) zl[MAX_BUNITS];           // юниты этажа сборки (build_range), до #C000
 static uint8_t ar_on;
 static uint8_t fx_n;                     // спрайтов поверх вида (bv_fx, записи — loader.h TV_FX)
 static int16_t ar_x, ar_y;               // где нарисована (мировые)
@@ -370,6 +371,10 @@ static void build_range(int16_t lo, int16_t hi, int16_t top, int16_t bot)
 		// Какие ряды могут задеть прямоугольник: по X полоса задаёт x - y = d из [dlo, dhi],
 		// значит Y = (2y + d) * 8 - z * 24, и из top - 40 < Y <= bot выводятся границы y.
 		int16_t b = -(int16_t)z * 24;
+		// юниты этажа — один раз на этаж: перебор всех на каждый ряд стоил заметную долю куска
+		uint8_t zn = 0;
+		for (uint8_t i = 0; i < nunits; i++)
+			if ((units[i].flags & RU_ALIVE) && units[i].z == z) zl[zn++] = i;
 		int16_t ylo = (top - TILE_H + 1 - 8 * dhi - b + 15) >> 4;
 		int16_t yhi = (bot - 8 * dlo - b) >> 4;
 		if (ylo < 0) ylo = 0;
@@ -401,7 +406,8 @@ static void build_range(int16_t lo, int16_t hi, int16_t top, int16_t bot)
 			// Кого рисовать в этом ряду: юниты ряда и идущий из соседнего — клетка перебирает
 			// только их (раньше — всех юнитов на каждую клетку, треть времени шага)
 			uint8_t ru = 0;
-			for (uint8_t i = 0; i < nunits; i++) {
+			for (uint8_t j = 0; j < zn; j++) {
+				uint8_t i = zl[j];
 				const runit_t *u = &units[i];
 				uint8_t uy = u->y;
 				if ((u->flags & RU_ALIVE) && u->z == z && (uy == y || ((i == wu || (u->flags & RU_BIG)) && uy + 1 == y) || (i == wu && uy == y + 1))) rl[ru++] = i;
