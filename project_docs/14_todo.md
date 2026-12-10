@@ -47,10 +47,14 @@
   (`scr_inv.c` AMMO_X/AMMO_Y). Варианты: подсветить на сетке и на земле подходящие обоймы
   (`compatibleAmmo`, `inv_ammo_fits`), пока оружие в руке курсора или под курсором; или в окошке обоймы
   показать первую подходящую обойму бледно / её название.
-- [ ] **Окна о завершении на геоскейпе** (производство, исследование и прочие события): у всех ли есть
-  кнопки по OpenXcom — проверить каждое окно. В OpenXcom «OK — 5 Secs» есть у `CraftErrorState` и
-  `LowFuelState` (у нас — окна полёта `scr_fly.c`); у `ProductionCompleteState`, `ResearchCompleteState`
-  и прочих — свои наборы кнопок (OK, «Go to base», «View reports»…) — сверить с нашими.
+- [x] **Окна о завершении на геоскейпе** — сверено 2026-12-10 с OpenXcom: кнопки как у оригинала —
+  ResearchCompleteState «OK» + «View Reports», ProductionCompleteState «OK» + «Go to base» (или «Allocate
+  Manufacture»), ItemsArrivingState «OK» + «Go to base», NewPossibleResearch/Manufacture «OK» + «Allocate…»,
+  UfoLost/AlienBase/ResearchRequired/BaseDestroyed — «OK»; «OK — 5 Secs» — только CraftErrorState и
+  LowFuelState (у нас — окна полёта `scr_fly.c`); у UfoDetected/MissionDetected — «Centre … Time = 5 Secs».
+  Скорость времени события сбрасывают на 5 с (timerReset) — у нас тоже (`ST->speed = 0`: gtime.c, month.c,
+  scr_geo*.c). Если нужна кнопка «OK — 5 Secs» и в остальных окнах — это отступление от оригинала,
+  решение за пользователем.
 
 ## 1. Архитектура, память, перерисовка
 
