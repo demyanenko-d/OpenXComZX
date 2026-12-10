@@ -15,6 +15,8 @@
 	.optsdcc -mz80 sdcccall(1)
 
 	.globl	_dl_blit, _dl_blit_clip, _dl_run, _ring_fill, _ring_copy, _pg_map3
+	.globl	_rb_x
+	.globl	_rb_y
 	.globl	_dl_n, _dl_page, _dl_over, _tgt_d, _vis_pg
 	.globl	___sdcc_bcall_ehl, _sh_get, b_sh_get
 
@@ -367,9 +369,14 @@ rows:
 	jr	nz, 5$
 	ret
 
-;; HL = (HL + BIAS) & 511 — столбец или строка кольца мировой координаты
-ring:
-	ld	bc, #BIAS
+;; HL = (HL + начало кольца) & 511 — столбец (ringx: _rb_x) или строка (ringy: _rb_y) кольца мировой
+;; координаты; начало выбирает полная сборка вида (bview.c draw_map): шов кольца — за краями окна
+ringx:
+	ld	bc, (_rb_x)
+	jr	ring1
+ringy:
+	ld	bc, (_rb_y)
+ring1:
 	add	hl, bc
 	ld	a, h
 	and	a, #1
@@ -456,7 +463,7 @@ _dl_blit::
 	ld	b, #0
 	ex	de, hl				; HL = x, DE = &e[5]
 	add	hl, bc
-	call	ring
+	call	ringx
 	bit	0, l
 	ret	nz				; нечётный столбец — DMA адресует словами
 	ld	(DR_BX), hl
@@ -467,7 +474,7 @@ _dl_blit::
 	push	iy
 	pop	hl
 	add	hl, bc				; y + dy
-	call	ring
+	call	ringy
 	ld	(DR_BY), hl
 	ld	de, (DR_E)
 	inc	de
@@ -611,7 +618,7 @@ _dl_blit_clip::
 	ld	(DR_N), a			; строк
 	ex	de, hl				; HL = top
 	push	hl
-	call	ring
+	call	ringy
 	ld	(DR_BY), hl			; первая строка кольца
 	pop	hl
 	ld	de, (CL_FY)
@@ -647,7 +654,7 @@ _dl_blit_clip::
 	ld	a, l
 	ld	(DR_C0), a			; c0 = left - fx
 	pop	hl
-	call	ring
+	call	ringx
 	ld	(DR_BX), hl			; столбец кольца
 	jp	rows
 
@@ -684,7 +691,7 @@ ro_go:
 	call	umin
 	ld	(RO_NX), hl
 	pop	hl
-	call	ring
+	call	ringx
 	ld	(RO_C0), hl
 	pop	de				; top
 	pop	hl				; bot
@@ -697,7 +704,7 @@ ro_go:
 	call	umin
 	ld	(RO_NY0), hl
 	pop	hl
-	call	ring
+	call	ringy
 	ld	(RO_R00), hl
 	ld	a, (_tgt_d)			; холсты: гашение — в целевом
 	ld	b, a

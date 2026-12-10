@@ -126,7 +126,7 @@ uint8_t dl_ok;                       // список отвечает текущ
 #define SPLIT_TOP  76
 #define SPLIT_LEAD 0                 // за сколько строк до картинки вернуть смещения карты
 // Карта — кольцо 512x512 на весь свой холст (раскладка Б, 17 §3): мировая точка (x, y) лежит в
-// столбце (x + BIAS) & 511 и строке (y + BIAS) & 511, камера — только GXOffs/GYOffs. Нарисован
+// столбце (x + rb_x) & 511 и строке (y + rb_y) & 511 (начало выбирает полная сборка), камера — только GXOffs/GYOffs. Нарисован
 // прямоугольник мира [vx_lo, vx_hi] x [vy_lo, vy_hi] (меньше кольца на вылет спрайтов — KEEP_X, KEEP_Y): пока окно внутри него,
 // движение камеры — запись смещений без единого блита, вышло — дорисовываются въехавшие полосы.
 // Полная сборка — окно с запасом PAD (с вылетом спрайтов за край — меньше кольца).
@@ -141,7 +141,8 @@ uint8_t dl_ok;                       // список отвечает текущ
 // спрайт 40) с запасом на бойца; полная сборка (480 x 256) укладывается.
 #define KEEP_X  (RING - 32)
 #define KEEP_Y  (RING - 96)
-#define BIAS    1024                 // мировые X и Y — в ±1024; сдвиг делает их положительными
+int16_t rb_x = 1024, rb_y = 1024;    // начало кольца: столбец (x + rb_x) & 511, строка (y + rb_y) & 511
+                                     // (выбирает полная сборка — draw_map; bfxv.c и scr_battle_s.s тоже)
 extern uint8_t split_gx, split_gy, split_on, split_phase, split_mark, map_canvas;
 extern uint16_t map_gx, map_gy, split_line, vblank_line;
 extern uint8_t in_prev_keys;             // input.s: клавиша, нажатая сейчас (0 — нет)
@@ -206,7 +207,7 @@ void ring_fill(int16_t lo, int16_t hi, int16_t top, int16_t bot);
 void ring_copy(int16_t lo, int16_t hi, int16_t top, int16_t bot);
 
 // Погасить весь холст tgt_d (512x512 = 256 КБ, gfx_fill режет по видимому экрану)
-#define fill_buf() ring_fill(-BIAS, RING - 1 - BIAS, -BIAS, RING - 1 - BIAS)
+#define fill_buf() ring_fill(-1024, RING - 1 - 1024, -1024, RING - 1 - 1024)   // всё кольцо (начало не важно)
 
 // Кадр (запись tile_tab/unit_tab) -> команды списка: scr_battle_s.s. Вызывать, когда в Win3
 // подключена страница списка (build_range переключает по рядам). dl_blit — кадр целиком (x —
@@ -263,7 +264,7 @@ static void center_at(int16_t cx, int16_t cy)
 
 // Вид — в дисплей-лист (build_range ниже): уровни снизу вверх, ряды Y, внутри ряда X, внутри
 // клетки — пол, западная стена, северная стена, объект (порядок художника, Map.cpp:626-966).
-// Мировой точке отвечает точка кольца ((X + BIAS) & 511, (Y + BIAS) & 511): при движении камеры
+// Мировой точке отвечает точка кольца ((X + rb_x) & 511, (Y + rb_y) & 511): при движении камеры
 // ничего не переезжает — дорисовываются только въехавшие полосы.
 
 // Номер юнита в клетке + 1 (0 — никого): рамка курсора на юните жёлтая
@@ -509,8 +510,8 @@ static void build_list(void)
 // Камера в кольце: показать нужное место парой регистров (и холст — разом с ними)
 static void show_cam(void)
 {
-	uint16_t gx = (uint16_t)(BIAS - cam_x) & (RING - 1);
-	uint16_t gy = (uint16_t)(BIAS - cam_y - SPLIT_LEAD) & (RING - 1);
+	uint16_t gx = (uint16_t)(rb_x - cam_x) & (RING - 1);
+	uint16_t gy = (uint16_t)(rb_y - cam_y - SPLIT_LEAD) & (RING - 1);
 	__asm__("di");                       // прерывание берёт холст и смещения одним кадром
 	map_gx = gx;
 	map_gy = gy;
@@ -617,6 +618,11 @@ static void draw_map(void)
 		show_cam();
 		return;
 	}
+	// начало кольца: середина окна — в столбец и строку 256, швы кольца — за краями окна (иначе шов по
+	// мировой x = 0 шёл посреди экрана, и каждая часть у него — по строке на команду DMA: кусок у бойца
+	// или двери в центре стоил сотни команд)
+	rb_x = (96 + cam_x) & (RING - 1);
+	rb_y = (184 + cam_y) & (RING - 1);
 	build_list();
 	tgt_d = vis_pg ^ CANVAS_X;           // собрать в скрытом холсте — на экране пока прежний вид
 	fill_buf();
@@ -690,13 +696,17 @@ static void arrow_tick(void)
 {
 	int16_t x = 0, y = 0;
 	uint8_t on = arrow_calc(&x, &y);
-	int16_t ox = ar_x, oy = ar_y;
+	int16_t ox = ar_x, top = ar_y;
 	uint8_t oon = ar_on;                 // сравнения — с копиями (SDCC 4.5)
-	if (on == oon && x == ox && y == oy) return;
+	if (on == oon && x == ox && y == top) return;
 	ar_on = on; ar_x = x; ar_y = y;
-	// качнулась на месте — одним куском (две перерисовки по ~кадру съедали до 40 % времени без дела)
-	if (oon && on && x == ox) { repaint(x, x + 9, oy < y ? oy : y, (oy > y ? oy : y) + 8); return; }
-	if (oon) repaint(ox, ox + 9, oy, oy + 8);
+	if (oon) {
+		// качнулась на месте — прежний кусок растягивается на новое место, одна перерисовка (две по
+		// ~кадру съедали до 40 % времени без дела)
+		int16_t bot = top + 8;
+		if (on && x == ox) { if (y < top) top = y; else bot = y + 8; on = 0; }
+		repaint(ox, ox + 9, top, bot);
+	}
 	if (on) repaint(x, x + 9, y, y + 8);
 }
 
@@ -890,7 +900,7 @@ void bv_message(uint8_t on) __banked
 void bv_snapshot(void) __banked
 {
 	// копия — в банке 32 (bwalk.c bv_snap_copy): в банке 28 места нет
-	bv_snap_copy((uint16_t)(BIAS - cam_x) & (RING - 1), (uint16_t)(BIAS - cam_y) & (RING - 1), vis_pg);
+	bv_snap_copy();
 	split_stop();
 	away_keep();                             // холсты карты окно не трогает: вернуть — сплитом
 }

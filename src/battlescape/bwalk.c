@@ -22,8 +22,12 @@ extern uint8_t pf_page;                  // scr_battle.c (Win1)
 
 // Снимок окна карты в экран (bview.c bv_snapshot; вынесено из банка 28): строки окна VIEW_H из
 // холста pg кольца 512x512 с позиции (gx, gy), по X — с заворотом
-void bv_snap_copy(uint16_t gx, uint16_t gy, uint8_t pg) __banked
+extern uint8_t vis_pg;                   // bview.c: видимый холст
+
+void bv_snap_copy(void) __banked
 {
+	uint16_t gx = (uint16_t)(rb_x - cam_x) & 511, gy = (uint16_t)(rb_y - cam_y) & 511;   // окно в кольце
+	uint8_t pg = vis_pg;
 	uint16_t w1 = 512 - gx;
 	if (w1 > SCREEN_W) w1 = SCREEN_W;
 	for (uint8_t r = 0; r < 144; r++) {

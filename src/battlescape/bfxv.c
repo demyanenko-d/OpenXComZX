@@ -4,7 +4,7 @@
 // оригинала 2.5 (ExplosionBState: DEFAULT_ANIM_SPEED / 2 = 50 мс). Пока эффект идёт, карта под ним не
 // меняется, поэтому чистое окно камеры R (мировые; в пределах нарисованного) снимается один раз (fv_begin)
 // в FXS — страницы #18–#1F основного холста (map.h BAT_FXS_PAGE; строки 256–511 в бою не заняты) кольцом
-// 512x256 с раскладкой холстов карты: точка (x, y) — столбец (x + BIAS) & 511, строка (y + BIAS) & 255.
+// 512x256 с раскладкой холстов карты: точка (x, y) — столбец (x + rb_x) & 511, строка (y + rb_y) & 255.
 // Кадр (fv_show) — три пересылки DMA без единой клетки: кусок фона из FXS в скрытый холст, спрайты
 // записей TV_FX туда же (BLT1 — без нулевых точек), кусок — в видимый (как частичная перерисовка вида,
 // 17 §3). Спрайты не режутся: вне куска скрытый холст — черновик (bview.c), в видимый идёт только кусок.
@@ -17,7 +17,6 @@
 #include "bfxv.h"
 
 #define VIEW_H   144                     // окно карты (bview.c)
-#define BIAS     1024                    // мировые X и Y — в ±1024 (bview.c)
 #define CANVAS_X (CANVAS2_PAGE ^ CANVAS3_PAGE)   // видимый холст ^ CANVAS_X — скрытый
 #define FXS      BAT_FXS_PAGE
 #define D_RING   (DMA_RAM_RAM | DMA_S_ALGN | DMA_D_ALGN | DMA_ASZ)
@@ -54,11 +53,11 @@ static far_t ring_at(uint8_t base, uint16_t r, uint16_t c)
 // по 256 строк (кольцо FXS — 256 строк; у DMA за запуск не больше 256 пачек)
 static void rcopy(uint8_t sb, uint8_t db, int16_t lo, int16_t hi, int16_t top, int16_t bot)
 {
-	uint16_t w = (uint16_t)(hi - lo + 1), c = (uint16_t)(lo + BIAS) & 511;
+	uint16_t w = (uint16_t)(hi - lo + 1), c = (uint16_t)(lo + rb_x) & 511;
 	while (w) {
 		uint16_t cw = 512 - c;
 		if (cw > w) cw = w;
-		uint16_t n = (uint16_t)(bot - top + 1), r = (uint16_t)(top + BIAS) & 511;
+		uint16_t n = (uint16_t)(bot - top + 1), r = (uint16_t)(top + rb_y) & 511;
 		while (n) {
 			uint16_t rh = 256 - (r & 255);
 			if (rh > n) rh = n;
@@ -78,8 +77,8 @@ static void blit(uint8_t hp, const uint8_t *e)
 	const uint8_t *te = e + 4;
 	uint8_t w = te[7], h = te[4];
 	if (!w) return;
-	uint16_t c = (uint16_t)((int16_t)(e[0] | (e[1] << 8)) + te[5] + BIAS) & 510;
-	uint16_t r = (uint16_t)((int16_t)(e[2] | (e[3] << 8)) + te[6] + BIAS) & 511;
+	uint16_t c = (uint16_t)((int16_t)(e[0] | (e[1] << 8)) + te[5] + rb_x) & 510;
+	uint16_t r = (uint16_t)((int16_t)(e[2] | (e[3] << 8)) + te[6] + rb_y) & 511;
 	far_t s = ((far_t)te[0] << 14) + (uint16_t)(te[1] | (te[2] << 8));
 	if (c + w <= 512) {
 		while (h) {                          // пачками строк до низа кольца

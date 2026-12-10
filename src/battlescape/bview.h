@@ -44,7 +44,7 @@ void bv_message(uint8_t on) __banked;
 // собирается заново, только снова ставится сплит
 void bv_pause(void) __banked;
 void bv_snapshot(void) __banked;             // то же, но карта остаётся картинкой под окном
-void bv_snap_copy(uint16_t gx, uint16_t gy, uint8_t pg) __banked;   // её копия (bwalk.c, банк 32)
+void bv_snap_copy(void) __banked;   // её копия (bwalk.c, банк 32): окно камеры видимого холста
 void bv_tick(uint8_t sel) __banked;          // прокрутка, курсор клетки, стрелка над sel
 void bv_center(uint8_t x, uint8_t y) __banked;   // камера на клетку (этаж — камеры)
 uint8_t bv_on_screen(uint8_t x, uint8_t y, uint8_t z, uint8_t big) __banked;   // юнит в клетке виден на экране
@@ -70,6 +70,7 @@ extern uint8_t dl_ok;
 // Камера (начало координат карты на экране; Win1): сдвиг без пересборки — записать и звать bv_draw
 // (дорисует въехавшие полосы; сдвиг не больше окна). Скачок за снарядом и возврат камеры — bfx.c
 extern int16_t cam_x, cam_y;
+extern int16_t rb_x, rb_y;                    // начало кольца холстов карты (bview.c draw_map)
 void bv_walk_mid(uint8_t i, uint8_t x, uint8_t y) __banked;
 // Спрайты поверх вида (пуля, вспышка — bfx.c): n записей в третьей рабочей странице (loader.h
 // TV_FX); перерисовать прямоугольник [lo, hi] x [top, bot] (мировые) — прежние и новые
