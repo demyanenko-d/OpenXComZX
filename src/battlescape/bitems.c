@@ -226,6 +226,11 @@ static void hands_build(uint8_t page, uint8_t n)
 }
 
 // Записей занято не меньше n (инвентарь боя завёл запись за прежним концом)
+uint8_t bi_count(void) __banked
+{
+	return bi_n;
+}
+
 void bi_used(uint8_t n) __banked
 {
 	uint8_t c = bi_n;                        // сравнение — с копией (SDCC 4.5)

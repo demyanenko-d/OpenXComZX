@@ -19,5 +19,6 @@ uint8_t be_auto(const beq_t *q) __banked;
 // живое оружие; юниты — TV_AUNITS третьей страницы (номера с first), развёртывание — TL_ADEP, число — TL_ANUM.
 // nb — занято записей bitem_t; вернёт новое число
 uint8_t be_aliens(uint8_t page, uint8_t nb, uint8_t first) __banked;
+uint8_t be_give(uint8_t page, uint8_t nb, uint8_t u, uint16_t item) __banked;   // предмет юниту (convertUnit)
 
 #endif

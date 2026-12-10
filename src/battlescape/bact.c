@@ -25,6 +25,7 @@
 #include "sfx.h"
 #include "bsprite.h"
 #include "music.h"
+#include "bspawn.h"
 
 extern volatile uint16_t frames;         // crt0.s: кадры по 20 мс
 
@@ -162,6 +163,7 @@ static uint8_t melee(const bashot_t *a, const unit_t *u, const r_items_t *w, uin
 	if (rng_range(0, 99) >= acc) return 0xFF;
 	sfx_at(a->tx, a->ty);
 	sfx_bat(w->melee_hit_sound);                 // :264-266
+	if (w->battle_type == BT_MELEE) sp_infect(h, a->weapon);   // zombieUnit оружия — заразить (:235-246)
 	uint16_t power = w->melee_power;
 	uint8_t type = 6;                            // DT_STUN
 	if (w->battle_type == BT_MELEE) { power = w->power; type = w->damage_type; }
@@ -171,6 +173,7 @@ static uint8_t melee(const bashot_t *a, const unit_t *u, const r_items_t *w, uin
 	int8_t sx = (int8_t)(u->x > a->tx ? 1 : u->x < a->tx ? -1 : 0), sy = (int8_t)(u->y > a->ty ? 1 : u->y < a->ty ? -1 : 0);
 	hurt(a->page, a->n, a->shooter, h, (int16_t)a->tx * 16 + 8 + sx, (int16_t)a->ty * 16 + 8 + sy,
 	     (int16_t)a->tz * 24 + UNIT_H(&v) / 2, power, type, UNIT_H(&v), EXP_MELEE);
+	sp_after(a->page, h);                        // convertInfected (MeleeAttackBState.cpp:186)
 	return h;
 }
 

@@ -128,6 +128,17 @@ uint8_t aliens_sheet(uint8_t page, uint16_t res, uint16_t armor, uint8_t size) _
 	return sheet_of(&adq, res, armor, size);
 }
 
+// Новый пришелец вида type посреди боя (SavedBattleGame::convertUnit: BattleUnit с поправкой сложности):
+// характеристики в *a, вернёт ресурс листа брони (bspawn.c)
+static uint16_t alien_make(unit_t *a, uint16_t type, uint8_t rank, uint8_t diff, uint8_t coef);
+
+uint16_t aliens_make(unit_t *a, uint16_t type) __banked
+{
+	uint8_t diff = ST->difficulty;
+	if (diff > 4) diff = 4;
+	return alien_make(a, type, 0, diff, gv.diff_coef[diff]);
+}
+
 void aliens_free(void) __banked
 {
 	adep_t *q = &adq;

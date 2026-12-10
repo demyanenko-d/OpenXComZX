@@ -274,6 +274,18 @@ uint8_t be_aliens(uint8_t page, uint8_t nb, uint8_t first) __banked
 	return eq_n;
 }
 
+// Предмет item юниту u (convertUnit: оружие расы — в правую руку): nb записей занято, вернёт сколько стало
+uint8_t be_give(uint8_t page, uint8_t nb, uint8_t u, uint16_t item) __banked
+{
+	eq_page = page;
+	eq_n = nb;
+	if (!rtab_open(RES_RULE_ITEMS, &ti) || !rtab_open(RES_RULE_INVS, &tv) || item >= ti.n) return eq_n;
+	sec_r = sec_named(STR_RIGHT_HAND);
+	sec_l = sec_named(STR_LEFT_HAND);
+	alien_item(u, item);
+	return eq_n;
+}
+
 uint8_t be_auto(const beq_t *q) __banked
 {
 	eq_page = q->page;

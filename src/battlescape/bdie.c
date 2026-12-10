@@ -31,6 +31,7 @@
 #include "text.h"
 #include "str_ids.h"
 #include "mapgen.h"
+#include "bspawn.h"
 
 extern volatile uint16_t frames;         // crt0.s: кадры по 20 мс
 extern uint8_t hid_on;                   // scr_battle.c: вместо карты — «Hidden Movement»
@@ -166,9 +167,13 @@ void ba_kill(uint8_t page, uint8_t i, uint8_t n, uint8_t type) __banked
 			if (dx * dx + dy * dy + dz * dz < 4) { b[3] |= NT_DANGEROUS; far_write(at + 3, b + 3, 1); }
 		}
 	}
-	if (v.type == 0xFFFF && (v.hp || type == 0) && ba_dq_n < MAX_UNITS)   // боец X-COM: getOriginalFaction
-		dq[ba_dq_n++] = i | (v.hp ? 0 : DQ_DIED);
-	fl_corpse(page, i, v.x, v.y, v.z, v.size, v.armor_rule);
+	uint8_t cn = sp_convert(page, i);        // UnitDieBState.cpp:228-236: есть в кого — превращается (bspawn.c)
+	if (cn) n = cn;
+	else {
+		if (v.type == 0xFFFF && (v.hp || type == 0) && ba_dq_n < MAX_UNITS)   // боец X-COM: getOriginalFaction
+			dq[ba_dq_n++] = i | (v.hp ? 0 : DQ_DIED);
+		fl_corpse(page, i, v.x, v.y, v.z, v.size, v.armor_rule);
+	}
 	bv_sync(n);
 	for (uint8_t k = 0; k < v.size * v.size; k++)
 		bv_cell((uint8_t)(v.x + (k & 1)), (uint8_t)(v.y + (k >> 1)), v.z);

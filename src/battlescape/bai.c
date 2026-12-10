@@ -32,6 +32,7 @@
 #include "mapgen.h"
 #include "bact.h"
 #include "bai.h"
+#include "bspawn.h"
 #include "bproj.h"
 #include "bescape.h"
 #include "bpsi.h"
@@ -158,6 +159,7 @@ void ai_tss_init(const aictx_t *c) __banked
 	memset(ai_hitby, 0, MAX_BUNITS * 2);
 	ai_dbgn = 0;
 	ai_think_init();
+	sp_reset();                                      // заражённых нет (bspawn.c)
 	for (uint8_t i = c->nsold; i < c->n; i++) {      // целей патруля ещё нет (dset/ilevel — снаряжению)
 		unit_t x;
 		u_get(i, &x);
