@@ -119,15 +119,16 @@ uint8_t ui_color(uint8_t el, uint8_t which) __banked
 // установки постройки берёт цвета из basescape, а не из placeFacility.
 uint8_t ui_color_in(uint8_t ui, uint8_t el, uint8_t which) __banked
 {
-	uint8_t h[5], e[EL_SIZE];
+	uint8_t e[5];
 	if (ui >= UI_SCR_COUNT || !ui_base) return 0;
 	uint16_t off = far_word(ui_base + 2 + (uint16_t)ui * 2);
 	if (!off) return 0;
-	far_read(ui_base + off, h, 5);
-	for (uint8_t i = 0; i < h[4]; i++) {
-		far_read(ui_base + off + 5 + (uint16_t)i * EL_SIZE, e, EL_SIZE);
-		if (e[0] == el) return pick_color(e, which);
-	}
+	far_t p = ui_base + off + 5;
+	uint8_t n = far_byte(p - 1);
+	// по номеру элемента — байтом, целиком читается только найденный (панель боя спрашивала
+	// 15 цветов по ~4 тыс. тактов: каждый элемент — дальним чтением 14 байт)
+	for (uint8_t i = 0; i < n; i++, p += EL_SIZE)
+		if (far_byte(p) == el) { far_read(p, e, 5); return pick_color(e, which); }
 	return 0;
 }
 

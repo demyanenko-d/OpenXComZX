@@ -408,14 +408,22 @@ static void build_range(int16_t lo, int16_t hi, int16_t top, int16_t bot)
 			int16_t px = rx + x0 * 16, py = ry + x0 * 8;
 			// Кого рисовать в этом ряду: юниты ряда и идущий из соседнего — клетка перебирает
 			// только их (раньше — всех юнитов на каждую клетку, треть времени шага)
-			uint8_t ru = 0;
+			uint8_t ru = 0, ux0 = 0xFF, ux1 = 0;
 			for (uint8_t j = 0; j < zn; j++) {
 				uint8_t i = zl[j];
 				const runit_t *u = &units[i];
-				uint8_t uy = u->y;
-				if ((u->flags & RU_ALIVE) && u->z == z && (uy == y || ((i == wu || (u->flags & RU_BIG)) && uy + 1 == y) || (i == wu && uy == y + 1))) rl[ru++] = i;
+				uint8_t uy = u->y, ux = u->x;
+				if ((u->flags & RU_ALIVE) && u->z == z && (uy == y || ((i == wu || (u->flags & RU_BIG)) && uy + 1 == y) || (i == wu && uy == y + 1))) {
+					rl[ru++] = i;
+					if (ux < ux0) ux0 = ux;
+					if (ux > ux1) ux1 = ux;
+				}
 			}
 			rn = ru;
+			// клетки, которые могут рисовать юнитов ряда: от x - 1 (идущий) до x + 2 (крупный идущий);
+			// остальные клетки ряда draw_units_cell не зовут (~700 тактов на клетку впустую)
+			uint8_t uw = (uint8_t)(ux1 - ux0 + 3);
+			ux0--;
 			if (ru) side_unit(z, (uint8_t)y, x0 - 1, px - 16, py - 8, lo, hi);
 			// огонь и дым ряда: список отсортирован (этаж, y, x) — первая запись ряда не левее x0
 			uint8_t sp = 0, zy = (uint8_t)(z << 4);
@@ -428,7 +436,7 @@ static void build_range(int16_t lo, int16_t hi, int16_t top, int16_t bot)
 				uint8_t un = here && unit_no(z, (uint8_t)y, (uint8_t)x), cb = 0, cf = 2;
 				if (cur_aim) cb = cf = un ? (uint8_t)(5 + (cur_anim >> 1)) : 4;
 				else if (un) { cb = cur_anim & 1; cf = (uint8_t)(2 + (cur_anim & 1)); }
-				uint8_t fd = *fp++;
+				uint8_t fd = *fp++, nu = ru && (uint8_t)((uint8_t)x - ux0) <= uw;
 				dl_sh = fd >> 4;         // tileShade: части, юниты, предметы на полу (Map.cpp:647)
 				for (uint8_t k = 0; k < 4; k++) {
 					uint8_t t = p[k];
@@ -439,7 +447,7 @@ static void build_range(int16_t lo, int16_t hi, int16_t top, int16_t bot)
 					// после пола (Map.cpp:668-721): задняя половина рамки курсора и идущий юнит
 					// из клеток «за» этой — до её стен, чтобы стены его закрывали
 					if (here) dl_blit(cur_tab + cb * TE_SIZE, px, py);
-					if (ru && wu != 0xFF) draw_units_cell((uint8_t)y, (uint8_t)x, px, py, 1);
+					if (nu && wu != 0xFF) draw_units_cell((uint8_t)y, (uint8_t)x, px, py, 1);
 				}
 				// предмет на полу — после объекта клетки, до юнита (Map.cpp:764-770)
 				if (fd & FOG_C) for (uint8_t i = 0; i < fl_n; i++) {
@@ -448,7 +456,7 @@ static void build_range(int16_t lo, int16_t hi, int16_t top, int16_t bot)
 				}
 				// Юнит идёт сразу за своей клеткой: клетки правее и ниже рисуются позже и
 				// закрывают его — иначе он виден сквозь стены и закрытые двери.
-				if (ru) draw_units_cell((uint8_t)y, (uint8_t)x, px, py, 0);
+				if (nu) draw_units_cell((uint8_t)y, (uint8_t)x, px, py, 0);
 				// огонь и дым — после юнитов клетки (Map.cpp:883-911), только в разведанной; огонь — без тени
 				if (sp < sm_n && sm[sp][0] == (uint8_t)x && sm[sp][1] == (uint8_t)y && (sm[sp][2] & 0xF0) == zy) {
 					if (fd & FOG_C) {

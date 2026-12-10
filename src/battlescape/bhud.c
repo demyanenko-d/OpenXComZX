@@ -68,10 +68,8 @@ static void bar(int16_t y, uint8_t v, uint8_t v2, uint8_t max, uint8_t c, uint8_
 	if (v2) gfx_fill(170, y + 1, v2 < w ? v2 : w, 1, c2);
 }
 
-// Инверсия кнопки (BattlescapeButton::initSurfaces)
-static const uint8_t tftd_from[11] = { 1, 2, 3, 4, 7, 8, 31, 47, 153, 156, 159 };
-static const uint8_t tftd_to[11] = { 2, 3, 4, 5, 11, 10, 2, 2, 96, 9, 97 };
-
+// Инверсия кнопки (BattlescapeButton::initSurfaces); у TFTD — замена цветов 1, 2, 3, 4, 7, 8, 31, 47, 153,
+// 156, 159 на 2, 3, 4, 5, 11, 10, 2, 2, 96, 9, 97
 static void invert(int16_t x, int16_t y, uint8_t w, uint8_t h, uint8_t color)
 {
 	uint8_t old = pg_win3(), tftd = res_game() == 2;
@@ -81,8 +79,18 @@ static void invert(int16_t x, int16_t y, uint8_t w, uint8_t h, uint8_t color)
 			uint8_t v = p[i];
 			if (!v) continue;
 			if (tftd) {
-				for (uint8_t k = 0; k < 11; k++)
-					if (v == tftd_from[k]) { p[i] = tftd_to[k]; break; }
+				uint8_t t = v;                 // switch, а не поиск по таблице на каждую точку
+				switch (v) {
+				case 1: case 2: case 3: t = (uint8_t)(v + 1); break;
+				case 4: t = 5; break;
+				case 7: t = 11; break;
+				case 8: t = 10; break;
+				case 31: case 47: t = 2; break;
+				case 153: t = 96; break;
+				case 156: t = 9; break;
+				case 159: t = 97; break;
+				}
+				p[i] = t;
 			} else p[i] = (uint8_t)(v + 2 * ((int16_t)color + 3 - v));
 		}
 	}
