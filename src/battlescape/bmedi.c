@@ -27,6 +27,8 @@
 #include "bfire.h"
 #include "bhud.h"
 #include "bmedi.h"
+#include "bact.h"
+#include "bview.h"
 
 // Память банка 35 (с #BEB0; #BC00–#BEAC — bfire.c)
 static uint8_t __at(0xBEB0) md_page;
@@ -35,6 +37,8 @@ static uint8_t __at(0xBEB2) md_target;
 static uint8_t __at(0xBEB3) md_item;     // запись предмета
 static uint8_t __at(0xBEB4) md_tu;
 static uint8_t __at(0xBEB5) md_part;     // выбранная часть тела (0..5)
+static uint8_t __at(0xBEB6) md_n;        // юнитов миссии
+static uint8_t __at(0xBEB7) md_rev;      // цель уже очнулась в этом окне (_revivedTarget)
 
 #define BODY_W 52
 #define BODY_H 58
@@ -126,7 +130,7 @@ uint8_t md_open(uint8_t page, uint8_t actor, uint8_t hand, uint8_t tu, uint8_t n
 	r_items_t r;
 	uint16_t k = bi_hand(page, actor, hand, &b);
 	if (!k) return 0;
-	md_page = page; md_actor = actor; md_item = (uint8_t)(k - 1); md_tu = tu;
+	md_page = page; md_actor = actor; md_item = (uint8_t)(k - 1); md_tu = tu; md_n = n; md_rev = 0;
 	if (!item_rule(&r) || r.battle_type != BT_MEDIKIT) return 0;
 	static const int8_t dx[8] = { 0, 1, 1, 1, 0, -1, -1, -1 }, dy[8] = { -1, -1, 0, 1, 1, 1, 0, -1 };
 	unit_t a, u;
@@ -201,18 +205,50 @@ static uint8_t act(uint8_t k, uint8_t *close)
 		t.hp = h > t.hp_max ? t.hp_max : (uint8_t)h;
 		select_wounded();                    // updateSelectedPart
 	}
+	// оглушение стало меньше здоровья — очнётся при закрытии окна: время цели 0 (один раз), после стимулятора
+	// окно закрывается, после лечения — когда ран не осталось (onStimulantClick, onHealClick)
+	if (k != 1 && !t.alive && t.hp && t.stun < t.hp) {
+		if (!md_rev) { t.tu = 0; md_rev = 1; }
+		uint8_t w[6], sum = 0;
+		wounds(w);
+		for (uint8_t p = 0; p < 6; p++) sum |= w[p];
+		if (k == 2 || !sum) *close = 1;
+	}
 	far_write(u_at(md_target), &t, sizeof t);
 	c[i]--;
 	charges_put(c);
 	return 1;
 }
 
+// Окно закрыто — действие BA_USE кончилось: очнувшиеся встают сразу (handleNonTargetAction ->
+// reviveUnconsciousUnits, BattlescapeGame.cpp:842-845), не в начале хода. Оглушение не убавляется
+// (сторона #FF — ничья); встали — записи вида всех юнитов (как ru_put экрана боя), вид после окна и так
+// собирается заново
+static void md_close(void)
+{
+	if (ba_stun(md_page, 0xFF, md_n)) {
+		for (uint8_t i = 0; i < md_n; i++) {
+			unit_t u;
+			runit_t r;
+			far_read(u_at(i), &u, sizeof u);
+			r.x = u.x; r.y = u.y; r.z = u.z; r.dir = u.dir;
+			r.flags = (u.alive && u.seen && (u.sheet || u.type == 0xFFFF) ? RU_ALIVE : 0)
+				| (u.kneel ? RU_KNEEL : 0) | (u.size > 1 ? RU_BIG : 0);
+			r.sheet = u.sheet;
+			r.pad[0] = r.pad[1] = 0;
+			far_write(FAR(md_page + 1, TL_RUNITS) + (uint16_t)i * sizeof r, &r, sizeof r);
+		}
+		bv_sync(md_n);
+	}
+	UI_GO(A_POP, 0);
+}
+
 uint8_t md_event(uint8_t ev, uint8_t arg) __banked
 {
 	if (ev == EVT_DRAW) { body_draw(); return 0; }
-	if (ev == EVT_KEY && arg == KEY_ESC) { UI_GO(A_POP, 0); return 0; }
+	if (ev == EVT_KEY && arg == KEY_ESC) { md_close(); return 0; }
 	if (ev != EVT_BUTTON) return 0;
-	if (ui_arrow_max || arg == 4) { UI_GO(A_POP, 0); return 0; }   // правая кнопка или «конец»
+	if (ui_arrow_max || arg == 4) { md_close(); return 0; }   // правая кнопка или «конец»
 	if (arg == 5) {                          // MedikitView::mouseClick: часть под точкой (MEDIMAP)
 		res_t m;
 		int16_t x = cursor_x - (res_game() == 2 ? 90 : 95), y = cursor_y - (res_game() == 2 ? 55 : 60);
@@ -223,6 +259,6 @@ uint8_t md_event(uint8_t ev, uint8_t arg) __banked
 	}
 	uint8_t close = 0;
 	if (act(arg, &close)) for (uint8_t s = 0; s < 6; s++) ui_dirty(s);   // числа, часть, тело
-	if (close) UI_GO(A_POP, 0);
+	if (close) md_close();
 	return 0;
 }

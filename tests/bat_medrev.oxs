@@ -1,0 +1,52 @@
+# Оживление из аптечки сразу (MedikitState::onStimulantClick; после BA_USE — reviveUnconsciousUnits,
+# BattlescapeGame.cpp:842-845; bmedi.c md_close): отладочный бой с аптечкой (_bi_dbg 6). Боец 0 в (6,30)
+# лицом на восток, перед ним в (7,30) боец 1 без сознания: здоровье 30, оглушение 33 (#38C1). Стимулятор
+# (кнопка TFTD 186,80; stunRecovery 4) — оглушение 29 < 30: окно закрывается само, боец 1 встаёт сразу
+# (#38B4 = 1) с временем 0 (#38B6), а не в начале следующего хода. Снимки — tmp/shots/bat_medrev/.
+# Запуск: powershell -File tools\run.ps1 -Script tests\bat_medrev.oxs -Headless
+waitmark 1 600
+poke _alien_off 1
+poke _bi_dbg 6
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _ui_request 248
+waitmark 248 900
+wait 150
+poke 4E:3880 6
+poke 4E:3881 30
+poke 4E:3882 0
+poke 4E:3883 2
+poke 4E:38B0 7
+poke 4E:38B1 30
+poke 4E:38B2 0
+poke 4E:38B4 0
+poke 4E:38B8 30
+poke 4E:38C1 33
+key k
+wait 60
+key k
+wait 60
+key c
+wait 60
+shot tmp/shots/bat_medrev/0_down.png
+pokew _cursor_x 296
+pokew _cursor_y 170
+click L
+waitmark 250 300
+wait 30
+pokew _cursor_x 150
+pokew _cursor_y 140
+click L
+waitmark 245 300
+wait 30
+shot tmp/shots/bat_medrev/1_medikit.png
+pokew _cursor_x 196
+pokew _cursor_y 90
+click L
+waitmark 248 300
+wait 60
+shot tmp/shots/bat_medrev/2_up.png
+expect 4E:38C1 29
+expect 4E:38B4 1
+expect 4E:38B6 0
+exit 0
