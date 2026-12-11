@@ -156,22 +156,55 @@ uint8_t ba_flee(uint8_t page, uint8_t i, uint8_t *path, uint8_t max) __banked
 
 // Оглушение (BattleUnit::prepareNewTurn :1705-1708 — юнитам стороны хода −1, мирным — в ход
 // пришельцев; SavedBattleGame::reviveUnconsciousUnits :1524-1558): лежащий без сознания 1x1 с
-// оглушением меньше здоровья встаёт, если его клетка свободна (соседние клетки оригинал тоже
-// пробует — у нас нет), тело (corpseBattle брони) с пола клетки убирается. Вернёт, сколько встало
+// оглушением меньше здоровья встаёт в своей клетке, а если она занята — в соседней
+// (placeUnitNearPosition :1791-1822: направления 0..7 по порядку), тело (corpseBattle брони) с пола
+// клетки убирается. Вернёт, сколько встало
+
+// Юнит стоит в клетке (x, y, z): крупный (2x2) занимает четыре
+static uint8_t occupied(uint8_t n, uint8_t self, uint8_t x, uint8_t y, uint8_t z)
+{
+	unit_t o;
+	for (uint8_t k = 0; k < n; k++) {
+		u_get(k, &o);
+		if (k == self || !o.alive || o.z != z) continue;
+		uint8_t s = o.size > 1 ? 1 : 0;
+		if ((uint8_t)(x - o.x) <= s && (uint8_t)(y - o.y) <= s) return 1;
+	}
+	return 0;
+}
+
+// Соседняя клетка, куда встать (setUnitPosition + isBlocked): свободна от юнитов, шаг из клетки тела
+// туда не закрыт стеной, в ней есть пол и нет непроходимого объекта — один шаг поиска пути на том же
+// этаже. Крупный сосед в оригинале отодвигает поиск на 2 клетки (largeFriend) — у нас нет. 0 — некуда
+static const int8_t dir_dx8[8] = { 0, 1, 1, 1, 0, -1, -1, -1 }, dir_dy8[8] = { -1, -1, 0, 1, 1, 1, 0, -1 };
+
+static uint8_t near_free(uint8_t page, uint8_t n, uint8_t i, unit_t *u)
+{
+	pf_req_t r;
+	r.cells = mapgen_cells(); r.sx = (uint8_t)mapgen_sx(); r.sy = (uint8_t)mapgen_sy(); r.sz = mapgen_sz();
+	r.z = u->z; r.fx = u->x; r.fy = u->y; r.budget = 255; r.step = 4; r.page = page;
+	for (uint8_t d = 0; d < 8; d++) {
+		uint8_t x = (uint8_t)(u->x + dir_dx8[d]), y = (uint8_t)(u->y + dir_dy8[d]), p[2];
+		if (x >= r.sx || y >= r.sy || occupied(n, i, x, y, u->z)) continue;
+		r.tx = x; r.ty = y;
+		pf_near_once();
+		pf_margin_once(1);
+		if (pf_find(&r, p, 2) == 1 && p[0] == d && pf_reach_cost(x, y, u->z) != 0xFF) { u->x = x; u->y = y; return 1; }
+	}
+	return 0;
+}
+
 uint8_t ba_stun(uint8_t page, uint8_t side, uint8_t n) __banked
 {
 	uint8_t up = 0;
 	for (uint8_t i = 0; i < n; i++) {
-		unit_t u, o;
+		unit_t u;
 		u_get(i, &u);
 		uint8_t f = u.faction;               // сравнения — с копиями (SDCC 4.5)
 		if (u.stun && (f == side || (side == FACTION_HOSTILE && f == FACTION_NEUTRAL)) && (u.size == 1 || u.alive)) u.stun--;
 		if (!u.alive && u.hp && u.stun < u.hp && u.size == 1) {
-			uint8_t busy = 0;
-			for (uint8_t k = 0; k < n && !busy; k++) {
-				u_get(k, &o);
-				busy = k != i && o.alive && o.x == u.x && o.y == u.y && o.z == u.z;
-			}
+			uint8_t bx = u.x, by = u.y;                  // клетка тела
+			uint8_t busy = occupied(n, i, u.x, u.y, u.z) && !near_free(page, n, i, &u);
 			rtab_t t;
 			r_armors_t ar;
 			if (!busy && u.armor_rule != 0xFFFF && rtab_open(RES_RULE_ARMORS, &t) && u.armor_rule < t.n) {
@@ -181,7 +214,7 @@ uint8_t ba_stun(uint8_t page, uint8_t side, uint8_t n) __banked
 				for (uint16_t k = 0; k < BI_MAX; k++) {      // removeUnconsciousBodyItem
 					bitem_t b;
 					far_read(FAR(page + 1, TL_BITEMS) + k * sizeof b, &b, sizeof b);
-					if (b.owner == BI_GROUND && b.item == body && b.x == u.x && b.y == u.y && b.z == u.z) {
+					if (b.owner == BI_GROUND && b.item == body && b.x == bx && b.y == by && b.z == u.z) {
 						far_fill(FAR(page + 1, TL_BITEMS) + k * sizeof b, BI_NONE, 1);
 						break;
 					}

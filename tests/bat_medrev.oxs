@@ -2,7 +2,9 @@
 # BattlescapeGame.cpp:842-845; bmedi.c md_close): отладочный бой с аптечкой (_bi_dbg 6). Боец 0 в (6,30)
 # лицом на восток, перед ним в (7,30) боец 1 без сознания: здоровье 30, оглушение 33 (#38C1). Стимулятор
 # (кнопка TFTD 186,80; stunRecovery 4) — оглушение 29 < 30: окно закрывается само, боец 1 встаёт сразу
-# (#38B4 = 1) с временем 0 (#38B6), а не в начале следующего хода. Снимки — tmp/shots/bat_medrev/.
+# (#38B4 = 1) с временем 0 (#38B6), а не в начале следующего хода. Его клетку занимает боец 2 — встаёт в
+# соседней, первой свободной по направлениям 0..7 (placeUnitNearPosition; ba_stun near_free): (7,29).
+# Снимки — tmp/shots/bat_medrev/.
 # Запуск: powershell -File tools\run.ps1 -Script tests\bat_medrev.oxs -Headless
 waitmark 1 600
 poke _alien_off 1
@@ -22,6 +24,9 @@ poke 4E:38B2 0
 poke 4E:38B4 0
 poke 4E:38B8 30
 poke 4E:38C1 33
+poke 4E:38E0 7
+poke 4E:38E1 30
+poke 4E:38E2 0
 key k
 wait 60
 key k
@@ -49,4 +54,6 @@ shot tmp/shots/bat_medrev/2_up.png
 expect 4E:38C1 29
 expect 4E:38B4 1
 expect 4E:38B6 0
+expect 4E:38B0 7
+expect 4E:38B1 29
 exit 0
