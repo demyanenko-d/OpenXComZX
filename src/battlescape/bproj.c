@@ -21,6 +21,7 @@
 #include "bact.h"
 #include "bexpl.h"
 #include "bproj.h"
+#include "bmedi.h"
 
 // RuleItem::getExplosionRadius (RuleItem.cpp:541-571): радиус площадного взрыва; у оружия ближнего боя
 // взрыва нет (ExplosionBState::init :78-80), при мощности 0 — тоже (:139-142)
@@ -282,6 +283,7 @@ uint8_t bp_click(uint8_t right, uint8_t *tx, uint8_t *ty) __banked
 
 void bp_tick(void) __banked
 {
+	md_blink();                              // мигание полосы здоровья раненого (bmedi.c)
 	if (!wp_n) return;
 	int16_t ox = bn_x, oy = bn_y;
 	btn_place();

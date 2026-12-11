@@ -201,6 +201,13 @@ uint8_t hud_reserve(const rsreq_t *r, uint8_t cost) __banked
 	return 1;
 }
 
+// Полоса здоровья отдельно — мигание у раненого (BattlescapeState::blinkHealthBar; bpanel.c hb_tick)
+void hud_hpbar(uint8_t hp, uint8_t stun, uint8_t max, uint8_t add) __banked
+{
+	bar(PY + 49, hp, stun, max, (uint8_t)(ui_color_in(UI_SCR_BATTLESCAPE, UI_EL_BARHEALTH, 0) + add),
+		ui_color_in(UI_SCR_BATTLESCAPE, UI_EL_BARHEALTH, 1));
+}
+
 void hud_draw(const bhud_t *h) __banked
 {
 	uint8_t ui = UI_SCR_BATTLESCAPE;

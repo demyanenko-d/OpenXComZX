@@ -11,5 +11,6 @@ uint8_t md_open(uint8_t page, uint8_t actor, uint8_t hand, uint8_t tu, uint8_t n
 uint8_t md_get(sdef_t *s, wdef_t *w) __banked;
 void md_text(uint8_t slot, char *buf) __banked;
 uint8_t md_event(uint8_t ev, uint8_t arg) __banked;
+void md_blink(void) __banked;   // каждый такт боя: мигание полосы здоровья раненого выбранного
 
 #endif

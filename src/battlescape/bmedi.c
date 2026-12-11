@@ -39,6 +39,9 @@ static uint8_t __at(0xBEB4) md_tu;
 static uint8_t __at(0xBEB5) md_part;     // выбранная часть тела (0..5)
 static uint8_t __at(0xBEB6) md_n;        // юнитов миссии
 static uint8_t __at(0xBEB7) md_rev;      // цель уже очнулась в этом окне (_revivedTarget)
+static uint8_t __at(0xBEB8) hb_tm;       // мигание полосы здоровья (md_blink): кадр прошлого шага,
+static uint8_t __at(0xBEB9) hb_step;     //   каждый второй шаг,
+static uint8_t __at(0xBEBA) hb_col;      //   сдвиг цвета сейчас (0 — базовый)
 
 #define BODY_W 52
 #define BODY_H 58
@@ -267,4 +270,30 @@ uint8_t md_event(uint8_t ev, uint8_t arg) __banked
 	if (act(arg, &close)) for (uint8_t s = 0; s < 6; s++) ui_dirty(s);   // числа, часть, тело
 	if (close) md_close();
 	return 0;
+}
+
+// BattlescapeState::blinkHealthBar (:1449-1469; зовёт animate раз в 100 мс): каждый второй раз, если у выбранного
+// есть смертельные раны, цвет полосы здоровья — базовый + 1, 2, 3, 0 по кругу; ран нет — базовый. Зовёт bp_tick
+// (bproj.c) каждый такт боя в ход игрока
+extern uint8_t sel, pf_page;
+extern volatile uint16_t frames;
+
+void md_blink(void) __banked
+{
+	uint8_t t = (uint8_t)frames, i = sel;
+	if ((uint8_t)(t - hb_tm) < 5) return;
+	hb_tm = t;
+	if (hb_col > 3) hb_col = 0;                // память банка при старте не обнулена
+	hb_step ^= 1;
+	if (!hb_step || i >= MAX_UNITS) return;
+	unit_t u;
+	uint8_t w[6], any = 0;
+	far_read(u_at(i), &u, sizeof u);
+	if (!u.alive) return;
+	far_read(WOUNDS_AT(pf_page, i), w, 6);
+	for (uint8_t p = 0; p < 6; p++) any |= w[p];
+	if (any) { if (++hb_col > 3) hb_col = 0; }
+	else if (!hb_col) return;
+	else hb_col = 0;
+	hud_hpbar(u.hp, u.stun, u.hp_max, hb_col);
 }

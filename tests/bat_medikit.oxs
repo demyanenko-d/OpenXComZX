@@ -14,6 +14,12 @@ waitmark 248 900
 wait 150
 poke *scr_battle$pf_page:B101 3
 poke 4E:3888 20
+# раненый выбран — полоса здоровья мигает (blinkHealthBar; bmedi.c md_blink): сдвиг цвета #EC:3EBA 1, 2, 3, 0
+# по кругу раз в 200 мс
+wait 10
+expect EC:3EBA 2
+wait 10
+expect EC:3EBA 0
 pokew _cursor_x 296
 pokew _cursor_y 170
 click L
