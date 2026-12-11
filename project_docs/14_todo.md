@@ -81,16 +81,13 @@
   (`scr_inv.c` AMMO_X/AMMO_Y). Варианты: подсветить на сетке и на земле подходящие обоймы
   (`compatibleAmmo`, `inv_ammo_fits`), пока оружие в руке курсора или под курсором; или в окошке обоймы
   показать первую подходящую обойму бледно / её название.
-- [x] **Нечитаемые надписи кнопок** (пользователь, 2026-12-11; 2026-12-11: высокой контрастности OpenXcom не было —
-  setHighContrast / applyBattlescapeTheme: фаска кнопки и рамка окна с шагом 2, текст — mul 3. Флаг экрана SF_CONTRAST
-  (ui.h): пауза боя и меню в теме боя, прерывание миссии, окно хода, Infobox, InfoboxOK, AliensCrash — gfx_bevel /
-  gfx_window / gfx_rings, текст — TX_CONTRAST. Кадры README пересняты (UFO и TFTD), остальные экраны просмотрены —
-  нечитаемого больше не видно, снимки README «Ход и пауза»): в меню паузы боя
-  (OPTIONS: LOAD GAME, ABANDON GAME, GAME OPTIONS, CANCEL) светлый текст на светло-серых кнопках почти не
-  виден — у UFO и у TFTD; «таких мест много». Разобраться (цвета кнопок и текста из interfaces.rul, палитра
-  окна поверх боя, затенение фона), сравнить с OpenXcom и починить все такие окна.
-  Ещё пример (README «Конец миссии»): окно прерывания миссии (AbortMissionState: «N Units in X-Com Craft /
-  left outside / Abort Mission?», OK / CANCEL) — у UFO текст сливается с фоном, у обеих игр кнопки не читаются.
+- [x] **Нечитаемые надписи кнопок** (пользователь, 2026-12-11, снимки README «Ход и пауза» и «Конец миссии»): в меню
+  паузы боя (OPTIONS) и окне прерывания миссии светлый текст на светло-серых кнопках почти не виден — у UFO и TFTD,
+  «таких мест много». Причина: высокой контрастности OpenXcom не было (setHighContrast / applyBattlescapeTheme:
+  фаска кнопки и рамка окна с шагом 2, текст — mul 3). Сделано 2026-12-11: флаг экрана SF_CONTRAST (ui.h) — пауза
+  боя и меню в теме боя, прерывание миссии, окно хода, Infobox, InfoboxOK, AliensCrash (gfx_bevel / gfx_window /
+  gfx_rings, текст — TX_CONTRAST). Кадры README пересняты (UFO и TFTD), остальные экраны просмотрены — нечитаемого
+  больше не видно.
 - [x] **Окна о завершении на геоскейпе** — сверено 2026-12-10 с OpenXcom: кнопки как у оригинала —
   ResearchCompleteState «OK» + «View Reports», ProductionCompleteState «OK» + «Go to base» (или «Allocate
   Manufacture»), ItemsArrivingState «OK» + «Go to base», NewPossibleResearch/Manufacture «OK» + «Allocate…»,
