@@ -1,0 +1,58 @@
+# Диагональная большая стена (Big_Wall 2 NESW, 3 NWSE — только из mcdPatches.rul, OxzConv Battle.ApplyPatch):
+# вдоль неё наискосок пройти можно, поперёк — нет (Pathfinding::isBlocked, исключение BIGWALLNESW / NWSE;
+# pathfind_s.s — цена-метка 1 / 2 в слепке клетки и проверка wdg). Отладочный бой TFTD: в (16,31) —
+# стена NWSE. Боец из (16,30) идёт в (17,31) одним шагом на юго-восток (раньше — в обход, два шага);
+# из (16,32) в (17,31) на северо-восток — поперёк стены: шаг не прямой. Путь — scr_battle$path_n,
+# направления — scr_battle$path (0 — север, по часовой). Снимки — tmp/shots/bat_diagwall/.
+# Запуск: powershell -File tools\run.ps1 -Script tests\bat_diagwall.oxs -Headless
+waitmark 1 600
+poke _alien_off 1
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _ui_request 248
+waitmark 248 900
+wait 100
+poke 4E:3880 16
+poke 4E:3881 30
+poke 4E:3882 0
+poke 4E:3883 3
+key k
+wait 60
+key k
+wait 60
+key c
+wait 100
+pokew _cursor_x 176
+pokew _cursor_y 112
+wait 10
+shot tmp/shots/bat_diagwall/00_along.png
+click L
+wait 4
+peek scr_battle$path_n
+peek scr_battle$path 4
+expect scr_battle$path 3
+wait 200
+peek 4E:3880 2
+expect 4E:3880 17
+expect 4E:3881 31
+shot tmp/shots/bat_diagwall/01_step.png
+poke 4E:3880 16
+poke 4E:3881 32
+poke 4E:3883 1
+key k
+wait 60
+key k
+wait 60
+key c
+wait 100
+pokew _cursor_x 208
+pokew _cursor_y 96
+wait 10
+shot tmp/shots/bat_diagwall/02_across.png
+click L
+wait 4
+peek scr_battle$path_n
+peek scr_battle$path 8
+expect scr_battle$path_n 7
+expect scr_battle$path 4
+exit 0

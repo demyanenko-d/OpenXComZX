@@ -188,14 +188,15 @@ wv_dir:
 	jr	2$
 4$:	ld	a, d
 	ld	(W_NZ), a
-	;; цена шага: 0 — не пройти; наискось — в полтора раза
+	;; цена шага: 0 — не пройти (1, 2 — диагональная большая стена, тоже); наискось — в полтора раза
 	ld	a, (W_NB)
 	rrca
 	rrca
 	rrca
 	rrca
 	and	a, #0x0F
-	jp	z, wv_next
+	cp	a, #3
+	jp	c, wv_next
 	ld	e, a
 	ld	a, (W_D)
 	rrca
@@ -389,7 +390,49 @@ wl_loop:
 	pop	hl
 	pop	bc
 	djnz	wl_loop
+	;; наискось мимо диагональной большой стены (Pathfinding::isBlocked с O_BIGWALL и исключением
+	;; BIGWALLNESW / NWSE): соседи по сторонам шага с ценой-меткой стены поперёк пути — не пройти
+	ld	a, (W_D)
+	rrca
+	jr	nc, wl_free
+	and	a, #3
+	ld	e, a
+	add	a, a
+	add	a, a
+	add	a, e
+	ld	e, a
+	ld	d, #0
+	ld	hl, #wdg
+	add	hl, de
+	ld	e, (hl)		; метка стены, что не пускает (в старшей тетраде)
+	inc	hl
+	ld	b, #2
+wd_loop:
+	push	bc
+	ld	a, (W_CX)
+	add	a, (hl)
+	inc	hl
+	ld	b, a
+	ld	a, (W_CY)
+	add	a, (hl)
+	inc	hl
+	ld	c, a
+	push	hl
+	ld	a, (W_CZ)
+	ld	d, a
+	call	ci
+	pop	hl
+	pop	bc
+	and	a, #0xF0
+	cp	a, e
+	jr	z, wd_blk
+	djnz	wd_loop
+wl_free:
 	xor	a, a
+	ret
+wd_blk:
+	ld	a, #1
+	or	a, a
 	ret
 wl_blk:
 	pop	hl
@@ -478,7 +521,11 @@ cpk:	xor	a, a
 	jr	nc, 5$
 	cp	a, #4
 	jr	nc, 3$
-	ld	c, #3			; 1..3: блок и диагонали — со всех сторон
+	cp	a, #2
+	jr	c, 20$			; 1 — блок
+	call	dgok			; 2, 3 — диагональ: не пройти клетку (цена-метка, dg_set) — без стен
+	jr	z, 5$
+20$:	ld	c, #3			; 1..3: блок и диагонали — со всех сторон
 	ld	d, #3
 	jr	5$
 3$:	cp	a, #9
@@ -551,7 +598,7 @@ cpk:	xor	a, a
 	ld	l, a
 	ld	a, (hl)
 	inc	a
-	ret	z			; объект не пройти
+	jr	z, dg_set		; объект не пройти
 	dec	a
 	add	a, c
 	ld	c, a
@@ -579,6 +626,43 @@ cpk:	xor	a, a
 	ld	hl, #W_V
 	or	a, (hl)
 	ld	(hl), a
+	ret
+;; Диагональная большая стена (2 NESW, 3 NWSE) в клетке, которую не пройти: цена-метка 1 / 2 вместо 0
+;; (шаг стоит от 4 — настоящая цена такой не бывает), стен со сторон нет; волна (wall) не пускает
+;; наискось мимо неё поперёк диагонали
+dg_set:	ld	h, #BW_H
+	ld	l, e
+	ld	a, (hl)
+	sub	a, #2
+	cp	a, #2
+	ret	nc
+	inc	a
+	add	a, a
+	add	a, a
+	add	a, a
+	add	a, a
+	ld	hl, #W_V
+	or	a, (hl)
+	ld	(hl), a
+	ret
+;; Z — клетка B..E дойдёт до dg_set: пол есть (часть, не No_Floor) и проходим, объект — не пройти.
+;; B, E сохраняются
+dgok:	ld	a, b
+	or	a, a
+	jr	z, dg_no
+	ld	l, a
+	ld	h, #FL_H
+	bit	0, (hl)
+	jr	nz, dg_no
+	ld	h, #TU_H
+	ld	a, (hl)
+	inc	a
+	jr	z, dg_no
+	ld	l, e
+	ld	a, (hl)
+	inc	a
+	ret
+dg_no:	or	a, #1
 	ret
 cr_mark:
 	;; стены от соседей: слева (W_EM) — западная, сверху (SMARK[x]) — северная
@@ -639,6 +723,12 @@ wdx:	.db	0, 1, 1, 1, 0, -1, -1, -1
 wdy:	.db	-1, -1, 0, 1, 1, 1, 0, -1
 ;; Стены по направлениям (pathfind.c blk, blk_ofs): начало троек направления — в байтах
 wofs:	.db	0, 3, 15, 18, 30, 33, 45, 48
+; Наискось мимо диагональной стены: метка, что не пускает (1 NESW, 2 NWSE — старшая тетрада), и два
+; соседа по сторонам шага — направления 1, 3, 5, 7
+wdg:	.db	0x20, 1, 0, 0, -1
+	.db	0x10, 1, 0, 0, 1
+	.db	0x20, 0, 1, -1, 0
+	.db	0x10, 0, -1, -1, 0
 wblk:	.db	0, 0, 2
 	.db	0, 0, 2,   1, -1, 1,   1, 0, 1,   1, 0, 2
 	.db	1, 0, 1

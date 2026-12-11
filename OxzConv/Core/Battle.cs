@@ -58,6 +58,56 @@ namespace OxzConv
 			return l;
 		}
 
+		// Правки записей MCD из mcdPatches.rul (Mod/MCDPatch.cpp load, modifyData; MapDataSet::loadData
+		// применяет их сразу после чтения файла): набор -> список записей data (MCDIndex и поля).
+		// Типы больших стен 2..9 (диагонали, стены сторонами) есть только в этих правках — в MCD
+		// оригинала Big_Wall бывает лишь 0 и 1.
+		public static Dictionary<string, List<object>> LoadPatches(OxcomData ox, string ruleFolder)
+		{
+			var d = new Dictionary<string, List<object>>(StringComparer.Ordinal);
+			string path = $"standard/{ruleFolder}/mcdPatches.rul";
+			if (!ox.Exists(path)) return d;
+			foreach (var o in Y.List(Y.Get(Y.Load(ox.ReadText(path)), "MCDPatches")) ?? new List<object>())
+			{
+				string type = Y.Str(Y.Get(o, "type"));
+				var data = Y.List(Y.Get(o, "data"));
+				if (type == null || data == null) continue;
+				if (!d.TryGetValue(type, out var l)) d[type] = l = new List<object>();
+				l.AddRange(data);
+			}
+			return d;
+		}
+
+		public static void ApplyPatch(Dictionary<string, List<object>> patches, string set, List<Mcd> parts)
+		{
+			if (patches == null || !patches.TryGetValue(set, out var l)) return;
+			foreach (var e in l)
+			{
+				int i = Y.Int(Y.Get(e, "MCDIndex"), -1);
+				if (i < 0 || i >= parts.Count) continue;
+				var r = parts[i];
+				int V(string k, int cur) => Y.Has(e, k) ? Y.Int(Y.Get(e, k)) : cur;
+				bool B(string k, bool cur) => Y.Has(e, k) ? Y.Bool(Y.Get(e, k)) : cur;
+				r.BigWall = V("bigWall", r.BigWall);
+				r.TuWalk = V("TUWalk", r.TuWalk);
+				r.TuFly = V("TUFly", r.TuFly);
+				r.DieMcd = V("deathTile", r.DieMcd);
+				r.TLevel = V("terrainHeight", r.TLevel);
+				r.Special = V("specialType", r.Special);
+				r.HeStrength = V("explosive", r.HeStrength);
+				r.Armor = V("armor", r.Armor);
+				r.Flammable = V("flammability", r.Flammable);
+				r.Fuel = V("fuel", r.Fuel);
+				r.Footstep = V("footstepSound", r.Footstep);
+				r.HeBlock = V("HEBlock", r.HeBlock);
+				r.NoFloor = B("noFloor", r.NoFloor);
+				r.StopLOS = B("stopLOS", r.StopLOS);
+				r.TileType = V("objectType", r.TileType);
+				var lofts = Y.List(Y.Get(e, "LOFTS"));
+				if (lofts != null) for (int k = 0; k < 12 && k < lofts.Count; k++) r.Loft[k] = (byte)Y.Int(lofts[k]);
+			}
+		}
+
 		public class MapBlock
 		{
 			public int Sx, Sy, Sz;
@@ -107,6 +157,7 @@ namespace OxzConv
 		readonly GameFs gfs;
 		readonly OxcomData ox;
 		readonly string ruleFolder, game;
+		Dictionary<string, List<object>> patches;   // mcdPatches.rul (LoadPatches)
 		readonly ResIds ids;
 		readonly List<string> report;
 
@@ -147,6 +198,7 @@ namespace OxzConv
 			{
 				if (!gfs.Has($"TERRAIN/{s}.MCD")) { report.Add($"  battle: no TERRAIN/{s}.MCD"); continue; }
 				var mcd = ReadMcd(gfs.Read($"TERRAIN/{s}.MCD"));
+				ApplyPatch(patches ?? (patches = LoadPatches(ox, ruleFolder)), s, mcd);
 				var pck = Formats.DecodePck(gfs.Read($"TERRAIN/{s}.PCK"), gfs.Read($"TERRAIN/{s}.TAB"), TileW, TileH);
 				int b = frames.Count;
 				foreach (var r in mcd) { r.FrameBase = b; parts.Add(r); }

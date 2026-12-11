@@ -49,5 +49,5 @@ expect 4E:3880 9
 expect 4E:3881 7
 expect 4E:3884 0
 expect 4E:3888 0
-expect 8D:3D30 79
+expect 8D:3D30 81
 exit 0

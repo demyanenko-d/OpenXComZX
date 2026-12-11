@@ -58,7 +58,7 @@ click L
 wait 50
 wait 40
 waitmark 249 600
-expect 40:3B90 79
+expect 40:3B90 81
 expect *scr_battle$pf_page:77E0 72
 click L
 wait 150

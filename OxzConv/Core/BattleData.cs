@@ -86,6 +86,7 @@ namespace OxzConv
 
 		readonly GameFs gfs;
 		readonly OxcomData ox;
+		Dictionary<string, List<object>> patches;   // mcdPatches.rul (Battle.LoadPatches)
 		readonly string ruleFolder, game;
 		readonly ResIds ids;
 		readonly List<string> report;
@@ -520,6 +521,7 @@ namespace OxzConv
 					if (!doneSets.Add(s)) continue;
 					if (!gfs.Has($"TERRAIN/{s}.MCD")) { report.Add($"  battle: no TERRAIN/{s}.MCD"); continue; }
 					var parts = Battle.ReadMcd(gfs.Read($"TERRAIN/{s}.MCD"));
+					Battle.ApplyPatch(patches ?? (patches = Battle.LoadPatches(ox, ruleFolder)), s, parts);
 					SetSize[s] = parts.Count;
 					var data = new byte[parts.Count * 42];   // за записями — ScanG частей (u16), мини-карта
 					for (int i = 0; i < parts.Count; i++)

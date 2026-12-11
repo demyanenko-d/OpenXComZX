@@ -38,7 +38,7 @@ pokew _cursor_y 152
 click L
 waitmark 249 900
 peek 8D:3D30 1
-expect 8D:3D30 52
+expect 8D:3D30 55
 key ENTER
 waitmark 249 3000
 key ENTER

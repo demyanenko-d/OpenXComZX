@@ -169,6 +169,13 @@ offset — от начала данных кадров, в словах, т.е. 
 оригинале Z идёт сверху вниз — переворачивает конвертер). Номер тайла — он
 же номер кадра в тайлсете карты: в тайлсет попадают только использованные
 записи MCD (TFTD: 65–78 тайлов на карту, тайлсет 38–49 КБ, карта 12–25 КБ).
+
+Правки записей MCD из `standard/<игра>/mcdPatches.rul` (`Mod/MCDPatch.cpp`; `MapDataSet::loadData` применяет
+их сразу после чтения файла) конвертер с 2026-12-11 накладывает так же — `Battle.LoadPatches` /
+`ApplyPatch` (Battle.cs) для `MCDSET_*` и эталонных карт: `bigWall`, `TUWalk`, `TUFly`, `deathTile`,
+`terrainHeight`, `specialType`, `explosive`, `armor`, `flammability`, `fuel`, `footstepSound`, `HEBlock`,
+`noFloor`, `stopLOS`, `objectType`, `LOFTS` (`TUSlide` не хранится). В MCD оригинала `Big_Wall` бывает
+лишь 0 и 1: диагонали и стены сторонами (2–9) — только из правок (UFO — 54, TFTD — 117 записей).
 Эталон вида (алгоритм художника, камера в центре) пишется в
 `tmp/preview/<игра>/BATMAP<i>_<террейн>.png` — с ним сверяется картинка
 движка.
