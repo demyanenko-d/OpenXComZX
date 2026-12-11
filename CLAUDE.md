@@ -70,6 +70,7 @@
   `bat_obj.oxs` (цели миссии: взрыв сносит синомиевое устройство — счёт `8D:3D63..`, окно objectivePopup
   — третий вид SCR_BRIEFING 246, строка objectiveComplete; строки разбора — `EE:3800`, по 5 байт),
   `bat_objend.oxs` (цели MUST_DESTROY снесены — бой кончается в конце хода), `bat_objfail.oxs` (провал — objectiveFailed),
+  `bat_save_sd.oxs` (то же на SD-карте: `bios off` — службы BIOS нет, слоты `OXZ/SAVES/TFTD/Snnn.SAV` на копии образа `tmp/sdtest/save.img`),
   `bat_save.oxs` (сохранение посреди боя и загрузка из паузы боя — кадр тот же, `shotsame`; блок боя — страница #09,
   куски клеток и тумана — `tmp/saves/<игра>/SLOT1nn.SAV`, 12 §3.2), `bat_iron.oxs` (Ironman в бою: пауза без
   Load/Save, автосохранение на ходе 5, «Save and abandon», загрузка из главного меню — сразу бой; Ironman — `poke 06:002D 1`),

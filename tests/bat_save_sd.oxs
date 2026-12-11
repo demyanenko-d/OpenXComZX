@@ -1,0 +1,105 @@
+# Сохранение посреди боя и загрузка на SD-карте (bios.c sd_file; 12 §3.1): то же, что bat_save.oxs, но служба BIOS
+# эмулятора выключена (bios off) — как на железе: слоты OXZ/SAVES/TFTD/Snnn.SAV на копии образа карты
+# (tmp/sdtest/save.img, tools/cardvariants.js). Без службы и без карты бой не сохранялся вовсе.
+# Запуск: node tools\cardvariants.js; powershell -File tools\run.ps1 -Script tests\bat_save_sd.oxs -Headless
+#@set ZC.SDCARD=tmp/sdtest/save.img
+
+waitmark 1 600
+bios off
+poke _alien_off 1
+poke _cursor_off 1
+poke _bat_still 1
+pokew _cursor_x 160
+pokew _cursor_y 100
+key d
+waitmark 11 300
+pokew _cursor_x 100
+pokew _cursor_y 31
+click L
+waitmark 248 900
+pokew _cursor_x 160
+pokew _cursor_y 100
+wait 150
+key d
+wait 150
+pokew _cursor_x 160
+pokew _cursor_y 88
+click R
+wait 150
+pokew _cursor_x 250
+pokew _cursor_y 150
+click L
+waitmark 249 300
+click L
+waitmark 248 300
+waitmark 249 3000
+click L
+waitmark 248 300
+wait 60
+expect scr_battle$bt_turn 2
+key k
+wait 40
+pokew _cursor_x 160
+pokew _cursor_y 150
+key c
+wait 60
+shot tmp/shots/bat_save_sd/00_before.png
+shotmark
+peek 0A:3CCE 2
+peek 4E:3880 16
+peek 4E:38B0 16
+pokew _cursor_x 224
+pokew _cursor_y 168
+click L
+waitmark 253 200
+wait 40
+shot tmp/shots/bat_save_sd/01_pause.png
+pokew _cursor_x 160
+pokew _cursor_y 83
+click L
+waitmark 4 200
+wait 40
+shot tmp/shots/bat_save_sd/02_save_list.png
+pokew _cursor_x 100
+pokew _cursor_y 45
+click L
+waitmark 107 200
+wait 20
+shot tmp/shots/bat_save_sd/03_save_name.png
+key ENTER
+waitmark 248 400
+wait 60
+shot tmp/shots/bat_save_sd/04_saved.png
+key k
+wait 40
+key LEFT 30
+wait 40
+shot tmp/shots/bat_save_sd/05_changed.png
+pokew _cursor_x 224
+pokew _cursor_y 168
+click L
+waitmark 253 200
+wait 40
+pokew _cursor_x 160
+pokew _cursor_y 61
+click L
+waitmark 3 200
+wait 40
+shot tmp/shots/bat_save_sd/06_load_list.png
+pokew _cursor_x 100
+pokew _cursor_y 45
+click L
+waitmark 248 1500
+wait 200
+pokew _cursor_x 160
+pokew _cursor_y 150
+wait 20
+shot tmp/shots/bat_save_sd/07_loaded.png
+shotsame
+expect scr_battle$bt_turn 2
+expect scr_battle$bt_side 0
+peek 0A:3CCE 2
+peek 4E:3880 16
+peek 4E:38B0 16
+echo battle save/load OK
+exit 0

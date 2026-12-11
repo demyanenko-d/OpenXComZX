@@ -36,3 +36,6 @@ function variant(name, patch) {
 const grub = (s0) => { s0[0] = 0xEB; s0[1] = 0x63; s0[2] = 0x90; s0[0x1C2] = 0x07; };
 variant('grub_mbr.img', grub);
 variant('nofat.img', (s0) => { grub(s0); s0.writeUInt32LE(1, 0x1C6); });
+// save.img — копия карты для сценариев сохранения на SD (bat_save_sd: служба BIOS выключена, игра пишет
+// слоты OXZ/SAVES на карту) — каждый раз заново: сценарий её меняет
+fs.copyFileSync(src, path.join(dir, 'save.img'));

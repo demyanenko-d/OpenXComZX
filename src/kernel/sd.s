@@ -457,8 +457,13 @@ _sd_wr::
 	ld	a, #0xFF		; CRC (не проверяется)
 	out	(SD_DAT), a
 	out	(SD_DAT), a
-	in	a, (SD_DAT)		; ответ данных: xxx0 0101 — принято
-	and	#0x1F
+	ld	b, #16			; ответ данных: xxx0 0101 — принято. Чтение порта Z-контроллера отдаёт
+wr_r:	in	a, (SD_DAT)		;   байт прошлого обмена (zc.cpp rd: конвейер на байт) — ответ приходит
+	cp	#0xFF			;   не первым чтением: ждать байт не #FF
+	jr	nz, wr_g
+	djnz	wr_r
+	jr	fail_wr
+wr_g:	and	#0x1F
 	cp	#0x05
 	jr	nz, fail_wr
 	ld	de, #0		; ждать, пока карта занята (0)

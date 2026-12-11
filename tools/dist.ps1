@@ -62,6 +62,19 @@ foreach ($g in @('TFTD', 'UFO')) {
     }
 }
 
+# Слоты сохранений (12 §3.1): файлы фиксированного размера, игра пишет их секторы на месте (src/kernel/bios.c),
+# FAT не меняется. Слоты кампании 0..9 — по 64 КБ (страницы #06–#09), куски боя 100..139 — по 32 КБ
+# (bsave.h BS_CHUNK). Уже лежащие файлы нужного размера не трогаются — в них могут быть сохранения.
+function New-Slot($p, $n) {
+    if (-not (Test-Path $p) -or (Get-Item $p).Length -ne $n) { [System.IO.File]::WriteAllBytes($p, (New-Object byte[] $n)) }
+}
+foreach ($g in @('TFTD', 'UFO')) {
+    $sv = Join-Path $dist "OXZ\SAVES\$g"
+    New-Item -ItemType Directory -Force $sv | Out-Null
+    for ($s = 0; $s -lt 10; $s++) { New-Slot (Join-Path $sv ('S{0:D3}.SAV' -f $s)) 65536 }
+    for ($s = 100; $s -lt 140; $s++) { New-Slot (Join-Path $sv ('S{0:D3}.SAV' -f $s)) 32768 }
+}
+
 # Загрузчик WC: без demo (44 МБ чужих демок) и без soft (текстовый процессор в SCL) — карте не нужны
 foreach ($n in @('boot.$C', 'Help.txt')) { Copy-Item (Join-Path $wc $n) $dist -Force }
 Copy-Item (Join-Path $wc 'WC') $dist -Recurse -Force
