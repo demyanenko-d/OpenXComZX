@@ -155,8 +155,10 @@ static uint8_t load_terrain(uint16_t idx, int16_t *script)
 
 static uint8_t in_group(uint8_t i, uint8_t g) { return (G.blk[i].groups & ((uint16_t)1 << (g & 15))) != 0; }
 
-// Блок по группам/списку команды: как MapScript::getNextBlock — из блоков нужной группы
-// случайный, с учётом maxUses и того, что блок должен влезть в свободное место.
+// Блок по группам/списку команды: как MapScript::getNextBlock (MapScript.cpp:363-375) — явные номера blocks берутся
+// без проверки размера (у T'leth P2/P3 блоки 20x20 при size по умолчанию 1 — раньше отсеивались все, и поле
+// добиралось случайными: склепа с целями не было), иначе случайный из группы ровно size (у getRandomMapBlock
+// :131-152 — не больше: смена расхода ГСЧ перекроила бы карты всех сценариев боя), с учётом maxUses.
 static int16_t pick_block(uint8_t group, const uint8_t *blocks, uint8_t nblocks,
 			  const uint8_t *maxuses, uint8_t size)
 {
@@ -166,7 +168,6 @@ static int16_t pick_block(uint8_t group, const uint8_t *blocks, uint8_t nblocks,
 			uint8_t b = blocks[i];
 			if (b >= G.nblk) continue;
 			if (maxuses && maxuses[i] && G.uses[b] >= maxuses[i]) continue;
-			if (size && G.blk[b].w != size * MOD_W) continue;
 			cand[n++] = b;
 		}
 	} else {
@@ -181,11 +182,11 @@ static int16_t pick_block(uint8_t group, const uint8_t *blocks, uint8_t nblocks,
 }
 
 // Свободно ли место под блок size x size модулей в (mx, my)
-static uint8_t area_free(uint8_t x, uint8_t y, uint8_t size)
+static uint8_t area_free(uint8_t x, uint8_t y, uint8_t sw, uint8_t sl)
 {
-	if (x + size > G.mx || y + size > G.my) return 0;
-	for (uint8_t j = 0; j < size; j++)
-		for (uint8_t i = 0; i < size; i++)
+	if (x + sw > G.mx || y + sl > G.my) return 0;
+	for (uint8_t j = 0; j < sl; j++)
+		for (uint8_t i = 0; i < sw; i++)
 			if (G.grid[(y + j) * MAX_MOD + x + i]) return 0;
 	return 1;
 }
@@ -214,8 +215,26 @@ static void put_block(uint8_t x, uint8_t y, uint8_t b)
 // что блок в два модуля вставал в один свободный и затирал соседа — в том числе корабль.
 static uint8_t place_block(int16_t b, const int16_t *rects, uint8_t nrects);
 
-// Место под блок: в пределах прямоугольников команды (в модулях) или по всей карте
-static uint8_t find_place(const int16_t *rects, uint8_t nrects, uint8_t size, uint8_t *ox, uint8_t *oy)
+// Место под блок sw x sl модулей: блок целиком в одном из прямоугольников команды (BattlescapeGenerator::
+// selectPosition) и модули свободны. Случайные пробы — как раньше (расход ГСЧ тот же там, где проба и прежде
+// годилась), затем подряд в прямоугольниках, и только без них — по полю. Раньше проба могла вылезти за
+// прямоугольник, а после неудач годилось любое место поля: T'leth P2/P3 (прямоугольники ровно по блокам
+// 20x20) собирался со сдвигом и без половины блоков
+static uint8_t fits(uint8_t x, uint8_t y, uint8_t sw, uint8_t sl, const int16_t *rects, uint8_t nrects)
+{
+	// занятость — квадратом по большей стороне (так было; настоящий sw x sl, как у selectPosition, меняет раскладку
+	// отладочной карты всех тестов боя — 14_todo); прямоугольник команды — настоящим размером
+	uint8_t sq = sw > sl ? sw : sl;
+	if (!area_free(x, y, sq, sq)) return 0;
+	if (!nrects) return 1;
+	for (; nrects; nrects--, rects += 4) {
+		uint8_t rx = (uint8_t)rects[0], ry = (uint8_t)rects[1];
+		if (x >= rx && y >= ry && x + sw <= rx + (uint8_t)rects[2] && y + sl <= ry + (uint8_t)rects[3]) return 1;
+	}
+	return 0;
+}
+
+static uint8_t find_place(const int16_t *rects, uint8_t nrects, uint8_t sw, uint8_t sl, uint8_t *ox, uint8_t *oy)
 {
 	uint8_t tries = 64;
 	while (tries--) {
@@ -231,12 +250,12 @@ static uint8_t find_place(const int16_t *rects, uint8_t nrects, uint8_t size, ui
 			x = rng_next() % G.mx;
 			y = rng_next() % G.my;
 		}
-		if (area_free(x, y, size)) { *ox = x; *oy = y; return 1; }
+		if (fits(x, y, sw, sl, rects, nrects)) { *ox = x; *oy = y; return 1; }
 	}
-	// случайно не нашли — пройти подряд
+	// случайно не нашли — подряд (с прямоугольниками — только внутри них)
 	for (uint8_t y = 0; y < G.my; y++)
 		for (uint8_t x = 0; x < G.mx; x++)
-			if (area_free(x, y, size)) { *ox = x; *oy = y; return 1; }
+			if (fits(x, y, sw, sl, rects, nrects)) { *ox = x; *oy = y; return 1; }
 	return 0;
 }
 
@@ -330,7 +349,7 @@ static uint8_t place_block(int16_t b, const int16_t *rects, uint8_t nrects)
 	if (!sw) sw = 1;
 	if (!sl) sl = 1;
 	uint8_t x, y;
-	if (!find_place(rects, nrects, sw > sl ? sw : sl, &x, &y)) return 0;
+	if (!find_place(rects, nrects, sw, sl, &x, &y)) return 0;
 	put_block(x, y, (uint8_t)b);
 	return 1;
 }
@@ -380,7 +399,7 @@ static uint8_t place_extra(uint16_t terr, const int16_t *rects, uint8_t nrects, 
 	if (!sw) sw = 1;
 	if (!sl) sl = 1;
 	uint8_t x, y;
-	if (!find_place(rects, nrects, sw > sl ? sw : sl, &x, &y)) return 0;
+	if (!find_place(rects, nrects, sw, sl, &x, &y)) return 0;
 	// Земля под кораблём и НЛО: оригинал кладёт в занятые модули блоки группы 1 (посадочная
 	// площадка), а карту корабля — поверх (addCraft, :2609-2640 и :2119-2126). Без этого
 	// вокруг корпуса оставалась дыра — пустые клетки карты.
@@ -844,7 +863,7 @@ uint8_t mapgen_run(uint16_t terrain, uint8_t mods, uint8_t levels) __banked
 			uint8_t sw = G.blk[b].w / MOD_W, sl = G.blk[b].l / MOD_W;
 			if (!sw) sw = 1;
 			if (!sl) sl = 1;
-			if (!area_free(x, y, sw > sl ? sw : sl)) continue;
+			if (!area_free(x, y, sw > sl ? sw : sl, sw > sl ? sw : sl)) continue;
 			put_block(x, y, (uint8_t)b);
 		}
 
