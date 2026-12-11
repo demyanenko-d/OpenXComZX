@@ -1,0 +1,26 @@
+# Выбранный в инвентаре — выбранный в бою (InventoryState::btnNextClick -> BattlescapeState::selectNextPlayerUnit;
+# scr_inv.c EVT_CLOSE): в бою инвентарь (клавиша I, SCR_INVENTORY 198), «следующий боец» (297, 1), OK — в бою выбран
+# боец 1 (_sel), камера на нём. Перед боем (bt_intro) выбор не трогается.
+# Запуск: powershell -File tools\run.ps1 -Script tests\bat_isel.oxs -Headless
+waitmark 1 600
+poke _alien_off 1
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _ui_request 248
+waitmark 248 900
+wait 150
+expect _sel 0
+key i
+waitmark 198 300
+wait 30
+pokew _cursor_x 305
+pokew _cursor_y 10
+click L
+wait 30
+pokew _cursor_x 250
+pokew _cursor_y 10
+click L
+waitmark 248 300
+wait 60
+expect _sel 1
+exit 0

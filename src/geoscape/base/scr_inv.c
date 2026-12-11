@@ -1072,10 +1072,8 @@ uint8_t inv_scr_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 		break;
 	}
 	case EVT_CLOSE:                              // бой: руки на спрайтах, кадры пуль и пол — заново
-		if (bm) {
-			bi_hands(bm_page, bm_n);         // руки всех юнитов: слоты кадров сквозные (bitems.c)
-			fx_build(bm_page, bm_n);
-			bv_sync(bm_n);
+		if (bm) {                            // руки, кадры пуль, пол, вид и выбранный — scr_inv2.c (банк 27 полон)
+			inv_close_bat(bm_page, bm_n, bm_tu ? bm_u : 0xFF);
 			bm = 0;
 		}
 		break;

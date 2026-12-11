@@ -20,6 +20,8 @@
 #include "../../battlescape/units.h"
 #include "../../battlescape/bitems.h"
 #include "scr_inv2.h"
+#include "../../battlescape/bfx.h"
+#include "../../battlescape/bview.h"
 
 // Кадр 6 SCANG.DAT 4x4 — значок взведённой гранаты (Inventory.cpp:1034). SCANG — сырой блоб в MCD.PAK
 // (кадры по 16 байт), копия кадра — при запуске (inv_boot).
@@ -213,4 +215,21 @@ void inv_cargo_add(uint8_t item) __banked
 			ST->cargo[cr->cargo].it[i].qty = 1;
 			return;
 		}
+}
+
+// Инвентарь в бою закрыт: руки всех юнитов (слоты кадров сквозные — bitems.c), кадры пуль и пол, вид;
+// unit — юнит инвентаря (#FF — перед боем): сменили бойца — он выбран, камера на нём (btnNextClick ->
+// BattlescapeState::selectNextPlayerUnit; без смены камера стоит)
+extern uint8_t sel;                      // выбранный в бою (scr_battle.c, Win1)
+void inv_close_bat(uint8_t page, uint8_t n, uint8_t unit) __banked
+{
+	bi_hands(page, n);
+	fx_build(page, n);
+	bv_sync(n);
+	uint8_t s = sel;                     // копия (SDCC 4.5)
+	if (unit == 0xFF || unit == s) return;
+	uint8_t xy[2];
+	far_read(UNITS_FAR + (uint16_t)unit * sizeof(unit_t), xy, 2);
+	sel = unit;
+	bv_center(xy[0], xy[1]);
 }

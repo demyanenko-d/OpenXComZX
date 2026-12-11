@@ -16,4 +16,6 @@ uint16_t inv_ammo_first(uint16_t weapon) __banked;   // первая обойм�
 uint16_t inv_clip(uint16_t item) __banked;       // патронов в обойме (999 — бесконечно)
 void inv_cargo_add(uint8_t item) __banked;       // в груз корабля ctx.craft
 
+void inv_close_bat(uint8_t page, uint8_t n, uint8_t unit) __banked;   // инвентарь в бою закрыт (unit #FF — перед боем)
+
 #endif
