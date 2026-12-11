@@ -23,39 +23,18 @@ static uint8_t __at(0xBFF0) depth;     // SavedBattleGame::getDepth: 0 — су�
 static uint8_t __at(0xBFF1) pref;      // канал по панораме (sfx_at), #FF — любой
 extern int16_t cam_x;                  // камера боя (bview.c, Win1)
 
-// Запрет прерываний на время правки каналов. Не критическая секция SDCC: та берёт прежнее состояние из P/V
-// после ld a,i, а у Z80 (NMOS; Unreal это повторяет — op_ed.cpp) прерывание, принятое прямо на ld a,i, даёт
-// P/V = 0, и прерывания остаются выключенными навсегда — бой зависал в ожидании кадра (HALT при DI,
-// 2026-12-11, bat_civ). Обход: P/V = 0 — прочитать ещё раз (прерывание только что обслужено, следующее не
-// совпадёт). crit_in: A = 1, если были включены; crit_out(A): включить, если были
-static uint8_t crit_in(void) __naked
-{
-	__asm
-	ld	a, i
-	jp	pe, 1$
-	ld	a, i
-1$:	di
-	ld	a, #0
-	ret	po
-	inc	a
-	ret
-	__endasm;
-}
-
-static void crit_out(uint8_t on) __naked
-{
-	(void)on;
-	__asm
-	or	a, a
-	ret	z
-	ei
-	ret
-	__endasm;
-}
+// Запрет прерываний на время правки каналов — просто di / ei: звук зовут только из основного потока при
+// включённых прерываниях (boot.c — после ei). Не критическая секция SDCC и не чтение IFF через ld a,i: у Z80
+// (NMOS; Unreal повторяет — op_ed.cpp) прерывание, принятое прямо на ld a,i, даёт P/V = 0, и прерывания
+// оставались выключенными навсегда — бой зависал в ожидании кадра (HALT при DI, 2026-12-11, bat_civ). Повторное
+// чтение не спасает: в бою прерывания идут подряд (кадр, строка сплита панели, DMA) — второе ловится на втором
+// ld a,i (bat_objend)
+#define CRIT_IN()  __asm__("di")
+#define CRIT_OUT() __asm__("ei")
 
 static void quiet(void)
 {
-	uint8_t ie = crit_in();
+	CRIT_IN();
 	{
 		sfx_act = 0;
 		AY_ADDR = sfx_sel;
@@ -65,7 +44,7 @@ static void quiet(void)
 			AY_DATA = 0;
 		}
 	}
-	crit_out(ie);
+	CRIT_OUT();
 }
 
 void sfx_init(void) __banked
@@ -122,13 +101,13 @@ void sfx_play(uint8_t set, int16_t id) __banked
 		uint16_t at = 0xC000 | FAR_OFFS(d);
 		uint8_t pg = FAR_PAGE(d);
 		{
-			uint8_t ie = crit_in();
+			CRIT_IN();
 			sfx_ch[k * 4] = (uint8_t)at;
 			sfx_ch[k * 4 + 1] = (uint8_t)(at >> 8);
 			sfx_ch[k * 4 + 2] = n;
 			sfx_ch[k * 4 + 3] = pg;
 			sfx_act |= (uint8_t)(1 << k);
-			crit_out(ie);
+			CRIT_OUT();
 		}
 	}
 }
