@@ -72,6 +72,8 @@ typedef struct {
 #define SF_POPUP  0x01  // рисуется поверх предыдущего (иначе стек под ним не виден)
 #define SF_ALTPAL 0x02  // блок BACKPALS из color2 элемента palette (alterPal)
 #define SF_RAWPAL 0x04  // палитра — ресурс palui без BACKPALS (статьи Уфопедии)
+#define SF_CONTRAST 0x08 // высокая контрастность (setHighContrast; окна боя, applyBattlescapeTheme): фаска и рамка
+                         //   с шагом 2, текст — TX_CONTRAST
 
 // Явные цвета виджетов (статьи Уфопедии задают цвета числами): элемент EL_RAW + i
 // берёт color/color2 из ui_raw[i] (заполняет экран в *_get).

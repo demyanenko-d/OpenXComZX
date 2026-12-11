@@ -173,7 +173,8 @@ static void draw_text(int16_t x, int16_t y, int16_t w, int16_t h, uint8_t font, 
 {
 	tbox_t b;
 	b.x = x; b.y = y; b.w = w; b.h = h;
-	b.font = font; b.color = col; b.color2 = col2; b.flags = flags;
+	b.font = font; b.color = col; b.color2 = col2;
+	b.flags = flags | ((S.flags & SF_CONTRAST) << 2);   // Text::setHighContrast: SF_CONTRAST 0x08 -> TX_CONTRAST 0x20
 	text_draw(&b, buf);
 }
 
@@ -182,17 +183,21 @@ static uint8_t inv_mid;                      // цвет середины наж
 static void draw_window(const wdef_t *w)
 {
 	inv_mid = 0;
-	gfx_window(w->x, w->y, w->w, w->h, col, S.bg, w->flags & WF_THIN);
+	gfx_window(w->x, w->y, w->w, w->h, col, S.bg, (w->flags & WF_THIN) | ((S.flags & SF_CONTRAST) >> 2));   // бит 2 — контраст
 }
 
 // TextButton::draw: фаска и текст; нажатая — инверсия вокруг c+3 (геоскейп — c+2).
 static void draw_button(const wdef_t *w, uint8_t press)
 {
 	int16_t x = w->x, y = w->y;
-	uint8_t c = col, geo = w->flags & WF_GEO, big = w->flags & WF_BIG;
+	uint8_t c = col, geo = w->flags & WF_GEO, big = w->flags & WF_BIG, con = (S.flags & SF_CONTRAST) >> 2;   // 2 — контраст
 	if (press > 1) { col = c = press; inv_mid = press + 4; }     // ToggleTextButton::setInvertColor (EVT_QUERY — цвет)
-	else inv_mid = press ? (uint8_t)(c + (geo ? 2 : 3)) : 0;
-	gfx_bevel(x, y, w->w, w->h, c, geo, inv_mid);
+	else if (press) {                           // при контрасте — шаг 2 (TextButton.cpp:261-270)
+		uint8_t d = geo ? 2 : 3;
+		if (con) d <<= 1;
+		inv_mid = c + d;
+	} else inv_mid = 0;
+	gfx_bevel(x, y, w->w, w->h, c, (geo ? 1 : 0) | con, inv_mid);
 	if (w->type == W_COMBO) {                    // ComboBox::drawArrow: 11x8 в (w-14, 4)
 		int16_t ax = x + w->w - 14 + 1, ay = y + 4 + 2;
 		for (uint8_t k = 0; k < 5; k++) {
@@ -316,7 +321,7 @@ static void draw_widget(uint8_t i)
 	case W_WINDOW: draw_window(w); break;
 	case W_FRAME:
 		gfx_fill(w->x + 5, w->y + 5, w->w - 10, w->h - 10, col2);
-		gfx_rings(w->x, w->y, w->w, w->h, col);
+		gfx_rings(w->x, w->y, w->w, w->h, col, 1 + ((S.flags & SF_CONTRAST) >> 3));
 		break;
 	case W_FILL: gfx_fill(w->x, w->y, w->w, w->h, w->el == 0xFF ? w->arg : col); break;
 	case W_IMAGE: draw_image(w, w->x, w->y, w->w, w->h); break;

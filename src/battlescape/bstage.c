@@ -139,7 +139,7 @@ static const wdef_t w_abort3[] = {
 	BTN(184, 110, 120, 16, UI_EL_MESSAGEWINDOWBUTTONS, STR_CANCEL_UC, A_POP, 0, ESC),
 	TXT(16, 40, 304, 17, UI_EL_MESSAGEWINDOWS, DYN(2), BIG),
 };
-static const scr_t tab_abort = SCR(SCR_ABORT, UI_SCR_BATTLESCAPE, RES_PAL_BATTLESCAPE, RES_TAC00_SCR, SF_POPUP | SF_RAWPAL, w_abort3);
+static const scr_t tab_abort = SCR(SCR_ABORT, UI_SCR_BATTLESCAPE, RES_PAL_BATTLESCAPE, RES_TAC00_SCR, SF_POPUP | SF_RAWPAL | SF_CONTRAST, w_abort3);
 
 // BattlescapeMessage «Hidden Movement» (Map.cpp:96-101): окно на месте карты (320x144) на фоне
 // TAC00.SCR, крупно по центру в y 64 — цвета messageWindowBorder / messageWindows
@@ -179,7 +179,7 @@ static const wdef_t w_crash[] = {
 	TXT(37, 50, 246, 80, UI_EL_MESSAGEWINDOWS, STR_ALL_ALIENS_KILLED_IN_CRASH, TC | TM | TW | BIG),
 	HOT(0, 0, 0, 0, A_CUSTOM, 1, ESC),
 };
-static const scr_t tab_crash = SCR(SCR_BRIEFING, UI_SCR_BATTLESCAPE, RES_PAL_BATTLESCAPE, RES_TAC00_SCR, SF_POPUP | SF_RAWPAL, w_crash);
+static const scr_t tab_crash = SCR(SCR_BRIEFING, UI_SCR_BATTLESCAPE, RES_PAL_BATTLESCAPE, RES_TAC00_SCR, SF_POPUP | SF_RAWPAL | SF_CONTRAST, w_crash);
 // InfoboxOKState (InfoboxOKState.cpp:38-74): рамка 261x89 в (30, 48) толщиной 3 с контрастом, OK 120x18
 // в (100, 112), крупный текст 255x61 в (33, 51) по центру с переносом; цвета — infoBoxOK(Button)
 // интерфейса battlescape; OK и Esc — закрыть. Текст — objectivePopup развёртывания (missionComplete)
@@ -189,7 +189,7 @@ static const wdef_t w_infok[] = {
 	TXT(33, 51, 255, 61, UI_EL_INFOBOXOK, DYN(0), TC | TM | TW | BIG),
 	HOT(0, 0, 0, 0, A_CUSTOM, 1, ESC),
 };
-static const scr_t tab_infok = SCR(SCR_BRIEFING, UI_SCR_BATTLESCAPE, RES_PAL_BATTLESCAPE, 0, SF_POPUP | SF_RAWPAL, w_infok);
+static const scr_t tab_infok = SCR(SCR_BRIEFING, UI_SCR_BATTLESCAPE, RES_PAL_BATTLESCAPE, 0, SF_POPUP | SF_RAWPAL | SF_CONTRAST, w_infok);
 static uint8_t st_bstage;                    // 1 — брифинг следующей фазы поверх боя, 2 — AliensCrashState,
                                              // 3 — окно целей миссии (InfoboxOKState)
                                              // 4 — окно о бойце (без сознания / умер от ран, ui_msg)

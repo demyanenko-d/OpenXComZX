@@ -350,12 +350,12 @@ static void ring(int16_t x, int16_t y, int16_t w, int16_t h, uint8_t c)
 }
 
 // Рамка окна (Window::draw, толщина 5): кольца c+3, c+2, c+1, c+2, c+3 (вынесено из ui.c — банк 1 полон)
-void gfx_rings(int16_t x, int16_t y, int16_t w, int16_t h, uint8_t c) __banked
+void gfx_rings(int16_t x, int16_t y, int16_t w, int16_t h, uint8_t c, uint8_t mul) __banked
 {
-	uint8_t k = c + 3;
+	uint8_t k = c + 3 * mul;                  // Window::draw: при контрасте шаг 2 (Window.cpp:189-240)
 	for (uint8_t i = 0; i < 5; i++) {
 		ring(x, y, w, h, k);
-		k = i < 2 ? k - 1 : k + 1;
+		k = i < 2 ? k - mul : k + mul;
 		x++; y++; w -= 2; h -= 2;
 	}
 }
@@ -399,24 +399,26 @@ void gfx_popup(int16_t x, int16_t y, int16_t w, int16_t h, uint8_t c, uint16_t b
 }
 
 // Фаска TextButton и тонкой рамки Window::setThinBorder (ui.c, банк 1 переполнен): заливки
-// c+1, c+5, c+2, c+4, c+3; inv — цвет середины для нажатой кнопки (0 — без инверсии).
+// c+1, c+5, c+2, c+4, c+3 (при контрасте — бит 2 в geo — шаг 2: TextButton.cpp:204-253); inv — цвет середины
+// для нажатой кнопки (0 — без инверсии).
 static uint8_t gb_inv;
 static uint8_t iv(uint8_t v) { return gb_inv ? (uint8_t)(2 * gb_inv - v) : v; }
 
 void gfx_bevel(int16_t x, int16_t y, int16_t w, int16_t h, uint8_t c, uint8_t geo, uint8_t inv) __banked
 {
 	int16_t sx = 0, sy = 0;
-	uint8_t k = c + 1;
+	uint8_t m = (geo & 2) ? 2 : 1, k = c + m;
+	geo &= 1;
 	gb_inv = inv;
 	for (uint8_t i = 0; i < 5; i++) {
 		gfx_fill(x + sx, y + sy, w, h, iv(k));
 		if (!(i & 1)) { sx++; sy++; }
 		w--; h--;
 		switch (i) {
-		case 0: k = c + 5; gfx_pset(x + w, y, iv(k)); break;
-		case 1: k = c + 2; break;
-		case 2: k = c + 4; gfx_pset(x + w + 1, y + 1, iv(k)); break;
-		case 3: k = c + 3; break;
+		case 0: k = c + 5 * m; gfx_pset(x + w, y, iv(k)); break;
+		case 1: k = c + 2 * m; break;
+		case 2: k = c + 4 * m; gfx_pset(x + w + 1, y + 1, iv(k)); break;
+		case 3: k = c + 3 * m; break;
 		default:
 			if (geo) { gfx_pset(x, y, iv(c)); gfx_pset(x + 1, y + 1, iv(c)); }
 		}
@@ -466,13 +468,14 @@ void gfx_window(int16_t x, int16_t y, int16_t w, int16_t h, uint8_t c, uint16_t 
 {
 	// Фон мог не прочитаться (нет карты, вытеснен слот): тогда заливаем цветом, иначе
 	// внутри окна остаётся прошлая картинка и понять это по экрану нельзя.
-	if (thin) {
-		gfx_bevel(x, y, w, h, c, 0, 0);
-		if (!bg || !gfx_bg(bg, x + 3, y + 3, w - 5, h - 5)) gfx_fill(x + 3, y + 3, w - 5, h - 5, c + 3);
+	uint8_t m = (thin & 2) ? 2 : 1;            // бит 2 — высокая контрастность (Window::setHighContrast)
+	if (thin & 1) {
+		gfx_bevel(x, y, w, h, c, thin & 2, 0);
+		if (!bg || !gfx_bg(bg, x + 3, y + 3, w - 5, h - 5)) gfx_fill(x + 3, y + 3, w - 5, h - 5, c + 3 * m);
 		return;
 	}
-	if (!bg || !gfx_bg(bg, x + 5, y + 5, w - 10, h - 10)) gfx_fill(x + 4, y + 4, w - 8, h - 8, c + 3);
-	gfx_rings(x, y, w, h, c);
+	if (!bg || !gfx_bg(bg, x + 5, y + 5, w - 10, h - 10)) gfx_fill(x + 4, y + 4, w - 8, h - 8, c + 3 * m);
+	gfx_rings(x, y, w, h, c, m);
 }
 
 // Подсветка строки списка под курсором (TextList::mouseOver): цвета точек сдвигаются в своей

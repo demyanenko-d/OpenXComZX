@@ -306,7 +306,7 @@ static const wdef_t w_bpause[] = {
 	BTN(70, 150, 180, 18, UI_EL_BATTLESCAPETHEME, STR_CANCEL_UC, A_POP, 0, ESC),
 	TXT(57, 32, 206, 17, UI_EL_BATTLESCAPETHEME, STR_OPTIONS_UC, BIG | TC),
 };
-static const scr_t tab_pause = SCR(SCR_BATTLE_PAUSE, UI_SCR_MAINMENU, RES_PAL_BATTLESCAPE, RES_TAC00_SCR, SF_POPUP | SF_RAWPAL, w_bpause);
+static const scr_t tab_pause = SCR(SCR_BATTLE_PAUSE, UI_SCR_MAINMENU, RES_PAL_BATTLESCAPE, RES_TAC00_SCR, SF_POPUP | SF_RAWPAL | SF_CONTRAST, w_bpause);
 
 uint8_t bs_pause_get(sdef_t *s, wdef_t *w) __banked
 {

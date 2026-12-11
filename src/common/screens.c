@@ -55,7 +55,7 @@ static void bat_theme(uint8_t id, sdef_t *s, wdef_t *w)
 	s->ui = UI_SCR_MAINMENU;
 	s->palui = RES_PAL_BATTLESCAPE;
 	s->bg = RES_TAC00_SCR;
-	s->flags = (s->flags & SF_POPUP) | SF_RAWPAL;
+	s->flags = (s->flags & SF_POPUP) | SF_RAWPAL | SF_CONTRAST;
 	for (uint8_t i = 0; i < s->n; i++) {
 		if (w[i].el != 0xFF) w[i].el = UI_EL_BATTLESCAPETHEME;
 		if (id == SCR_ABANDON) w[i].x += 32;   // AbandonGameState.cpp:46-54: в бою x = 52
