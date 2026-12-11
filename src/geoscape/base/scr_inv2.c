@@ -139,7 +139,7 @@ void inv_warn_draw(uint16_t str) __banked
 	char s[48];
 	gfx_fill(48, 176, 224, 24, ui_color_in(UI_SCR_BATTLESCAPE, UI_EL_WARNING, 1));
 	str_copy(str, s, sizeof s);
-	b.x = 48; b.y = 176 + 8; b.w = 224; b.h = 9; b.font = FNT_SMALL; b.flags = TX_CENTER;
+	b.x = 48; b.y = 176 + 8; b.w = 224; b.h = 9; b.font = FNT_SMALL; b.flags = TX_CENTER | TX_CONTRAST;   // WarningMessage.cpp:38
 	b.color = b.color2 = ui_color_in(UI_SCR_BATTLESCAPE, UI_EL_WARNING, 0);
 	uint8_t old3 = pg_win3();
 	text_draw(&b, s);

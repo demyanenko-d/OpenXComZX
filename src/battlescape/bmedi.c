@@ -72,8 +72,8 @@ static const wdef_t w_tftd[] = {
 	TXT(145, 116, 14, 9, UI_EL_NUMWOUNDS, DYN(1), 0),
 	HOT(292, 46, 28, 86, A_CUSTOM, 4, ESC),
 };
-static const scr_t tab_ufo = SCR(SCR_MEDIKIT, UI_SCR_MEDIKIT, RES_PAL_BATTLESCAPE, RES_MEDIBORD_PCK, SF_RAWPAL, w_ufo);
-static const scr_t tab_tftd = SCR(SCR_MEDIKIT, UI_SCR_MEDIKIT, RES_PAL_BATTLESCAPE, RES_MEDIBORD_PCK, SF_RAWPAL, w_tftd);
+static const scr_t tab_ufo = SCR(SCR_MEDIKIT, UI_SCR_MEDIKIT, RES_PAL_BATTLESCAPE, RES_MEDIBORD_PCK, SF_RAWPAL | SF_CONTRAST, w_ufo);   // тексты — setHighContrast (MedikitState.cpp:72, 94, 175)
+static const scr_t tab_tftd = SCR(SCR_MEDIKIT, UI_SCR_MEDIKIT, RES_PAL_BATTLESCAPE, RES_MEDIBORD_PCK, SF_RAWPAL | SF_CONTRAST, w_tftd);
 static const uint16_t part_str[6] = { STR_HEAD, STR_TORSO, STR_RIGHT_ARM, STR_LEFT_ARM, STR_RIGHT_LEG, STR_LEFT_LEG };
 
 static far_t u_at(uint8_t i) { return UNITS_FAR + (uint16_t)i * sizeof(unit_t); }

@@ -151,7 +151,7 @@ static const wdef_t w_inv[] = {
 };
 
 static const scr_t tab[] = {
-	SCR(SCR_INVENTORY, UI_SCR_INVENTORY, RES_PAL_BATTLESCAPE, RES_TAC01_SCR, SF_RAWPAL, w_inv),
+	SCR(SCR_INVENTORY, UI_SCR_INVENTORY, RES_PAL_BATTLESCAPE, RES_TAC01_SCR, SF_RAWPAL | SF_CONTRAST, w_inv),   // тексты — setHighContrast (InventoryState.cpp:142-159)
 };
 
 static uint8_t item_big(uint16_t item, int16_t *w, int16_t *h)

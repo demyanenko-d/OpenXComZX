@@ -86,7 +86,8 @@
   «таких мест много». Причина: высокой контрастности OpenXcom не было (setHighContrast / applyBattlescapeTheme:
   фаска кнопки и рамка окна с шагом 2, текст — mul 3). Сделано 2026-12-11: флаг экрана SF_CONTRAST (ui.h) — пауза
   боя и меню в теме боя, прерывание миссии, окно хода, Infobox, InfoboxOK, AliensCrash (gfx_bevel / gfx_window /
-  gfx_rings, текст — TX_CONTRAST). Кадры README пересняты (UFO и TFTD), остальные экраны просмотрены — нечитаемого
+  gfx_rings, текст — TX_CONTRAST); инвентарь и аптечка — тоже (InventoryState, MedikitState: все тексты), плашка
+  предупреждения инвентаря (WarningMessage). Кадры README пересняты (UFO и TFTD), остальные экраны просмотрены — нечитаемого
   больше не видно.
 - [x] **Окна о завершении на геоскейпе** — сверено 2026-12-10 с OpenXcom: кнопки как у оригинала —
   ResearchCompleteState «OK» + «View Reports», ProductionCompleteState «OK» + «Go to base» (или «Allocate
