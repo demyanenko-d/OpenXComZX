@@ -222,7 +222,9 @@ namespace OxzConv
 					string ct = Y.Str(Y.Get(c, "type"));
 					if (ct == null || !cmdName.ContainsKey(ct)) { report.Add($"  battle: script {sc.Name}: unknown command {ct}"); continue; }
 					var cm = new Command { Type = cmdName[ct] };
-					cm.Size = Y.Int(Y.Get(c, "size"), 1);
+					// size: число или пара [x, y] (MapScript::load: _sizeX, _sizeY) — у пары x | y << 8 (y = 0 — как x)
+					var szl = Y.List(Y.Get(c, "size"));
+					cm.Size = szl != null && szl.Count == 2 ? (Y.Int(szl[0], 1) | Y.Int(szl[1], 1) << 8) : Y.Int(Y.Get(c, "size"), 1);
 					string dir = Y.Str(Y.Get(c, "direction"));
 					if (dir != null && dirName.ContainsKey(dir)) cm.Direction = dirName[dir];
 					cm.Chances = Y.Int(Y.Get(c, "executionChances"), 100);

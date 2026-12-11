@@ -105,7 +105,8 @@ typedef struct {
 } gen_t;
 
 static gen_t __at(0xBC00) G;           // до конца страницы: код банка — до #BBFF
-_Static_assert(sizeof(gen_t) <= 0x400, "gen_t");
+_Static_assert(sizeof(gen_t) <= 0x3FF, "gen_t");
+static uint8_t __at(0xBFFF) g_psy;      // длина блока команды в модулях (size: [x, y] — y), 0 — любая (pick_block)
 // Память банка при старте не обнуляется, поэтому «есть ли что освобождать» держим
 // отдельным признаком в Win1 (_DATA обнуляется): иначе первый же mapgen_free отдавал
 // в пул мусорные номера страниц и рушил его (ревизия 2026-09-29).
@@ -174,6 +175,7 @@ static int16_t pick_block(uint8_t group, const uint8_t *blocks, uint8_t nblocks,
 		for (uint8_t i = 0; i < G.nblk && n < MAX_BLOCKS; i++) {
 			if (!in_group(i, group)) continue;
 			if (size && G.blk[i].w != size * MOD_W) continue;
+			if (g_psy && G.blk[i].l != g_psy * MOD_W) continue;   // size: [x, y] — у судов TFTD
 			cand[n++] = i;
 		}
 	}
@@ -223,13 +225,14 @@ static uint8_t place_block(int16_t b, const int16_t *rects, uint8_t nrects);
 static uint8_t fits(uint8_t x, uint8_t y, uint8_t sw, uint8_t sl, const int16_t *rects, uint8_t nrects)
 {
 	// занятость — квадратом по большей стороне (так было; настоящий sw x sl, как у selectPosition, меняет раскладку
-	// отладочной карты всех тестов боя — 14_todo); прямоугольник команды — настоящим размером
+	// отладочной карты всех тестов боя — 14_todo), кроме прямоугольника, куда квадрат не помещается вовсе (у судов
+	// TFTD блок 3x2 в [0, 5, 3, 2] поля 7x7 — иначе вторая фаза без половины карты); прямоугольник — настоящим размером
 	uint8_t sq = sw > sl ? sw : sl;
-	if (!area_free(x, y, sq, sq)) return 0;
-	if (!nrects) return 1;
+	if (!nrects) return area_free(x, y, sq, sq);
 	for (; nrects; nrects--, rects += 4) {
-		uint8_t rx = (uint8_t)rects[0], ry = (uint8_t)rects[1];
-		if (x >= rx && y >= ry && x + sw <= rx + (uint8_t)rects[2] && y + sl <= ry + (uint8_t)rects[3]) return 1;
+		uint8_t rx = (uint8_t)rects[0], ry = (uint8_t)rects[1], rw = (uint8_t)rects[2], rl = (uint8_t)rects[3];
+		if (x >= rx && y >= ry && x + sw <= rx + rw && y + sl <= ry + rl)
+			return sq > rw || sq > rl ? area_free(x, y, sw, sl) : area_free(x, y, sq, sq);
 	}
 	return 0;
 }
@@ -437,6 +440,17 @@ typedef struct {
 	int16_t repl[4 * 3];
 } cmd_t;
 
+// Блок команды addBlock: size — x | y << 8 (конвертер; одно число — y = 0), длина — через g_psy (отдельной
+// функцией: в mapgen_run лишняя переменная стоила SDCC сотни байт)
+static int16_t pick_cmd(const cmd_t *c)
+{
+	g_psy = (uint8_t)(c->size >> 8);
+	int16_t b = pick_block(c->ngroups ? c->groups[0] : G_DEFAULT, c->nblocks ? c->blocks : 0,
+			       c->nblocks, c->nmaxuses ? c->maxuses : 0, (uint8_t)c->size);
+	g_psy = 0;
+	return b;
+}
+
 // MCD.TU_Walk части миссии p (сквозной номер по наборам): MCDSET — 40 байт на часть, tu — байт 7
 static uint8_t part_tu(uint8_t p)
 {
@@ -544,6 +558,19 @@ static void tun_run(void)
 // ------------------------------------------------------------------ скрипт
 
 
+// Список cnt слов с q — в dst (не больше max): словами (wide) или байтами; вернёт адрес за списком
+static far_t rd_list(far_t q, uint8_t cnt, uint8_t max, void *dst, uint8_t wide)
+{
+	uint8_t n = cnt > max ? max : cnt;
+	far_t a = q;
+	for (uint8_t i = 0; i < n; i++, a += 2) {
+		uint16_t v = far_word(a);
+		if (wide) ((int16_t *)dst)[i] = (int16_t)v;
+		else ((uint8_t *)dst)[i] = (uint8_t)v;
+	}
+	return q + (uint32_t)cnt * 2;
+}
+
 static uint8_t read_cmd(far_t p, cmd_t *c, uint16_t *len)
 {
 	uint16_t w[16];
@@ -556,28 +583,20 @@ static uint8_t read_cmd(far_t p, cmd_t *c, uint16_t *len)
 	c->nfreqs = (uint8_t)w[12]; c->nmaxuses = (uint8_t)w[13]; c->ncond = (uint8_t)w[14];
 	c->nrepl = (uint8_t)w[15];
 	far_t q = p + 32;
-	uint8_t n = c->nrects > 6 ? 6 : c->nrects;
-	for (uint8_t i = 0; i < n * 4; i++) c->rects[i] = (int16_t)far_word(q + (uint32_t)i * 2);
-	q += (uint32_t)c->nrects * 8;
-	c->nrects = n;
-	n = c->ngroups > 8 ? 8 : c->ngroups;
-	for (uint8_t i = 0; i < n; i++) c->groups[i] = (uint8_t)far_word(q + (uint32_t)i * 2);
-	q += (uint32_t)c->ngroups * 2; c->ngroups = n;
-	n = c->nblocks > 24 ? 24 : c->nblocks;
-	for (uint8_t i = 0; i < n; i++) c->blocks[i] = (uint8_t)far_word(q + (uint32_t)i * 2);
-	q += (uint32_t)c->nblocks * 2; c->nblocks = n;
-	n = c->nfreqs > 24 ? 24 : c->nfreqs;
-	for (uint8_t i = 0; i < n; i++) c->freqs[i] = (uint8_t)far_word(q + (uint32_t)i * 2);
-	q += (uint32_t)c->nfreqs * 2; c->nfreqs = n;
-	n = c->nmaxuses > 24 ? 24 : c->nmaxuses;
-	for (uint8_t i = 0; i < n; i++) c->maxuses[i] = (uint8_t)far_word(q + (uint32_t)i * 2);
-	q += (uint32_t)c->nmaxuses * 2; c->nmaxuses = n;
-	n = c->ncond > 8 ? 8 : c->ncond;
-	for (uint8_t i = 0; i < n; i++) c->cond[i] = (int16_t)far_word(q + (uint32_t)i * 2);
-	q += (uint32_t)c->ncond * 2; c->ncond = n;
-	n = c->nrepl > 4 ? 4 : c->nrepl;                  // тройки: тип (0 пол, 1, 2 стены, 4 угол), набор, часть
-	for (uint8_t i = 0; i < n * 3; i++) c->repl[i] = (int16_t)far_word(q + (uint32_t)i * 2);
-	c->nrepl = n;
+	q = rd_list(q, c->nrects * 4, 24, c->rects, 1);
+	if (c->nrects > 6) c->nrects = 6;
+	q = rd_list(q, c->ngroups, 8, c->groups, 0);
+	if (c->ngroups > 8) c->ngroups = 8;
+	q = rd_list(q, c->nblocks, 24, c->blocks, 0);
+	if (c->nblocks > 24) c->nblocks = 24;
+	q = rd_list(q, c->nfreqs, 24, c->freqs, 0);
+	if (c->nfreqs > 24) c->nfreqs = 24;
+	q = rd_list(q, c->nmaxuses, 24, c->maxuses, 0);
+	if (c->nmaxuses > 24) c->nmaxuses = 24;
+	q = rd_list(q, c->ncond, 8, c->cond, 1);
+	if (c->ncond > 8) c->ncond = 8;
+	rd_list(q, c->nrepl * 3, 12, c->repl, 1);        // тройки: тип (0 пол, 1, 2 стены, 4 угол), набор, часть
+	if (c->nrepl > 4) c->nrepl = 4;
 	return 1;
 }
 
@@ -748,6 +767,7 @@ uint8_t mapgen_run(uint16_t terrain, uint8_t mods, uint8_t levels) __banked
 	int16_t script = -1;
 	mapgen_free();                       // страницы прошлой карты: memset ниже сотрёт их
 	memset(&G, 0, sizeof G);             //   номера, и они утекут из пула навсегда
+	g_psy = 0;                           // память банка не обнулена: прочие вызовы pick_block длину не ставят
 	G.mx = mods > MAX_MOD ? MAX_MOD : mods;
 	G.my = G.mx;
 	G.sz = levels;
@@ -797,8 +817,7 @@ uint8_t mapgen_run(uint16_t terrain, uint8_t mods, uint8_t levels) __banked
 					int16_t b;
 					switch (c.type) {
 					case C_ADD_BLOCK:
-						b = pick_block(c.ngroups ? c.groups[0] : G_DEFAULT, c.nblocks ? c.blocks : 0,
-							       c.nblocks, c.nmaxuses ? c.maxuses : 0, (uint8_t)c.size);
+						b = pick_cmd(&c);
 						ok |= place_block(b, c.rects, c.nrects);
 						break;
 					case C_ADD_LINE:
