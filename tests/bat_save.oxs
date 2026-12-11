@@ -53,6 +53,9 @@ shotmark
 peek 0A:3CCE 2
 peek 4E:3880 16
 peek 4E:38B0 16
+# раны торса бойца 0 и возвращённая обезболивающим мораль (TV_WOUNDS, TV_MREST) — тоже в сохранении
+poke *scr_battle$pf_page:B101 3
+poke *scr_battle$pf_page:B148 9
 # пауза -> Save
 pokew _cursor_x 224
 pokew _cursor_y 168
@@ -80,6 +83,8 @@ shot tmp/shots/bat_save/04_saved.png
 key k
 wait 40
 key LEFT 30
+poke *scr_battle$pf_page:B101 0
+poke *scr_battle$pf_page:B148 0
 wait 40
 shot tmp/shots/bat_save/05_changed.png
 # пауза -> Load -> слот 1
@@ -109,5 +114,7 @@ expect scr_battle$bt_side 0
 peek 0A:3CCE 2
 peek 4E:3880 16
 peek 4E:38B0 16
+expect *scr_battle$pf_page:B101 3
+expect *scr_battle$pf_page:B148 9
 echo battle save/load OK
 exit 0

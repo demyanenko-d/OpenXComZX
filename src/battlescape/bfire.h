@@ -77,6 +77,10 @@ typedef struct {
 // левая рука, правая и левая нога) на бойца — в третьей рабочей странице боя
 #define TV_WOUNDS 12544        // MAX_UNITS x 6 байт (до #3148)
 #define WOUNDS_AT(page, u) (FAR((page) + 2, TV_WOUNDS) + (uint16_t)(u) * 6)
+// Сколько морали уже вернуло обезболивающее (BattleUnit::_moraleRestored) — байт на бойца сразу за ранами
+// (bmedi.c; обнуляется и сохраняется вместе с ними: bitems.c bi_crew, bsave.c reg[])
+#define TV_MREST  12616        // MAX_UNITS байт (#3148..#3153)
+#define MREST_AT(page, u) (FAR((page) + 2, TV_MREST) + (u))
 
 // BattleUnit::damage с разбросом мощности TileEngine::hit; вернёт нанесённый урон
 uint8_t fire_damage(dmg_t *d) __banked;

@@ -187,9 +187,15 @@ static uint8_t act(uint8_t k, uint8_t *close)
 	a.tu -= md_tu;
 	far_write(u_at(md_actor), &a, sizeof a);
 	far_read(u_at(md_target), &t, sizeof t);
-	if (k == 1) {                            // BattleUnit::painKillers: мораль + потерянное здоровье
-		uint16_t m = t.mor + (t.hp_max > t.hp ? t.hp_max - t.hp : 0);
-		t.mor = m > 100 ? 100 : (uint8_t)m;
+	if (k == 1) {                            // BattleUnit::painKillers: мораль + потерянное здоровье сверх
+		uint8_t lost = t.hp_max > t.hp ? t.hp_max - t.hp : 0, done = 0;   //   уже возвращённого (_moraleRestored;
+		far_t ma = MREST_AT(md_page, md_target);                         //   у бойцов X-COM — TV_MREST)
+		if (md_target < MAX_UNITS) done = far_byte(ma);
+		if (lost > done) {
+			uint16_t m = t.mor + (uint8_t)(lost - done);
+			t.mor = m > 100 ? 100 : (uint8_t)m;
+			if (md_target < MAX_UNITS) far_write(ma, &lost, 1);
+		}
 	} else if (k == 2) {                     // stimulant: энергия, оглушение
 		uint16_t e = t.en + r.energy_recovery;
 		t.en = e > t.en_max ? t.en_max : (uint8_t)e;

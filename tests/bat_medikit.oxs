@@ -36,6 +36,18 @@ expect *scr_battle$pf_page:6D08 9
 expect *scr_battle$pf_page:B101 2
 expect 4E:3888 23
 expect 4E:3886 50
+# обезболивающее (кнопка 186,44): мораль 50 + потерянное здоровье (hp_max 40 − 23 = 17) = 67; второе — не
+# больше: уже возвращено столько же (_moraleRestored — #3148 третьей рабочей страницы)
+poke 4E:388B 50
+pokew _cursor_x 196
+pokew _cursor_y 54
+click L
+wait 30
+expect 4E:388B 67
+click L
+wait 30
+expect 4E:388B 67
+expect *scr_battle$pf_page:B148 17
 pokew _cursor_x 300
 pokew _cursor_y 90
 click L

@@ -28,6 +28,7 @@
 #include "units.h"
 #include "bitems.h"
 #include "bact.h"
+#include "bfire.h"
 #include "bfx.h"
 #include "bview.h"
 #include "vision.h"
@@ -62,6 +63,7 @@ static const bsreg_t reg[] = {
 	{ 0x40, 0x3800, 0x392 },                          // bsmoke.c (банк 17): огонь и дым #B800..#BB90
 	{ 0x40, 0x3BA0, MAX_BUNITS },                     //   горящие юниты #BBA0..#BBC7
 	{ 0x40, 0x3F00, 0x50 },                           // bspawn.c (банк 17): заражённые #BF00..#BF4F
+	{ PFP(2), TV_WOUNDS, MAX_UNITS * 7 },             // bfire.h: смертельные раны и TV_MREST за ними (до 2026-12-11 раны терялись)
 };
 #define NREG (sizeof reg / sizeof reg[0])
 #define FOG_ALL_FAR FAR(BANK40_PAGE, 0x3CCD)    // vision.c fog_all: сектора всех заново

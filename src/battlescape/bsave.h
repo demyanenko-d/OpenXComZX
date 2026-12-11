@@ -15,7 +15,7 @@
 // страницами #06–#08, сумма слота покрывает и его
 #define BS_PAGE     (STATE_PAGE + 3)
 #define BS_MAGIC    0x42585A4Ful    // "OXZB"
-#define BS_VERSION  2           // 2 — огонь, дым и заражённые (2026-12-10)
+#define BS_VERSION  3           // 2 — огонь, дым и заражённые (2026-12-10); 3 — раны и TV_MREST (2026-12-11)
 #define BS_CHUNKS   4               // файлы-куски: 0..2 — клетки по BS_CHUNK, 3 — туман войны
 #define BS_CHUNK    0x8000u
 #define BS_FOG      3
