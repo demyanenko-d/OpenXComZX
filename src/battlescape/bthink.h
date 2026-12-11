@@ -28,6 +28,7 @@ typedef struct {
 	uint8_t mode;              // решение: TH_*; TH_COMBAT — bai.c атакует
 	uint8_t face;              //   куда повернуться в конце пути (#FF — никуда)
 	uint8_t fl;                //   TH_FINAL, TH_HIDE, TH_DESP
+	uint8_t ag;                // от bai.c: агрессия (units aggression) — резерв времени патруля
 } think_t;
 
 // Начало боя: все патрулируют (конструктор AIModule)

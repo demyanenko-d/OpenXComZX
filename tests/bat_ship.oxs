@@ -35,7 +35,10 @@ pokew _cursor_y 150
 click L
 wait 60
 click L
-wait 1500
+# патрульный с огнестрельным бережёт время: резерв ai_res (#ED:3FFB) — 54 / 3 = 18 (агрессия 2, think :320-333)
+wait 200
+expect ED:3FFB 18
+wait 1300
 shot tmp/shots/bat_ship/01.png
 expect 4E:39A0 46
 expect 4E:39A1 2

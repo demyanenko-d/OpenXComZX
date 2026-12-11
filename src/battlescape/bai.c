@@ -67,6 +67,7 @@ static uint8_t __at(0xBFF7) ai_nvis;     // видимых врагов при �
 static uint8_t __at(0xBFF8) ai_mt;       // цель удара (#FF — нет): повернулся — удар в следующем такте, и
                                          //   снова, пока есть время (MeleeAttackBState::think)
 static uint8_t __at(0xBFF9) ai_chg;      // разбег к цели (#FF — нет): в конце пути — удар (postPathProcedures)
+static uint8_t __at(0xBFFB) ai_res;      // резерв времени на этом пути (патруль с огнестрельным, think :320-333)
 static uint8_t __at(0xBFFA) ai_mor;      // выбор оружия на решение (selectMeleeOrRanged): 0 — не выбирали,
                                          //   1 — огнестрельное, 2 — ближнего боя
 #define AI_DBGP ((uint8_t *)0xBF3C)
@@ -200,7 +201,7 @@ void ai_start(const aictx_t *c) __banked
 	spot_all(c);                                     // recalculateFOV в endTurn
 	ai_a = 0;
 	ai_mcp = 0;
-	ai_pn = ai_pi = ai_moved = ai_atk = ai_walk = ai_aim = ai_door = ai_fl = 0;
+	ai_pn = ai_pi = ai_moved = ai_atk = ai_walk = ai_aim = ai_door = ai_fl = ai_res = 0;
 	ai_mt = ai_chg = ai_face = 0xFF;
 }
 
@@ -208,7 +209,7 @@ void ai_start(const aictx_t *c) __banked
 static void next_alien(void)
 {
 	ai_a++;
-	ai_pn = ai_pi = ai_moved = ai_atk = ai_fl = ai_mor = 0;
+	ai_pn = ai_pi = ai_moved = ai_atk = ai_fl = ai_mor = ai_res = 0;
 	ai_mt = ai_chg = ai_face = 0xFF;
 }
 
@@ -347,6 +348,7 @@ static uint8_t melee_ai(const aictx_t *c, unit_t *u, const vu_t *v, uint8_t tg, 
 		uint8_t path[PATH_MAX], n = pf_find(&r, path, PATH_MAX);
 		if (n > 1) {
 			ai_pn = n - 1;                           // последний шаг — в клетку цели: встать рядом
+			ai_res = 0;
 			memcpy(ai_path, path, ai_pn);
 			ai_pi = 0;
 			ai_moved = 1;
@@ -397,7 +399,7 @@ static uint8_t attack(const aictx_t *c, unit_t *u, think_t *q)
 		if (!ai_club(c, ai_a, &b, &right, &w)) return 0;
 		hit = 1;
 	}
-	if (q) { q->wpn = hit ? TH_MELEE : TH_RIFLE; q->snap = hit ? 0 : tu_cost(u, &w, w.tu_snap); }
+	if (q) { q->wpn = hit ? TH_MELEE : TH_RIFLE; q->snap = hit ? 0 : tu_cost(u, &w, w.tu_snap); q->ag = ag; }
 	if (ai_atk >= ATK_MAX || tg == 0xFF) return 0;
 	if (hit) {
 		uint8_t cost = tu_cost(u, &w, w.tu_melee);
@@ -482,7 +484,8 @@ static uint8_t step(const aictx_t *c, unit_t *u)
 			return 1;
 		}
 	}
-	uint8_t cost = cell_cost(&m, (uint8_t)nx, (uint8_t)ny, u->z, d, STEP_TU);	if (!cost || u->tu < cost) { ai_pn = 0; return 0; }
+	uint8_t cost = cell_cost(&m, (uint8_t)nx, (uint8_t)ny, u->z, d, STEP_TU);
+	if (!cost || u->tu < (uint16_t)cost + ai_res) { ai_pn = 0; return 0; }   // и резерв патруля (ai_res)
 	for (uint8_t i = 0; i < c->n; i++) {             // клетка занята — стоп
 		unit_t o;
 		if (i == ai_a) continue;
@@ -694,6 +697,12 @@ static uint8_t ai_step(const aictx_t *c)
 				ai_pn = n; ai_pi = 0;
 				ai_moved++;
 				ai_fl = q.fl; ai_face = q.face;
+				// патруль с огнестрельным в руке бережёт время для огня в ответ: агрессия 0 — 50 %, 1 — 40 %,
+				// 2 — 33 % времени хода (AIModule::think :320-333, BattlescapeGame::checkReservedTU :1174-1187)
+				uint8_t r = 0, tm = u.tu_max, ag = q.ag;
+				if (q.mode == TH_PATROL && q.wpn == TH_RIFLE)
+					r = ag == 0 ? tm / 2 : ag == 1 ? (uint8_t)(tm / 5 * 2) : ag == 2 ? tm / 3 : 0;
+				ai_res = r;
 			}
 		}
 		if (ai_pi < ai_pn && step(c, &u)) {
