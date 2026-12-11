@@ -381,6 +381,8 @@ namespace OxzConv
 					}, "бит 0 — строка корабля, бит 1 — строка цели"),
 					// AlienDeployment::_shade (AlienDeployment.cpp:116, 143): -1 — тень с геоскейпа (место миссии),
 					// иначе своя (BattlescapeGenerator::run :587-590; nextStage :421 — без условия)
+					Fn("briefingCut", "u8", (e, k, rs) => CutIndex(Y.Str(Y.Get(Y.Get(e, "briefing"), "cutscene"))),
+						"заставка перед брифингом (BriefingState::init): номер CUTSCENES (screens.h CUT_*), #FF — нет"),
 					F("shade", "i8", "-1", comment: "тень боя 0..15 (день..ночь); -1 — по глобусу"),
 					// цели миссии (AlienDeployment.cpp:170-183; BattlescapeGenerator::setupObjectives,
 					// DebriefingState.cpp:822-833): targetType частей карты, сколько нужно, строки разбора с очками
@@ -680,6 +682,14 @@ namespace OxzConv
 
 		// Ролик конца миссии (CutsceneState::WIN_GAME / LOSE_GAME — «wingame» / «losegame», регистр в правилах любой):
 		// 1 — победа в игре, 2 — поражение, прочие ролики (у стандартных правил их нет) и отсутствие — 0
+		// Номер заставки в таблице CUTSCENES (Converter.CutTypes: intro, winGame, loseGame, tleth), 255 — нет
+		static string CutIndex(string c)
+		{
+			string[] t = { "intro", "wingame", "losegame", "tleth" };
+			int i = c == null ? -1 : Array.IndexOf(t, c.ToLowerInvariant());
+			return (i < 0 ? 255 : i).ToString();
+		}
+
 		static string Cut(string c)
 		{
 			if (c == null) return "0";

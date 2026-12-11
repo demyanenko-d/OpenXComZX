@@ -69,11 +69,20 @@ static void slide_draw(void)
 	text_draw(&b, str_get(sl.str));
 }
 
+// Конец заставки: экран next вместо всего стека, а next = #FF — назад в окно под ней (заставка брифинга
+// T'leth: BriefingState::init — CutsceneState поверх брифинга)
+static void cut_end(void)
+{
+	uint8_t n = cut_next;
+	if (n == 0xFF) UI_GO(A_POP, 0);
+	else UI_GO(A_SET, n);
+}
+
 // screenClick: следующий слайд или конец (screenSkip)
 static void slide_next(void)
 {
 	if (slide_load(++cut_i)) { cut_at = frames; UI_GO(A_REDRAW, 0); }
-	else UI_GO(A_SET, cut_next);
+	else cut_end();
 }
 
 static const wdef_t w_slide[] = {
@@ -204,7 +213,7 @@ uint8_t end_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 		else if (ev == EVT_CLOSE) cursor_off = 0;
 		else if (ev == EVT_DRAW) slide_draw();
 		else if (ev == EVT_BUTTON) {
-			if (arg == 2) UI_GO(A_SET, cut_next);   // screenSkip
+			if (arg == 2) cut_end();               // screenSkip
 			else slide_next();
 		} else if (ev == EVT_TICK && (uint16_t)(frames - cut_at) >= (uint16_t)sl.secs * 50)
 			slide_next();                        // transitionSeconds

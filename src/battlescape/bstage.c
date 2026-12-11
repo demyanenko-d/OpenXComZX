@@ -277,6 +277,16 @@ uint8_t st_brief_event(uint8_t ev, uint8_t arg, uint16_t dep) __banked
 	return ev == EVT_BUTTON;
 }
 
+// Заставка перед брифингом развёртывания (BriefingState::init, briefing.cutscene — у TFTD «tleth» перед T'leth):
+// экран слайдов поверх брифинга (по концу — назад в него) или #FF — заставки нет
+uint8_t st_brief_cut(uint16_t dep) __banked
+{
+	r_alienDeployments_t d;
+	if (!brief(dep, &d) || d.briefing_cut == 0xFF) return 0xFF;
+	uint8_t s = cut_start(d.briefing_cut, 0xFF);
+	return s == SCR_SLIDESHOW ? s : 0xFF;
+}
+
 // Снесены цели миссии (не MUST_DESTROY): окно objectivePopup развёртывания, если оно есть
 // (BattlescapeGame::missionComplete, BattlescapeGame.cpp:804-815) — после окна хода
 uint8_t st_popup(uint16_t dep) __banked

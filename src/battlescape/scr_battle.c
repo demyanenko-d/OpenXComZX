@@ -99,6 +99,7 @@ static uint8_t __at(0xB80D) bz_u;        // берсерк стреляет по
 static uint8_t __at(0xB80E) bz_k;        //   выстрелов сделано (до 10)
 static uint8_t __at(0xB80F) fl_u;        // паникующий бежит по пути (#FF — никто): дошёл — время 0
 static uint16_t __at(0xB810) bt_dep;     // развёртывание карты (его nextStage — bstage.c)
+static uint8_t __at(0xB813) bt_cutq;     // брифинг с геоскейпа ещё не открывался — его заставка (st_brief_cut)
 static uint8_t __at(0xB812) bt_stage;    // load_gen собирает следующую фазу (отряд — прежний)
 
 static const wdef_t w_battle[] = {
@@ -934,6 +935,7 @@ void bat_mission(uint16_t deploy, uint16_t ufo, uint16_t craft_map, uint16_t cre
 	mis_utype = utype;
 	mis_race = race;
 	mis_deploy = deploy;
+	bt_cutq = 1;
 	bt_dep = st_mission(utype, deploy);  // развёртывание (по типу НЛО) — брифингу до боя (bstage.c)
 	mis_ufo = ufo;
 	mis_craft = craft_map;
@@ -981,6 +983,11 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 	if (id == SCR_DEBRIEFING) return deb_event(id, ev, arg);
 	if (id == SCR_MEDIKIT) return md_event(ev, arg);
 	if (id == SCR_BRIEFING) {                // OK брифинга (не окна целей): в бою — сперва инвентарь и окно хода
+		if (ev == EVT_OPEN && bt_cutq) {     // BriefingState::init: заставка поверх (у T'leth), потом — сам брифинг
+			uint8_t c = st_brief_cut(bt_dep);
+			bt_cutq = 0;
+			if (c != 0xFF) { UI_GO(A_PUSH, c); return 0; }
+		}
 		if (st_brief_event(ev, arg, bt_dep) && !bt_intro) bt_intro = 1;
 		return 0;
 	}

@@ -56,5 +56,6 @@ uint8_t st_brief_event(uint8_t ev, uint8_t arg, uint16_t dep) __banked;
 // умер от ран — bdie.c ba_msg, текст в ui_msg), затем снесены цели миссии — objectivePopup (после окна
 // хода; bexpl.c ex_obj_pop)
 uint8_t st_popup(uint16_t dep) __banked;
+uint8_t st_brief_cut(uint16_t dep) __banked;   // заставка перед брифингом: экран слайдов или #FF
 
 #endif

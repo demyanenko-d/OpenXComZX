@@ -1,6 +1,6 @@
 # Вход в финальную миссию с геоскейпа (ConfirmCydoniaState::btnYesClick; scr_geo2.c): новая игра, корабль базы
 # вылетел (начало bat_geo.oxs), окно ConfirmCydonia — запросом (73), «Yes» — финальное развёртывание (флаг
-# finalDestination: у TFTD — STR_TLETH_P1, номер 19) и отряд корабля: брифинг (246), OK — бой (248).
+# finalDestination: у TFTD — STR_TLETH_P1, номер 19) и отряд корабля: заставка T'leth (24), брифинг (246), OK — бой (248).
 # Запуск: powershell -File tools\run.ps1 -Script tests\geo_final.oxs -Headless
 
 waitmark 1 600
@@ -61,7 +61,14 @@ waitmark 73 300
 pokew _cursor_x 110
 pokew _cursor_y 152
 click L
+# заставка T'leth перед брифингом (BriefingState::init, briefing.cutscene «tleth»): слайды поверх, Esc — к брифингу
+waitmark 24 900
+wait 30
+shot tmp/shots/geo_final/00_tleth.png
+key BREAK
 waitmark 246 900
+wait 30
+shot tmp/shots/geo_final/01_briefing.png
 key ENTER
 waitmark 248 1200
 expectw scr_battle$mis_deploy 19

@@ -1918,4 +1918,8 @@ HE мощностью `power` предмета `corpseGeoscape` его брон�
   сохраняется. Конвертер: поля `win_cut`, `lose_cut`, `abort_cut` (0 — нет, 1 — winGame, 2 — loseGame) и флаг
   `ALIENDEPLOYMENTS_F_FINAL_DESTINATION`. У нас: `bdeb.c deb_start` считает разбор (кампания — как обычно) и
   ролик, `deb_cut` из `battle_end` вместо окна разбора — слайды CUT_WIN / CUT_LOSE и статистика (`cut_play`).
-- Не сделано: заставка T'leth перед боем (CUT_TLETH). Тесты — `bat_final`, `geo_final`.
+- **Заставка перед брифингом** (`BriefingState::init`, `BriefingState.cpp:161-174`; briefing.cutscene — у TFTD
+  «tleth» у STR_TLETH_P1): конвертер — поле `briefing_cut` (номер CUTSCENES), `bat_mission` ставит признак
+  (`bt_cutq`, память банка 31), брифинг при открытии кладёт слайды поверх (`bstage.c st_brief_cut`); конец
+  слайдов с next = #FF — назад в брифинг (`scr_end.c cut_end`), не замена стека.
+- Тесты — `bat_final`, `geo_final`.

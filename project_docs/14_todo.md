@@ -459,7 +459,8 @@ AVAILABLE» y 24 h 9 стирала верх заголовка на 32), каж
   [x] Финалы (2026-12-11): ConfirmCydonia «Yes» — бой развёртывания с finalDestination (раса — его), фазы —
   nextStage; конец миссии — ролик по исходу (winCutscene / loseCutscene / abortCutscene развёртывания: winGame /
   loseGame — концовка END_WIN / END_LOSE, Ironman сохраняется, слайды и статистика вместо разбора; bdeb.c
-  deb_cut). Тесты `bat_final`, `geo_final`. [ ] Заставка T'leth перед боем (CUT_TLETH).
+  deb_cut). Тесты `bat_final`, `geo_final`. [x] Заставка T'leth перед брифингом (2026-12-11: briefing.cutscene — слайды поверх
+  брифинга, по концу — назад в него; scr_end.c cut_end, bstage.c st_brief_cut).
   [x] T'leth P3 собирался не по TLETH_P2_P3 (2026-12-11, mapgen.c): явные номера blocks отсеивались по размеру
   (MapScript::getNextBlock размер не проверяет), место блока — случайная точка прямоугольника с выходом за него и
   потом любое место поля (selectPosition — только где блок целиком в прямоугольнике). Теперь CRYPT01–09 по
@@ -1084,8 +1085,8 @@ failed» (экран 51) → главное меню; `defeatScore`/`defeatFunds
       базы пришельцев, пакты, террор, базы, корабли, учёные/инженеры, исследования);
       миссии, убийства, точность и т. п. — 0 / «None» до §3.14. Тест — `tests/month.oxs`,
       отладочное меню — «Statistics», «Lose/win slideshow»;
-- [x] `END_WIN` → `cut_play(CUT_WIN, SCR_STATISTICS)` — с финальной миссией (2026-12-11); [ ] T'leth —
-      `CUT_TLETH` перед финальным боем TFTD;
+- [x] `END_WIN` → `cut_play(CUT_WIN, SCR_STATISTICS)` — с финальной миссией (2026-12-11); [x] T'leth —
+      `CUT_TLETH` перед брифингом финального боя TFTD (2026-12-11);
 - [ ] музыка заставок (`musicId` уже в таблице) — с §3.16; видео (FLI/VID) не переносятся;
 - решено: подписи GAMEOVER_1/2 TFTD не влезают в рамку 320×48 крупным шрифтом и
       обрезаются — **так же в OpenXcom** (Text::setText не берёт мелкий шрифт, если текст
