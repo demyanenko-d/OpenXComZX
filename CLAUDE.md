@@ -113,7 +113,8 @@
   `sdinfo*.oxs` (окно диагностики SD: норма, отказ DMA, SDHC, нет карты; настройки
   эмулятора сценарий задаёт строкой `#@set`)
   (`ufopaedia_ufo.oxs` — после сборки `-Game UFO`; `runtests.ps1` без имён на сборке UFO сам берёт набор UFO —
-  46 сценариев, не привязанных к данным TFTD, по `tmp/build/game.txt`;
+  46 сценариев, не привязанных к данным TFTD, и UFO-варианты `bat_exact_ufo`, `bat_walk_ufo`, `bat_fire_ufo`,
+  `bat_gren_ufo` — по `tmp/build/game.txt`;
   все разом — `powershell -File tools\runtests.ps1`), `month.oxs`, `aliens.oxs`;
   все разом — `powershell -File tools\runtests.ps1` (итог «имя=код(кадров)»;
   сценарии, кроме `aliens`, выключают пришельцев `poke _alien_off 1`)
