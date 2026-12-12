@@ -249,7 +249,7 @@ void hud_draw(const bhud_t *h) __banked
 	number(154, PY + 50, h->mor, ui_color_in(ui, UI_EL_NUMMORALE, 0));
 	bar(PY + 41, h->tu, 0, h->tu_max, ui_color_in(ui, UI_EL_BARTUS, 0), 0);
 	bar(PY + 45, h->en, 0, h->en_max, ui_color_in(ui, UI_EL_BARENERGY, 0), 0);
-	bar(PY + 49, h->hp, h->stun, h->hp_max, ui_color_in(ui, UI_EL_BARHEALTH, 0), ui_color_in(ui, UI_EL_BARHEALTH, 1));
+	hud_hpbar(h->hp, h->stun, h->hp_max, 0);
 	bar(PY + 53, h->mor, 0, 100, ui_color_in(ui, UI_EL_BARMORALE, 0), 0);
 	hand(h, 0, 8, ui_color_in(ui, UI_EL_NUMAMMOLEFT, 0));
 	hand(h, 1, 280, ui_color_in(ui, UI_EL_NUMAMMORIGHT, 0));

@@ -19,6 +19,7 @@
 #include "units.h"
 #include "bfire.h"
 #include "bstats.h"
+#include "bhwp.h"
 
 extern uint8_t pf_page;
 
@@ -66,6 +67,7 @@ void stats_crew(uint8_t nsold) __banked
 	for (uint8_t i = 0; i < nsold; i++) {
 		unit_t x, *u = &x;
 		far_read(UNITS_FAR + (uint16_t)i * sizeof x, &x, sizeof x);
+		if (u->type != 0xFFFF) { hwp_items(pf_page, i); continue; }   // техника: показатели — правило units (bhwp.c)
 		uint16_t arm = 0xFFFF;
 		uint8_t st = 0;                      // тип солдата (soldiers): рост и броня по умолчанию
 		u->hand = 1;                         // активная рука — правая (BattleUnit: STR_RIGHT_HAND)

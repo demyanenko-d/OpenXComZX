@@ -12,6 +12,7 @@
 #include "mapgen.h"
 #include "loader.h"
 #include "units.h"
+#include "bhwp.h"
 #include "bsave.h"
 #include "sfx.h"
 
@@ -110,7 +111,7 @@ uint8_t bat_load(bload_t *q) __banked
 			u.sol = cu[i].sol;
 			far_write(t + TL_UNITS + (uint16_t)i * sizeof u, &u, sizeof u);
 		}
-		q->nunits = n;
+		q->nunits = hwp_deploy(q, n);   // техника из груза корабля — за солдатами (bhwp.c)
 	}
 	{                                    // лист бойца для сборки по частям (bsprite.c): drawRoutine 0,
 		uint8_t si[4];                   //   у TFTD 13 (armors.rul STR_NONE_UC)

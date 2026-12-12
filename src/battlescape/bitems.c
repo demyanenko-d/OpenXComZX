@@ -80,7 +80,8 @@ uint8_t bi_crew(uint8_t page, const uint8_t *sol, uint8_t n) __banked
 				got = 1;
 			}
 		if (u < MAX_UNITS) who[u] = s != 0xFF && !got ? s : 0xFF;   // без раскладки — autoEquip
-		if (!got && s == 0xFF && rh != 0xFF && bi_n < BI_MAX) {   // отладочный бой
+		// отладочный бой (корабля нет); в бою кампании без солдата — только техника (bhwp.c): у неё своё оружие
+		if (!got && s == 0xFF && craft == NONE8 && rh != 0xFF && bi_n < BI_MAX) {
 			uint16_t gun, clip;
 			uint8_t r;
 			if (bb_debug_gun(&gun, &clip, &r)) {

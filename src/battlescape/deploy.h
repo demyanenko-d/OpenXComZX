@@ -30,6 +30,7 @@ void aliens_reset(void) __banked;          // вход в бой: листов �
 // загрузить лист ещё одного юнита (sheet_of расстановки) — номер листа (0 — нет)
 uint8_t aliens_sheets(uint16_t *res) __banked;
 uint8_t aliens_sheet(uint8_t page, uint16_t res, uint16_t armor, uint8_t size) __banked;   // armor — правило armors (лист частей)
+uint16_t units_make(unit_t *a, uint16_t type) __banked;    // юнит по правилу без поправки сложности (техника X-COM)
 uint16_t aliens_make(unit_t *a, uint16_t type) __banked;   // пришелец вида type (convertUnit): лист — ресурс
 
 #endif

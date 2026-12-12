@@ -57,6 +57,8 @@ namespace OxzConv
 					F("zombieUnit", "ref:units"),
 					Fn("sortRank", "u16", (e, k, rs) => rs.SortRank("items", k).ToString(),
 						"место id в std::map: груз корабля ложится на землю инвентаря в этом порядке (ItemContainer)"),
+					Fn("unit", "ref:units", (e, k, rs) => rs.Index["units"].ContainsKey(k) ? k : null,
+						"юнит с тем же id — техника (BattlescapeGenerator::addXCOMVehicle: getUnit(тип предмета)); #FFFF — нет"),
 				},
 				Flags = { "twoHanded", "fixedWeapon", "recover=true", "liveAlien", "flatRate", "arcingShot", "strengthApplied",
 					"skillApplied=true", "LOSRequired", "underwaterOnly", "landOnly", "ignoreInBaseDefense" },

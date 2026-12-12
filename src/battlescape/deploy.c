@@ -140,6 +140,11 @@ uint16_t aliens_make(unit_t *a, uint16_t type) __banked
 	return alien_make(a, type, 0, diff, gv.diff_coef[diff]);
 }
 
+uint16_t units_make(unit_t *a, uint16_t type) __banked
+{
+	return alien_make(a, type, 0, 0xFF, 0);
+}
+
 void aliens_free(void) __banked
 {
 	adep_t *q = &adq;

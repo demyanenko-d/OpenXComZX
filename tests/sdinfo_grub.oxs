@@ -16,12 +16,12 @@ poke _ui_request 14
 waitmark 14 600
 wait 4
 shot tmp/shots/sdinfo/07_grub.png
-expect 3E:3804 0xFE
-expect 3E:3880 7
-expect 3E:3881 63
-expect 3E:3805 0
-expect 3E:3818 0
-expect 3E:3824 0
+expect 3E:3C04 0xFE
+expect 3E:3C80 7
+expect 3E:3C81 63
+expect 3E:3C05 0
+expect 3E:3C18 0
+expect 3E:3C24 0
 key SPACE
 waitmark 1 300
 echo sdinfo grub scenario OK
