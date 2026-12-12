@@ -294,6 +294,10 @@ static void draw_list(uint8_t i)
 	uint8_t step, vis, n;
 	list_geom(i, &step, &vis, &n);
 	uint8_t first = scroll[lvl][i];
+	// строк стало меньше (сменился фильтр ComboBox) — прокрутку зажать, как TextList::updateArrows (ревизия 2026-09-26)
+	if (n <= vis) first = 0;
+	else if (first + vis > n) first = n - vis;
+	scroll[lvl][i] = first;
 	list_cols_load(w);
 	for (uint8_t r = 0; r < vis && first + r < n; r++) draw_row(i, first + r, r, step);
 	if (n > vis) {
