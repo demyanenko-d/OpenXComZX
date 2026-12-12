@@ -39,6 +39,7 @@
 #include "bpsi.h"
 #include "bthink.h"
 #include "breact.h"
+#include "bwaypt.h"
 
 #define STEP_TU   4
 #define PATH_MAX  48
@@ -326,6 +327,23 @@ static uint8_t gren(const aictx_t *c, unit_t *u, const vu_t *v, uint8_t tg, uint
 	return 1;
 }
 
+// Пуск ракеты по путевым точкам (wayPointAction; цель и точки — bwaypt.c, банк 14): сперва поворот к первой точке
+// (карта видна), в следующем такте — пуск. 1 — повернулся, 2 — пустил, 0 — пуска нет
+static uint8_t launch_ai(const aictx_t *c, unit_t *u, const vu_t *v, uint8_t intel, uint8_t right,
+			 const bitem_t *b, const r_items_t *w)
+{
+	wpgo_t g = { c, u, v, b, w, ai_a, intel, right, tu_cost(u, w, w->tu_aimed), ai_aim };
+	uint8_t r = wp_go(&g);
+	if (!r) return 0;
+	if (r == 9) { ai_aim = 0; u_get(ai_a, u); return 2; }
+	u->dir = (uint8_t)(r - 1);
+	u_set(ai_a, u);
+	ai_show(c, ai_a, u);
+	if (u->seen) bv_cell(u->x, u->y, u->z);
+	ai_aim = 1;
+	return 1;
+}
+
 // Цель i в досягаемости (meleeAttack :1994-2006): поворот к ней, удар — в следующем такте (hit_tick)
 static uint8_t aim_hit(const aictx_t *c, unit_t *u, uint8_t i)
 {
@@ -454,6 +472,10 @@ static uint8_t attack(const aictx_t *c, unit_t *u, think_t *q)
 		hit = 1;
 	}
 	if (q) { q->wpn = hit ? TH_MELEE : TH_RIFLE; q->snap = hit ? 0 : tu_cost(u, &w, w.tu_snap); q->ag = ag; }
+	if (!hit && !q && ai_atk < ATK_MAX) {          // ракетница — путь ракеты к известной цели (wayPointAction)
+		uint8_t lr = launch_ai(c, u, v, intel, right, &b, &w);
+		if (lr) { if (lr == 2) ai_atk++; return 1; }
+	}
 	if (ai_atk >= ATK_MAX || tg == 0xFF) return 0;
 	if (hit) {
 		uint8_t cost = tu_cost(u, &w, w.tu_melee);

@@ -1,0 +1,47 @@
+# Пуск ракеты пришельцем по путевым точкам (AIModule::wayPointAction :1674-1755; bwaypt.c, банк 14): отладочный бой,
+# пришелец (units[6]) в (3,34) лицом на восток, оружие его правой руки (запись предметов 6 — #2D3C страницы #D1)
+# заменено ракетницей (#3B, снаряд #3C, 1 заряд — как _bi_dbg 10 у бойца); бойцы 0 и 1 — в (8,34) и (8,35), без
+# времени. Режим боя задан (3D:3F28). Путь к цели свободен — линия от каждой клетки пути до стрелка чиста, точка одна —
+# в цели (8,34,0): записана в путевые точки банка 42 (wp_x/y/z — #0E:3F00, 3F09, 3F12). Пуск: время 54 -> 19 (66 %),
+# заряд потрачен, взрыв убивает обоих бойцов (и стрелка — радиус большой). Снимки — tmp/shots/bat_alaunch/.
+# Запуск: powershell -File tools\run.ps1 -Script tests\bat_alaunch.oxs -Headless
+waitmark 1 600
+poke _alien_off 1
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _bat_still 1
+poke _ui_request 248
+waitmark 248 900
+wait 150
+poke 4E:3880 8
+poke 4E:3881 34
+poke 4E:3883 2
+poke 4E:3886 0
+poke 4E:38B0 8
+poke 4E:38B1 35
+poke 4E:38B3 2
+poke 4E:38B6 0
+poke 4E:39A0 3
+poke 4E:39A1 34
+poke 4E:39A3 2
+poke D1:2D40 59
+poke D1:2D41 0
+poke D1:2D42 60
+poke D1:2D43 0
+poke D1:2D44 1
+poke 3D:3F28 3
+pokew _cursor_x 250
+pokew _cursor_y 150
+click L
+wait 60
+click L
+wait 500
+shot tmp/shots/bat_alaunch/00.png
+expect 4E:39A6 19
+expect D1:2D44 0
+expect 4E:3888 0
+expect 4E:38B8 0
+expect 0E:3F00 8
+expect 0E:3F09 34
+expect 0E:3F12 0
+exit 0
