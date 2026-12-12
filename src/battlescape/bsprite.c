@@ -29,6 +29,8 @@
 #include "bwalk.h"
 #include "bsprite.h"
 #include "state.h"
+#include "pathfind.h"
+#include "mapgen.h"
 
 // Память банка (build.ps1 ram = #B800)
 // Поза, по которой собрана запись юнита: направление, флаги, лист, руки, фаза ходьбы, затем из
@@ -45,6 +47,12 @@ static uint8_t __at(0xB980) out[UPD_SIZE];       // собираемая зап�
 static uint16_t __at(0xB9C0) lf[6];
 static int8_t __at(0xB9D0) lx[6];
 static int8_t __at(0xB9D8) ly[6];
+// Высота пола под юнитом (Map::getTerrainLevel, calculateWalkingOffset :1457): у кого какая собрана, и карта
+static int8_t __at(0xBA00) tlv[MAX_BUNITS];   // до #BA28
+static far_t __at(0xBA28) us_cells;
+static uint8_t __at(0xBA2C) us_sx;
+static uint8_t __at(0xBA2D) us_sy;
+static int8_t __at(0xBA2E) us_tl;          // высота собираемого
 #define NO  0xFFFF
 #define IT  0x8000
 #define ASH 0x4000                               // торс — собранный кадр TL_ASH (процедура 4)
@@ -100,7 +108,7 @@ static void put_te(far_t src, int8_t dx, int8_t dy)
 	uint8_t *p = out + 1 + out[0] * UPD_PART;
 	far_read(src, p, TE_SIZE);
 	if (!p[7]) return;                           // пустой кадр
-	p[8] = (uint8_t)dx; p[9] = (uint8_t)dy;
+	p[8] = (uint8_t)dx; p[9] = (uint8_t)(dy + us_tl);
 	out[0]++;
 }
 
@@ -119,7 +127,7 @@ static void put_raw(uint16_t fr, int8_t dx, int8_t dy)
 	p[0] = FAR_PAGE(src); p[1] = (uint8_t)so; p[2] = (uint8_t)(so >> 8);
 	p[3] = (uint8_t)(e[2] / 2 - 1); p[4] = e[3];
 	p[5] = e[0]; p[6] = e[1]; p[7] = e[2];
-	p[8] = (uint8_t)dx; p[9] = (uint8_t)dy;
+	p[8] = (uint8_t)dx; p[9] = (uint8_t)(dy + us_tl);
 	out[0]++;
 }
 
@@ -294,6 +302,24 @@ done:
 	far_write(FAR(us_pg + 2, TV_UPD) + (uint16_t)i * UPD_SIZE, out, 1 + out[0] * UPD_PART);
 }
 
+// Высота пола клетки (Tile::getTerrainLevel): меньший T_Level пола и объекта (0..−24); у крупного — наименьшая
+// из четырёх (Map::getTerrainLevel :1485-1500)
+static int8_t tlevel(uint8_t x, uint8_t y, uint8_t z, uint8_t big)
+{
+	int8_t lo = 0;
+	for (uint8_t q = 0; q < (big ? 4 : 1); q++) {
+		uint8_t cx = (uint8_t)(x + (q & 1)), cy = (uint8_t)(y + (q >> 1)), c[4];
+		if (cx >= us_sx || cy >= us_sy) continue;
+		far_read(us_cells + ((uint32_t)(((uint16_t)z * us_sy + cy) * us_sx + cx) << 2), c, 4);
+		for (uint8_t k = 0; k < 4; k += 3) {
+			if (!c[k]) continue;
+			int8_t t = (int8_t)far_byte(FAR(us_pg, PF_TLEVEL) + c[k]);
+			if (t < lo) lo = t;
+		}
+	}
+	return lo;
+}
+
 // Поза юнита i: запись вида, руки, фаза ходьбы; собрать, если она не та, по которой собран
 static void one(uint8_t i)
 {
@@ -309,14 +335,19 @@ static void one(uint8_t i)
 	k[7] = k[8];
 	k[0] = r.dir; k[1] = r.flags; k[2] = r.sheet; k[5] = ph;
 	uint8_t s = r.sheet;
-	if (s != ASH_VFALL && !memcmp(key[i], k, KEY_N)) return;   // кадр падения меняется под тем же ключом
+	int8_t tl = us_sx ? tlevel(r.x, r.y, r.z, r.flags & RU_BIG) : 0;   // ступени, ящики — юнит выше
+	if (s != ASH_VFALL && !memcmp(key[i], k, KEY_N) && tl == tlv[i]) return;   // кадр падения меняется под тем же ключом
 	memcpy(key[i], k, KEY_N);
+	tlv[i] = tl;
+	us_tl = tl;
 	compose(i, &r, k);
+	us_tl = 0;
 }
 
 void us_reset(uint8_t page) __banked
 {
 	us_pg = page;
+	us_sx = 0; us_tl = 0;                        // карты ещё нет (us_sync возьмёт); память банка не обнулена
 	memset(key, 0xFF, sizeof key);               // направление #FF не бывает
 }
 
@@ -324,6 +355,7 @@ void us_sync(uint8_t page, uint8_t n) __banked
 {
 	uint8_t m = n > MAX_BUNITS ? MAX_BUNITS : n;  // сравнение после вызовов — копия (SDCC 4.5)
 	us_pg = page;
+	us_cells = mapgen_cells(); us_sx = (uint8_t)mapgen_sx(); us_sy = (uint8_t)mapgen_sy();
 	for (uint8_t i = 0; i < m; i++) one(i);
 }
 
