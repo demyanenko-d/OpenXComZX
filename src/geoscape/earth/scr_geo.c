@@ -378,6 +378,22 @@ static void rotate(uint8_t d)
 	ui_dirty(10);                                // только глобус (панель не меняется)
 }
 
+static void zoom(int8_t dz);
+
+// Окно поверх глобуса (BuildNewBaseState, SelectDestinationState — у них свои кнопки вращения и зума): кнопки
+// рамки и стрелки ZX крутят глобус под окном, перерисовка — всего стека (глобус рисует экран под окном). 1 — было
+static uint8_t globe_under(uint8_t ev, uint8_t arg)
+{
+	static const uint8_t dir[4] = { 0, 3, 2, 1 };   // влево, вниз, вверх, вправо
+	if (ev == EVT_BUTTON && arg >= 30 && arg <= 35) {
+		if (arg <= 33) rotate(arg - 30);
+		else zoom(arg == 34 ? 1 : -1);
+	} else if (ev == EVT_KEY && arg >= KEY_LEFT && arg <= KEY_RIGHT) rotate(dir[arg - KEY_LEFT]);
+	else return 0;
+	UI_GO(A_REDRAW, 0);
+	return 1;
+}
+
 // Globe::zoomIn / zoomOut (кнопки GEOBORD и клавиши)
 static void zoom(int8_t dz)
 {
@@ -1002,6 +1018,7 @@ uint8_t geo_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 		}
 		break;
 	case SCR_SELECT_DEST:                         // globeClick: цель рядом или путевая точка
+		if (globe_under(ev, arg)) break;
 		if (ev == EVT_BUTTON && arg == 1) pick_target();
 		else if (ev == EVT_BUTTON && arg == 3) {  // btnCydoniaClick: только с десантом
 			uint8_t c = ctx.craft, n = soldiers_count(ST->craft[c].base, c, 0);
@@ -1021,6 +1038,7 @@ uint8_t geo_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 		if (ev == EVT_BUTTON) cut_play(CUT_LOSE, SCR_STATISTICS);
 		break;
 	case SCR_BUILD_NEW_BASE:
+		if (globe_under(ev, arg)) break;
 		if (ev == EVT_BUTTON && arg == 2) {       // отмена: первую базу поставить обязательно
 			if (ST->months >= 0) UI_GO(A_POP, 0);
 		} else if (ev == EVT_BUTTON && arg == 1) {

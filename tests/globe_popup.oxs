@@ -1,0 +1,30 @@
+# Кнопки вращения и зума на рамке глобуса под окнами «место новой базы» и «выбор цели» (BuildNewBaseState,
+# SelectDestinationState — свои кнопки; ревизия 2026-09-26: были мёртвые, A_NONE): scrdef.h GLOBE_HOTSPOTS, scr_geo.c
+# globe_under — вращение/зум и перерисовка всего стека (глобус рисует геоскейп под окном). Новая игра, выбор места
+# первой базы: кнопка «вправо» — центр глобуса на 15° (ctx.globe_lon, _ctx+6: 0 -> #0AAB), кнопка зума — ближе.
+# Снимки — tmp/shots/globe_popup/. Запуск: powershell -File tools\run.ps1 -Script tests\globe_popup.oxs -Headless
+waitmark 1 600
+poke _alien_off 1
+pokew _cursor_x 110
+pokew _cursor_y 100
+click L
+waitmark 2 300
+pokew _cursor_x 119
+pokew _cursor_y 172
+click L
+waitmark 43 600
+wait 30
+shot tmp/shots/globe_popup/00_site.png
+expectw _ctx+6 0
+pokew _cursor_x 288
+pokew _cursor_y 181
+click L
+wait 90
+shot tmp/shots/globe_popup/01_rotated.png
+expectw _ctx+6 2731
+pokew _cursor_x 305
+pokew _cursor_y 166
+click L
+wait 120
+shot tmp/shots/globe_popup/02_zoomed.png
+exit 0

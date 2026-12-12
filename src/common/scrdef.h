@@ -45,14 +45,15 @@ typedef struct { uint8_t id; sdef_t s; const wdef_t *w; } scr_t;
 #define ESC  KEY_ESC
 #define ENT  KEY_ENTER
 
-// Кнопки вращения и масштаба глобуса поверх рисунка GEOBORD (InteractiveSurface).
+// Кнопки вращения и масштаба глобуса поверх рисунка GEOBORD (InteractiveSurface) на окнах поверх геоскейпа
+// (место новой базы, выбор цели): аргументы — как у геоскейпа (scr_geo.c: 30–33 вращение, 34–35 зум)
 #define GLOBE_HOTSPOTS \
-	HOT(259, 176, 12, 10, A_NONE, 0, 0), \
-	HOT(283, 176, 12, 10, A_NONE, 0, 0), \
-	HOT(271, 162, 13, 12, A_NONE, 0, 0), \
-	HOT(271, 187, 13, 12, A_NONE, 0, 0), \
-	HOT(295, 156, 23, 23, A_NONE, 0, 0), \
-	HOT(300, 182, 13, 17, A_NONE, 0, 0)
+	HOT(259, 176, 12, 10, A_CUSTOM, 30, 0), \
+	HOT(283, 176, 12, 10, A_CUSTOM, 31, 0), \
+	HOT(271, 162, 13, 12, A_CUSTOM, 32, 0), \
+	HOT(271, 187, 13, 12, A_CUSTOM, 33, 0), \
+	HOT(295, 156, 23, 23, A_CUSTOM, 34, '+'), \
+	HOT(300, 182, 13, 17, A_CUSTOM, 35, '-')
 
 // Резидент (scrutil.c, Win0): таблица и массивы — константы банка вызывающего, он
 // остаётся подключён на время вызова (в чужом банке их не видно). static inline в
