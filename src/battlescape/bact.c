@@ -146,8 +146,8 @@ uint8_t ba_shot(const bashot_t *q) __banked
 	return s.hit;
 }
 
-// Удар (MeleeAttackBState::resolveHit, :224-281): шанс — accuracyMelee (· melee, если skillApplied;
-// поправки на раны нет); сила — meleePower
+// Удар (MeleeAttackBState::resolveHit, :224-281): шанс — accuracyMelee (· melee, если skillApplied) · поправка на
+// здоровье и раны (getAccuracyModifier); сила — meleePower
 // (оглушение — приклад), у оружия ближнего боя — его мощность и тип урона; strengthApplied — плюс
 // сила; точка удара — у цели со смещением к бьющему (броня — с его стороны). Цель — юнит в клетке
 // (tx, ty, tz); вернёт его номер (#FF — промах или никого)
@@ -161,10 +161,28 @@ static uint8_t melee_target(const bashot_t *a)
 	return 0xFF;
 }
 
+// BattleUnit::getAccuracyModifier (:1548-1571): 25 · здоровье / максимум + 75 − 10 · раны головы и руки с оружием (у
+// двуручного — обеих), не меньше 10; раны — только у бойцов X-COM (bfire.h TV_WOUNDS). Рука — та, где оружие удара
+static uint16_t acc_mod(const bashot_t *a, const unit_t *u, const r_items_t *w)
+{
+	int16_t m = u->hp_max ? 25 * (int16_t)u->hp / u->hp_max + 75 : 100;
+	if (a->shooter < MAX_UNITS) {
+		uint8_t wd[6], n;
+		bitem_t b;
+		far_read(WOUNDS_AT(a->page, a->shooter), wd, 6);
+		n = wd[0];
+		if (w->flags & ITEMS_F_TWO_HANDED) n += wd[2] + wd[3];
+		else n += (bi_hand(a->page, a->shooter, 1, &b) && b.item == a->weapon) ? wd[2] : wd[3];
+		m -= 10 * (int16_t)n;
+	}
+	return m < 10 ? 10 : (uint16_t)m;
+}
+
 static uint8_t melee(const bashot_t *a, const unit_t *u, const r_items_t *w, uint8_t h)
 {
 	uint16_t acc = w->accuracy_melee;            // getFiringAccuracy(BA_HIT): навык — если skillApplied
 	if (w->flags & ITEMS_F_SKILL_APPLIED) acc = acc * u->melee / 100;
+	acc = acc * acc_mod(a, u, w) / 100;
 	// MeleeAttackBState::performMeleeAttack (:197): поза прицеливания, пока играет meleeAnimation (затем
 	// ExplosionBState.cpp:299 aim(false))
 	us_aim(a->page, a->shooter, a->n, 1);

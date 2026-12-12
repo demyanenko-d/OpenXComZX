@@ -1,0 +1,48 @@
+# Меткость удара с ранами (BattleUnit::getAccuracyModifier :1548-1571 в getFiringAccuracy(BA_HIT); bact.c acc_mod): сцена
+# bat_melee, но у бьющего бойца 0 — 9 ран головы (TV_WOUNDS третьей рабочей страницы, #B100): поправка 25 + 75 − 90 —
+# не меньше 10 %, тот же бросок ГСЧ, что в bat_melee оглушал, — промах: пришелец не оглушён (#39B1 = 0), на ногах
+# (#39A4 = 1), опыта ближнего боя нет (EE:3902 = 0). Снимки — tmp/shots/bat_mwound/.
+# Запуск: powershell -File tools\run.ps1 -Script tests\bat_mwound.oxs -Headless
+waitmark 1 600
+poke _alien_off 1
+poke _bi_dbg 3
+pokew _cursor_x 160
+pokew _cursor_y 100
+poke _bat_still 1
+poke _ui_request 248
+waitmark 248 900
+wait 150
+key j
+wait 60
+key x
+wait 10
+key CS+J
+wait 60
+poke 4E:3880 4
+poke 4E:3881 34
+poke 4E:3883 6
+poke 4E:39A6 0
+key c
+wait 60
+expect D1:2D04 48
+poke *scr_battle$pf_page:B100 9
+pokew _cursor_x 296
+pokew _cursor_y 172
+click L
+waitmark 250 200
+wait 30
+shot tmp/shots/bat_mwound/00_menu.png
+pokew _cursor_x 160
+pokew _cursor_y 140
+click L
+# поза прицеливания и кадры удара (meleeAnimation HIT.PCK, bfx.c fx_melee)
+wait 4
+shot tmp/shots/bat_mwound/00b_hit.png
+wait 56
+shot tmp/shots/bat_mwound/01_after.png
+expect 4E:3886 36
+expect 4E:39B1 0
+expect 4E:39A4 1
+# опыт рукопашной бойца 0 (BA_XP + EXP_MELEE — #3102 страницы #EE)
+expect EE:3902 0
+exit 0
