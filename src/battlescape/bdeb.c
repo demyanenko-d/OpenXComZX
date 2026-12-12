@@ -211,8 +211,12 @@ static void loot(const debreq_t *q, uint8_t b)
 	rtab_open(RES_RULE_ARMORS, &ta);
 	for (uint8_t i = q->nsold; i < q->n; i++) {     // трупы
 		far_read(UNITS_FAR + (uint16_t)i * sizeof u, &u, sizeof u);
-		// пришелец (и захваченный разумом — FACTION_PLAYER), не мирный
-		if (u.alive || u.hp || u.faction == FACTION_NEUTRAL || u.armor_rule >= ta.n) continue;
+		// пришелец (и захваченный разумом — FACTION_PLAYER), не мирный; оглушённый — в камеру, если взят (bloot.c)
+		if (u.alive || u.faction == FACTION_NEUTRAL || u.type == 0xFFFF || u.armor_rule >= ta.n) continue;
+		if (u.hp) {
+			uint16_t li = st_live_item(i, u.type);
+			if (li != 0xFFFF) { store(b, &ti, li); continue; }
+		}
 		r_armors_t a;
 		uint16_t corpse;
 		rtab_get(&ta, u.armor_rule, &a);
@@ -330,6 +334,7 @@ static void score(const debreq_t *q, uint8_t success, uint8_t i0)
 	rtab_open(RES_RULE_UNITS, &tu);
 	rtab_open(RES_RULE_ITEMS, &ti);
 	rtab_open(RES_RULE_ARMORS, &ta);
+	st_live_reset(q->craft);                     // места в камерах (bloot.c)
 	for (uint8_t i = i0; i < q->n; i++) {
 		far_read(UNITS_FAR + (uint16_t)i * sizeof u, &u, sizeof u);
 		uint8_t f = u.faction;                   // сравнения — с копиями (SDCC 4.5)
@@ -359,7 +364,19 @@ static void score(const debreq_t *q, uint8_t success, uint8_t i0)
 						if (c < ti.n) add_stat(D_CORPSE, (int16_t)rtab_word(&ti, c, offsetof(r_items_t, recovery_points)));
 					}
 				}
-			} else if (success) add_stat(D_LIVE, value * 2);   // оглушён и подобран
+			} else if (success) {                     // оглушён и подобран: в камеру базы или труп (bloot.c)
+				int16_t v;
+				if (st_live(i, u.type, &v)) add_stat(D_LIVE, v);
+				else if (u.armor_rule < ta.n) {
+					r_armors_t a;
+					uint16_t c;
+					rtab_get(&ta, u.armor_rule, &a);
+					if (a.corpse_battle.n) {
+						rtab_tail(&ta, a.corpse_battle.off, &c, 2);
+						if (c < ti.n) add_stat(D_CORPSE, (int16_t)rtab_word(&ti, c, offsetof(r_items_t, recovery_points)));
+					}
+				}
+			}
 		} else if (u.type == 0xFFFF && !u.hp) {    // погиб боец
 			uint8_t st = 0;
 			rtab_t ts;

@@ -133,3 +133,45 @@ uint16_t st_objcount(uint8_t page, uint8_t type, uint8_t *at) __banked
 	}
 	return n;
 }
+
+// Живые пленные (DebriefingState::recoverAlien :1731-1776): оглушённый пришелец — в камеру базы предметом с тем же id
+// (units liveItem), если там есть место (Base::getAvailableContainment, до первого месяца — всегда); очки — value · 2,
+// если тема с тем же id не изучена, иначе 10. Мест нет — его труп (строка трупов, склад — bdeb.c loot). Окна
+// NoContainmentState («пришелец умер — нет камер») пока нет
+static uint8_t __at(0xBBE0) lv_room;         // мест в камерах осталось
+static uint8_t __at(0xBBE1) lv_mask[5];      // взятые в камеру юниты — бит на юнита (MAX_BUNITS)
+
+void st_live_reset(uint16_t craft) __banked
+{
+	uint8_t b = NONE8;
+	if (craft < MAX_CRAFTS && ST->craft[(uint8_t)craft].type != NONE8) b = ST->craft[(uint8_t)craft].base;
+	else if ((craft & 0xFF00) == 0x8000) b = (uint8_t)craft;
+	memset(lv_mask, 0, sizeof lv_mask);
+	lv_room = 0;
+	if (ST->months < 0) { lv_room = 255; return; }
+	if (b >= MAX_BASES) return;
+	caps_t a, u;
+	base_caps(b, &a, &u);
+	if (a.aliens > u.aliens) lv_room = a.aliens - u.aliens > 255 ? 255 : (uint8_t)(a.aliens - u.aliens);
+}
+
+uint8_t st_live(uint8_t i, uint16_t type, int16_t *v) __banked
+{
+	rtab_t t;
+	uint8_t k = i;                          // копия (SDCC 4.5: параметр-байт после вызовов)
+	if (!lv_room || k >= MAX_BUNITS || !rtab_open(RES_RULE_UNITS, &t) || type >= t.n) return 0;
+	if (rtab_word(&t, type, offsetof(r_units_t, live_item)) == 0xFFFF) return 0;
+	uint16_t r = rtab_word(&t, type, offsetof(r_units_t, live_research));
+	*v = r != 0xFFFF && !res_done(r) ? (int16_t)rtab_word(&t, type, offsetof(r_units_t, value)) * 2 : 10;
+	lv_room--;
+	lv_mask[k >> 3] |= (uint8_t)(1 << (k & 7));
+	return 1;
+}
+
+uint16_t st_live_item(uint8_t i, uint16_t type) __banked
+{
+	rtab_t t;
+	uint8_t k = i;
+	if (k >= MAX_BUNITS || !(lv_mask[k >> 3] & (uint8_t)(1 << (k & 7))) || !rtab_open(RES_RULE_UNITS, &t) || type >= t.n) return 0xFFFF;
+	return rtab_word(&t, type, offsetof(r_units_t, live_item));
+}

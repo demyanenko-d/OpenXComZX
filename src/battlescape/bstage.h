@@ -39,6 +39,13 @@ uint16_t st_objcount(uint8_t page, uint8_t type, uint8_t *at) __banked;
 // не берутся
 typedef struct { uint16_t str; uint8_t qty; int16_t score; } strow_t;
 uint8_t st_recovery(uint8_t page, uint8_t ufo, uint16_t craft, strow_t *out, uint8_t max, uint8_t skip) __banked;
+// Живые пленные (DebriefingState::recoverAlien, bloot.c): st_live_reset — места в камерах базы корабля craft (как у
+// st_recovery; оборона базы — #80 | база);
+// st_live — оглушённый юнит i вида type: 1 — в камеру (очки — в *v), 0 — мест нет или живого предмета нет (труп);
+// st_live_item — его живой предмет, если взят в камеру (#FFFF — нет)
+void st_live_reset(uint16_t craft) __banked;
+uint8_t st_live(uint8_t i, uint16_t type, int16_t *v) __banked;
+uint16_t st_live_item(uint8_t i, uint16_t type) __banked;
 // Окно BriefingState (SCR_BRIEFING) развёртывания dep: тексты DYN(0..3) — заголовок, цель корабля
 // craft, корабль, брифинг. st_brief_stage(1) — брифинг следующей фазы поверх боя (OK — назад в бой),
 // 0 — перед боем (OK — бой)
