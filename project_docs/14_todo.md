@@ -97,11 +97,10 @@
   Скорость времени события сбрасывают на 5 с (timerReset) — у нас тоже (`ST->speed = 0`: gtime.c, month.c,
   scr_geo*.c). Если нужна кнопка «OK — 5 Secs» и в остальных окнах — это отступление от оригинала,
   решение за пользователем.
-- [ ] **Тесты на сборке UFO** (прогон 2026-12-10, `build.ps1 -Game UFO`): selftest, sfx, ufopaedia_ufo, bat_render,
-  bat_doors, ui_geoscape — проходят; bat_walk, bat_fire, bat_gren (клетки и номера под карты TFTD) и bat_exact
-  (на карте UFO путь бойца длиннее — к сверке кадра он ещё идёт: время 2 против 44; кнопки панели у
-  обеих игр на тех же местах — BattlescapeState.cpp:100-115) — нет.
-  Нужны варианты под UFO или проверки, не зависящие от карты и панели.
+- [ ] **Тесты на сборке UFO** (прогон 2026-12-12 всего набора на `build.ps1 -Game UFO`: 45 из 120 проходят). С
+  2026-12-12 `runtests.ps1` без имён на сборке UFO (`tmp/build/game.txt`) гоняет свой набор — эти 45 и
+  `ufopaedia_ufo`. Остальным нужны UFO-варианты (сценарии привязаны к картам, предметам, спискам и окнам TFTD;
+  таймауты, что смотрел, — щелчки по чужим позициям списков, не зависания): sfx_depth aliens dogfight dogfight2 lab bat_exact bat_walk bat_warn bat_abort bat_save bat_save_sd bat_iron bat_fire bat_geo bat_kill bat_die bat_xdie bat_hands bat_ai bat_geo_win bat_react bat_gren bat_fog bat_eye bat_night bat_midstep bat_breath bat_reveal bat_hide bat_ship bat_diagwall bat_tlevel bat_follow bat_known bat_spot bat_hit bat_aidoor bat_agren bat_agnode bat_escape bat_ambush bat_melee bat_amelee bat_rehit bat_rmelee bat_firept bat_panic bat_revive bat_zombie bat_boom bat_smoke bat_smokev bat_flee bat_civ bat_stage bat_stciv bat_obj bat_objfail bat_geo_lose bat_final geo_final bat_terrain bat_crash bat_medikit bat_medrev bat_minimap bat_weight bat_psi bat_mc bat_mcamp bat_he bat_prox bat_launch bat_expl intercept_live.
 
 ## 1. Архитектура, память, перерисовка
 

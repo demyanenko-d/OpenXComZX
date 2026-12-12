@@ -134,6 +134,8 @@ if (-not $NoCard -and (IsLocal 'oxz_card.img') -and (-not (Test-Path $img) -or (
 # Заголовки из реестров конвертера — в tmp\build\gen
 $gen = Join-Path $out 'gen'
 Invoke-Tool $conv @('headers', $gen)
+# для какой игры сборка — runtests.ps1 берёт по ней свой набор тестов
+[IO.File]::WriteAllText((Join-Path $out 'game.txt'), $Game)
 
 # --debug: отладочные записи (.adb -> oxz.cdb) с адресами и статических функций —
 # для меток отладчика и профилировщика эмулятора (tools/mklabels.js); код не меняется.
