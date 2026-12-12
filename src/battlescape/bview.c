@@ -721,7 +721,7 @@ static void scroll_tick(void)
 static const uint8_t arrow_bob[8] = { 0, 1, 2, 1, 0, 1, 2, 1 };   // Map.cpp:500 arrowBob
 uint8_t bat_still;                       // 1 — стрелка не качается (сверка кадров в сценариях: poke _bat_still 1)
 // Стрелка — над головой выбранного бойца: середина клетки, 24 - рост (стоя 22, на колене 14 и
-// ещё 2) - высота стрелки, плюс качание (Map.cpp:1185-1198); у идущего — со смещением шага.
+// ещё 2) - высота стрелки, плюс качание (Map.cpp:1185-1198) и высота пола; у идущего — со смещением шага.
 static uint8_t arrow_calc(int16_t *px, int16_t *py)
 {
 	if (sel >= nunits) return 0;
@@ -729,7 +729,8 @@ static uint8_t arrow_calc(int16_t *px, int16_t *py)
 	if (!(u->flags & RU_ALIVE) || u->z > level) return 0;
 	int16_t x = ((int16_t)u->x - u->y) * 16 + 12;
 	int16_t y = ((int16_t)u->x + u->y) * 8 - (int16_t)u->z * 24 + ((u->flags & RU_KNEEL) ? -1 : -7)
-		+ (bat_still ? 0 : arrow_bob[(frames / 5) & 7]);
+		+ (bat_still ? 0 : arrow_bob[(frames / 5) & 7])
+		+ (int8_t)far_byte(FAR(0x43, 0x3A00) + sel);   // высота пола под ним (bsprite.c tlv, память банка 20)
 	if (wk_u == sel) { x += wk_ox; y += wk_oy; }
 	*px = x; *py = y;
 	return 1;

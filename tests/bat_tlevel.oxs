@@ -1,7 +1,7 @@
 # Высота пола под юнитом (Map::calculateWalkingOffset :1457, getTerrainLevel :1485-1500; bsprite.c tlevel): юнит на
 # приподнятой клетке рисуется выше на её T_Level (меньший у пола и объекта). Отладочный бой TFTD: боец 0 выведен в
 # (14,2) — дно с высотой −12: у всех частей его спрайта (D2:3400 + 64·юнит: число частей, затем части по 10 байт,
-# dy — десятый байт) сдвиг −12 (#F4). Снимки — tmp/shots/bat_tlevel/.
+# dy — десятый байт) сдвиг −12 (#F4); стрелка над ним — тоже. Снимки — tmp/shots/bat_tlevel/.
 # Запуск: powershell -File tools\run.ps1 -Script tests\bat_tlevel.oxs -Headless
 waitmark 1 600
 poke _alien_off 1
@@ -25,4 +25,6 @@ expect D2:3400 5
 expect D2:340A 244
 expect D2:3414 244
 expect D2:341E 244
+# стрелка над выбранным — тоже выше на высоту пола (bview.c arrow_calc): мировой y 109 (на ровном было бы 121)
+expect _ar_y 109
 exit 0
