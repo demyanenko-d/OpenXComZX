@@ -222,7 +222,7 @@ static void loot(const debreq_t *q, uint8_t b)
 	}
 	for (uint16_t i = 0; i < BI_MAX; i++) {          // упавшее в бою (вещи выбывших)
 		bitem_t it;
-		if (!dropped(q, i, &it, &ti)) continue;
+		if (!dropped(q, i, &it, &ti) || it.item == gv.alien_fuel) continue;   // топливо — bloot.c st_recovery
 		store(b, &ti, it.item);
 		if (it.ammo != 0xFFFF && it.rounds) store(b, &ti, it.ammo);
 	}
@@ -371,7 +371,7 @@ static void score(const debreq_t *q, uint8_t success, uint8_t i0)
 	if (success)                                 // упавшее в бою (вещи выбывших; не груз корабля и не
 		for (uint16_t i = 0; i < BI_MAX; i++) {  //   трупы — те по убитым): их recoveryPoints
 			bitem_t b;
-			if (!dropped(q, i, &b, &ti)) continue;
+			if (!dropped(q, i, &b, &ti) || b.item == gv.alien_fuel) continue;   // топливо — своей строкой (bloot.c)
 			int16_t rp = (int16_t)rtab_word(&ti, b.item, offsetof(r_items_t, recovery_points));
 			if (rp) add_stat(D_ART, rp);
 		}

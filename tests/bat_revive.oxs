@@ -2,7 +2,7 @@
 # Units): сцена bat_amelee — пришелец оглушил бойца 0 (49 >= здоровья 40). В ходе X-COM ставим ему
 # оглушение 40 (#3891); ход пришельцев; в начале следующего хода X-COM оно 39 < 40 — боец встаёт
 # (#3884 = 1) со временем своего хода (#3886 = 60), тело с пола убрано (запись предметов 8 —
-# #2D50 страницы #D1 = #FF), оружие остаётся на полу. Снимки — tmp/shots/bat_revive/.
+# #2D5A страницы #D1 = #FF; запись 8 — топливо источника питания, bexpl.c fuel_sources), оружие остаётся на полу. Снимки — tmp/shots/bat_revive/.
 # Запуск: powershell -File tools\run.ps1 -Script tests\bat_revive.oxs -Headless
 waitmark 1 600
 poke _alien_off 1
@@ -54,5 +54,5 @@ shot tmp/shots/bat_revive/00.png
 expect 4E:3884 1
 expect 4E:3886 60
 expect 4E:3891 39
-expect D1:2D50 255
+expect D1:2D5A 255
 exit 0

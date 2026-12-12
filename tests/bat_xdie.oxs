@@ -63,11 +63,11 @@ wait 30
 shot tmp/shots/bat_xdie/11_body.png
 peek 4E:3880 8
 peek D1:2D00 10
-peek D1:2D50 10
+peek D1:2D5A 10
 expect 4E:3888 0
 expect 4E:3883 3
 expect D1:2D00 254
-expect D1:2D50 254
-expect D1:2D52 6
-expect D1:2D53 34
+expect D1:2D5A 254
+expect D1:2D5C 6
+expect D1:2D5D 34
 exit 0

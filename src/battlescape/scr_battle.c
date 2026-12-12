@@ -561,7 +561,7 @@ static uint8_t load_gen(uint16_t terrain)
 	for (uint8_t i = 0; i < nunits; i++) ru_put(i);
 	bv_sync(nunits);
 	ex_obj_setup(pf_page, bt_dep, !bt_stage);   // цели миссии (setupObjectives) — до взрывов крушения
-	if (mis_crash && !bt_stage) {            // сбитый НЛО: источники питания взрываются (bexpl.c)
+	{                                        // топливо в источники питания, у сбитого НЛО — их взрывы (bexpl.c)
 		exreq_t e;
 		e.page = pf_page; e.cells = cells; e.sx = m_sx; e.sy = m_sy; e.sz = m_sz; e.n = nunits;
 		ex_crash(&e);

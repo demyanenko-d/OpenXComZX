@@ -10,6 +10,8 @@
 #include "rules.h"
 #include "state.h"
 #include "loader.h"
+#include "bitems.h"
+#include "game.h"
 #include "mapgen.h"
 #include "units.h"
 #include "vision.h"
@@ -83,7 +85,21 @@ uint8_t st_recovery(uint8_t page, uint8_t ufo, uint16_t craft, strow_t *out, uin
 		k++;
 		if (b < MAX_BASES && i < MAX_ITEMS) ST->base[b].items[i] += n;
 	}
-	return k;
+	// топливо пришельцев с поля (recoverItems :1652-1656; клетки источников — bexpl.c fuel_sources): строка alienFuel
+	// после частей НЛО (:852) — по alienFuelQuantity за предмет и его recoveryPoints, столько же на склад
+	uint16_t fi = gv.alien_fuel, nf = 0;
+	if (fi == 0xFFFF || fi >= ti.n || k >= max) return k;
+	for (uint16_t i = 0; i < BI_MAX; i++) {
+		bitem_t bi;
+		far_read(FAR(page + 1, TL_BITEMS) + i * sizeof bi, &bi, sizeof bi);
+		if (bi.owner == BI_GROUND && bi.slot == BI_DROP && bi.item == fi) nf++;
+	}
+	if (!nf) return k;
+	uint16_t n = nf * gv.alien_fuel_amount;
+	out[k].str = rtab_word(&ti, fi, 0); out[k].qty = n > 255 ? 255 : (uint8_t)n;
+	out[k].score = (int16_t)(nf * (int16_t)rtab_word(&ti, fi, offsetof(r_items_t, recovery_points)));
+	if (b < MAX_BASES && fi < MAX_ITEMS && (rtab_word(&ti, fi, offsetof(r_items_t, flags)) & ITEMS_F_RECOVER)) ST->base[b].items[fi] += n;
+	return (uint8_t)(k + 1);
 }
 
 // BattlescapeGenerator::setupObjectives (BattlescapeGenerator.cpp:2995-3008): части пола, стен и

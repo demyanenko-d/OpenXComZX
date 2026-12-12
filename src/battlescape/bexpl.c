@@ -506,11 +506,40 @@ void ex_unit(const exreq_t *q, uint8_t u, uint8_t by) __banked
 	ex_by = 0xFF;
 }
 
+// BattlescapeGenerator::fuelPowerSources (:1790-1803; до взрывов крушения — :621-629): в каждую клетку с объектом
+// UFO_POWER_SOURCE (specialType 2) — предмет топлива на землю (vars.rul alienFuel: STR_ELERIUM_115 у UFO, STR_ZRBITE
+// у TFTD); разбор даёт за него alienFuel·количество (bdeb.c). Оригинал не кладёт, если у блока карты свои предметы
+// (_generateFuel) — у нас кладёт всегда
+static void fuel_sources(const exreq_t *q)
+{
+	uint16_t fuel = gv.alien_fuel, i = 0;
+	if (fuel == 0xFFFF) return;
+	Q = q;
+	far_t tb = FAR(q->page + 1, TL_BITEMS);
+	for (uint8_t z = 0; z < q->sz; z++)
+		for (uint8_t y = 0; y < q->sy; y++)
+			for (uint8_t x = 0; x < q->sx; x++) {
+				uint8_t o = far_byte(cell_at(x, y, z) + 3);
+				if (!o || prop(o, 10) != 2) continue;
+				bitem_t b;
+				for (; i < BI_MAX && far_byte(tb + i * sizeof b) != BI_NONE; i++) ;   // свободная запись
+				if (i == BI_MAX) return;
+				b.owner = BI_GROUND; b.slot = BI_DROP; b.x = x; b.y = y; b.z = z;
+				b.item = fuel; b.ammo = 0xFFFF; b.rounds = 0;
+				far_write(tb + i * sizeof b, &b, sizeof b);
+				bi_used((uint8_t)(i + 1));
+			}
+}
+
 // BattlescapeGenerator::explodePowerSources (BattlescapeGenerator.cpp:1808-1830): у сбитого НЛО каждый
 // объект UFO_POWER_SOURCE (specialType 2) с шансом 75 % взрывается — HE 180 + 0..70, радиус 10, точка —
-// угол клетки на середине высоты; затем цепь взрывов местности. Без экрана (идёт сборка карты)
+// угол клетки на середине высоты; затем цепь взрывов местности. Без экрана (идёт сборка карты). Сначала — топливо в
+// источники (fuelPowerSources); взрывы — только у сбитого НЛО (scr_battle.c mis_crash) и не в следующей фазе (bt_stage)
+extern uint8_t mis_crash;
 void ex_crash(const exreq_t *q) __banked
 {
+	fuel_sources(q);
+	if (!mis_crash || far_byte(FAR(0x4E, 0x3812))) return;   // scr_battle.c bt_stage (память банка 31)
 	Q = q;
 	ex_quiet = 1;
 	ex_by = 0xFF;
