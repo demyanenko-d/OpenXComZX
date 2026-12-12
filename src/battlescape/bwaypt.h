@@ -25,5 +25,7 @@ typedef struct {
 	uint8_t a, intel, right, cost, aim;
 } wpgo_t;
 uint8_t wp_go(const wpgo_t *g) __banked;
+// Граната пришельца g->a в цель tg (grenadeAction; нужны c, u, v, a, intel): 1 — бросил (u в памяти устарел)
+uint8_t wp_gren(const wpgo_t *g, uint8_t tg) __banked;
 
 #endif

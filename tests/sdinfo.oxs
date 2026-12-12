@@ -1,7 +1,7 @@
 # Экран диагностики SD (src/kernel/sddiag.c, окно SCR_SDINFO = 14; 23_distribution.md §5).
 # Норма: карта читается, чтение пачкой (CMD18 + DMA) совпадает с посекторным (CMD17),
-# все 13 пакетов найдены. Результаты — в памяти банка 14 (страница #3E, D с #B000 =
-# смещение #3000): +#04 mount (#FE — смонтирован до диагностики), +#85 fat32,
+# все 13 пакетов найдены. Результаты — в памяти банка 14 (страница #3E, D с #B800 =
+# смещение #3800): +#04 mount (#FE — смонтирован до диагностики), +#85 fat32,
 # +#05 rd (0 — пачка = посекторно), +#18..#24 коды пакетов (0 — OK); раскладка — sddiag.c sdd_t.
 # Главное меню само зовёт диагностику и открывает окно, только если с картой беда, —
 # здесь оно открывается запросом. Снимки — tmp/shots/sdinfo/.
@@ -16,19 +16,19 @@ poke _ui_request 14
 waitmark 14 600
 wait 4
 shot tmp/shots/sdinfo/00_ok.png
-expect 3E:3004 0xFE
-expect 3E:3085 1
-expect 3E:3005 0
-expect 3E:3018 0
-expect 3E:301B 0
-expect 3E:3024 0
+expect 3E:3804 0xFE
+expect 3E:3885 1
+expect 3E:3805 0
+expect 3E:3818 0
+expect 3E:381B 0
+expect 3E:3824 0
 expect _fat_nodma 0
 # RETRY — повтор той же проверки
 key R
 waitmark 14 600
 wait 4
 shot tmp/shots/sdinfo/01_retry.png
-expect 3E:3005 0
+expect 3E:3805 0
 key SPACE
 waitmark 1 300
 echo sdinfo scenario OK

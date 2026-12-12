@@ -62,7 +62,7 @@ typedef struct {
 #define MOUNT_EARLY 0xFE
 // В памяти банка (build.ps1: ram банка 14), а не в Win1: Win1 почти полон. Память банка при
 // старте не обнуляется — sddiag_run чистит D первым делом; экран зовёт её на EVT_OPEN.
-static sdd_t __at(0xB000) D;
+static sdd_t __at(0xB800) D;   // память банка 14 (с 2026-12-12 — с #B800: ниже место отдано коду)
 
 static char *put(char *p, const char *s)
 {

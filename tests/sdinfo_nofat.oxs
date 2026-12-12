@@ -10,10 +10,10 @@ waitmark 14 1500
 poke _alien_off 1
 wait 4
 shot tmp/shots/sdinfo/08_nofat.png
-expect 3E:3004 3
-expect 3E:3080 7
-expect 3E:3081 1
-expect 3E:3005 6
+expect 3E:3804 3
+expect 3E:3880 7
+expect 3E:3881 1
+expect 3E:3805 6
 key SPACE
 waitmark 1 300
 echo sdinfo nofat scenario OK

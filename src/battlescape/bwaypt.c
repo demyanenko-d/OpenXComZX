@@ -1,4 +1,5 @@
-// Путевые точки ракеты пришельца (AIModule::wayPointAction, AIModule.cpp:1674-1755; банк 14): путь от стрелка к
+// Взрывное оружие пришельца (банк 14; из bai.c — банк 36 полон): граната (grenadeAction, getNodeOfBestEfficacy) и
+// путевые точки ракеты (AIModule::wayPointAction, AIModule.cpp:1674-1755): путь от стрелка к
 // цели — шагами поиска пути; на каждом шаге линия с проверкой вокселей (calculateLine) от центра текущей клетки
 // к последней точке. Упёрлась в стену, пол или объект — точка на прошлой клетке пути; упёрлась в юнит в текущей
 // клетке, и это цель, — точка в цели. Точек не больше max. Высота точки — середина клетки (z · 24 + 16); путь
@@ -17,6 +18,7 @@
 #include "bproj.h"
 #include "bmenu.h"
 #include "doors.h"
+#include "mapgen.h"
 #include "bwaypt.h"
 #include "../map.h"
 
@@ -68,7 +70,7 @@ static uint8_t eff(const aictx_t *c, const unit_t *u, const vu_t *v, uint8_t a, 
 {
 	int8_t desp = (int8_t)((100 - u->mor) / 10);
 	if (u->hp_max - u->hp > u->hp_max / 3 * 2) desp += 3;
-	int8_t e = (int8_t)(desp + ST->difficulty / 2 + 1), en = 1;
+	int8_t e = (int8_t)(desp + ST->difficulty / 2 + !ai_in_danger(v[tg].x, v[tg].y, v[tg].z)), en = 1;   // цель — вне опасной зоны (:1565)
 	for (uint8_t i = 0; i < c->n; i++) {
 		if (i == tg || !(v[i].flags & VU_ALIVE) || v[i].z != v[tg].z || ai_in_danger(v[i].x, v[i].y, v[i].z)) continue;
 		int16_t dx = (int16_t)v[i].x - v[tg].x, dy = (int16_t)v[i].y - v[tg].y;
@@ -144,4 +146,80 @@ uint8_t wp_go(const wpgo_t *g) __banked
 	if (!g->aim) return (uint8_t)(1 + dir_to((int16_t)pt[0] - g->u->x, (int16_t)pt[1] - g->u->y));
 	wp_fire(g->c, g->a, g->right, g->b, g->w, g->cost, pt, nw);
 	return 9;
+}
+
+static uint8_t is_alien(uint8_t i)
+{
+	return far_byte(UNITS_FAR + (uint16_t)i * sizeof(unit_t) + offsetof(unit_t, faction)) == FACTION_HOSTILE;
+}
+
+// getNodeOfBestEfficacy (:2108-2160): узлы (не пустышки) в 20 клетках от бросающего и дальше радиуса взрыва;
+// очки — +1 за известного врага ближе радиуса к узлу, −2 за своего (и за себя); лучший — с очками больше 2.
+// Расстояние — ceil(sqrt(dx² + dy²)) по x, y (TileEngine::distance), видимость узла — тот же этаж. 1 — нашёл (xy)
+static uint8_t best_node(const wpgo_t *g, int16_t rad, uint8_t *xy)
+{
+	const unit_t *u = g->u;
+	const vu_t *v = g->v;
+	far_t np;
+	uint16_t nn = mapgen_nodes(&np);
+	int8_t best = 2;
+	uint16_t r2 = (uint16_t)(rad * rad), in2 = rad > 0 ? (uint16_t)((rad - 1) * (rad - 1)) : 0;
+	for (uint16_t k = 0; k < nn; k++) {
+		bnode_t b;
+		far_read(np + (uint32_t)k * sizeof b, &b, sizeof b);
+		if (b.x == 0xFF || b.z != u->z) continue;
+		int16_t dx = (int16_t)b.x - u->x, dy = (int16_t)b.y - u->y;
+		uint16_t d2 = (uint16_t)(dx * dx + dy * dy);
+		if (d2 > 400 || d2 <= r2) continue;          // дальше 20 или в радиусе от себя
+		int8_t pts = 0;
+		for (uint8_t i = 0; i < g->c->n; i++) {
+			if (!(v[i].flags & VU_ALIVE) || v[i].z != b.z || ai_in_danger(v[i].x, v[i].y, v[i].z)) continue;
+			dx = (int16_t)v[i].x - b.x; dy = (int16_t)v[i].y - b.y;
+			if (rad <= 0 || (uint16_t)(dx * dx + dy * dy) > in2) continue;   // distance < radius
+			if (i == g->a || is_alien(i)) pts -= 2;
+			else if (far_byte(TSS_FAR + i) <= g->intel) pts++;
+		}
+		if (pts > best) { best = pts; xy[0] = b.x; xy[1] = b.y; }
+	}
+	return best > 2;
+}
+
+// Граната (AIModule::grenadeAction :1839-1874): с хода 3 (turnAIUseGrenade), времени хватает (4 — достать, взвод
+// 50 % и бросок 25 % времени), взрыв у цели выгоден (eff), иначе — узел лучшей выгоды. Бросок — сразу взведённой
+// (bact.c throw_it), взрыв — в конце хода; упала — опасная зона до конца хода (ProjectileFlyBState.cpp:527-532;
+// точка — цель броска, не место падения) — bai.c ai_dz
+uint8_t wp_gren(const wpgo_t *g, uint8_t tg) __banked
+{
+	const aictx_t *c = g->c;
+	const unit_t *u = g->u;
+	const vu_t *v = g->v;
+	if (c->turn < 3) return 0;
+	uint8_t cost = (uint8_t)(4 + (uint16_t)u->tu_max * 75 / 100);
+	if (u->tu < cost) return 0;
+	uint16_t gi = bi_grenade(c->page, g->a, 0);
+	rtab_t t;
+	r_items_t w;
+	if (gi == 0xFFFF || !rtab_open(RES_RULE_ITEMS, &t) || gi >= t.n) return 0;
+	rtab_get(&t, gi, &w);
+	int16_t rad = w.blast_radius;
+	if (rad < 0) rad = w.damage_type == 2 ? w.power / 30 + 1 : (w.damage_type == 3 || w.damage_type == 6 || w.damage_type == 9) ? w.power / 20 : 0;
+	if (rad > 11) rad = 11;
+	uint8_t tx = v[tg].x, ty = v[tg].y, tz = v[tg].z;
+	if (!eff(c, u, v, g->a, tg, g->intel, rad)) {   // у цели невыгодно — узел лучшей выгоды
+		uint8_t xy[2];
+		if (!best_node(g, rad, xy)) return 0;
+		tx = xy[0]; ty = xy[1]; tz = u->z;
+	}
+	uint8_t hand;
+	if (bi_grenade(c->page, g->a, &hand) == 0xFFFF) return 0;
+	bi_hands(c->page, c->n);
+	bafire_t q;
+	q.s.page = c->page; q.s.cells = c->cells; q.s.sx = c->sx; q.s.sy = c->sy; q.s.sz = c->sz;
+	q.s.shooter = g->a; q.s.n = c->n; q.s.tx = tx; q.s.ty = ty; q.s.tz = tz;
+	q.s.action = BA_THROW; q.s.acc = u->throwing;
+	q.hand = hand; q.tu = cost;
+	if (ba_fire(&q)) return 0;                       // далеко или некуда (validateThrow)
+	uint8_t dz[4] = { tx, ty, tz, (uint8_t)(rad > 0 ? rad : 1) };
+	far_write(FAR(0xED, 0x3FFC), dz, 4);            // bai.c ai_dz
+	return 1;
 }

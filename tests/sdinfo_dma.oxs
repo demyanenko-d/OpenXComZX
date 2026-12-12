@@ -19,16 +19,16 @@ poke _ui_request 14
 waitmark 14 600
 wait 4
 shot tmp/shots/sdinfo/03_dma_fault.png
-expect 3E:3005 1
-expect 3E:3006 0
-expect 3E:3018 0
-expect 3E:3024 0
+expect 3E:3805 1
+expect 3E:3806 0
+expect 3E:3818 0
+expect 3E:3824 0
 fault dmaspi 0
 key R
 waitmark 14 600
 wait 4
 shot tmp/shots/sdinfo/04_dma_back.png
-expect 3E:3005 0
+expect 3E:3805 0
 key SPACE
 waitmark 1 300
 echo sdinfo dma scenario OK

@@ -9,10 +9,10 @@ waitmark 14 1500
 poke _alien_off 1
 wait 4
 shot tmp/shots/sdinfo/06_nocard.png
-expect 3E:3001 1
-expect 3E:3002 0xFF
-expect 3E:3004 1
-expect 3E:3005 6
+expect 3E:3801 1
+expect 3E:3802 0xFF
+expect 3E:3804 1
+expect 3E:3805 6
 key SPACE
 waitmark 1 300
 echo sdinfo nocard scenario OK

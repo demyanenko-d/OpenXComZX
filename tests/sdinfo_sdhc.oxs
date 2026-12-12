@@ -14,13 +14,13 @@ poke _ui_request 14
 waitmark 14 600
 wait 4
 shot tmp/shots/sdinfo/05_sdhc.png
-expect 3E:3003 8
-expect 3E:3085 1
-expect 3E:3005 0
-expect 3E:3018 0
-expect 3E:3019 0
-expect 3E:301E 0
-expect 3E:3024 0
+expect 3E:3803 8
+expect 3E:3885 1
+expect 3E:3805 0
+expect 3E:3818 0
+expect 3E:3819 0
+expect 3E:381E 0
+expect 3E:3824 0
 key SPACE
 waitmark 1 300
 echo sdinfo sdhc scenario OK

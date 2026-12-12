@@ -12,11 +12,11 @@ uint16_t math_req;
 // Итог — в памяти банка 14 (страница #3E, от #3400): +0 ошибок, +2 пар проверено,
 // +4 x, +8 y, +C операция первой ошибки (1 — x*y, 2 — x/y, 3 — x%y, 4, 5 — то же со знаком,
 // 6 — u16*u16, 7 — s16*s16)
-static uint16_t __at(0xB400) mt_fail;
-static uint16_t __at(0xB402) mt_cnt;
-static uint32_t __at(0xB404) mt_x;
-static uint32_t __at(0xB408) mt_y;
-static uint8_t __at(0xB40C) mt_op;
+static uint16_t __at(0xBC00) mt_fail;
+static uint16_t __at(0xBC02) mt_cnt;
+static uint32_t __at(0xBC04) mt_x;
+static uint32_t __at(0xBC08) mt_y;
+static uint8_t __at(0xBC0C) mt_op;
 
 static const uint32_t edge[] = {
 	0, 1, 2, 3, 7, 10, 100, 127, 128, 129, 255, 256, 257, 1000, 21600, 32767, 32768, 32769,
