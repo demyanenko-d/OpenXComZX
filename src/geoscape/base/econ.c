@@ -565,12 +565,13 @@ uint8_t craft_add(uint8_t b, uint8_t type, uint8_t transit) __banked
 	return NONE8;
 }
 
-// PurchaseState::btnOkClick: деньги, поставки (солдаты и корабли — сразу с transit).
+// PurchaseState::btnOkClick: деньги, поставки (солдаты и корабли — сразу с transit). Деньги — за то, что появилось:
+// солдат и кораблей могло не хватить мест в общем пуле (MAX_SOLDIERS, MAX_CRAFTS; ревью 2026-10-24 — списывалось всё)
 void econ_buy(uint8_t b, uint8_t kind, uint8_t what, uint16_t qty) __banked
 {
 	rtab_t t;
 	if (!qty) return;
-	funds_add(-price(kind, what, 0) * (int32_t)qty);
+	uint16_t done = qty;
 	switch (kind) {
 	case BUY_SOLDIER: {
 		rtab_open(RES_RULE_SOLDIERS, &t);
@@ -578,7 +579,7 @@ void econ_buy(uint8_t b, uint8_t kind, uint8_t what, uint16_t qty) __banked
 		if (!h) h = (uint8_t)gv.time_personnel;
 		for (uint16_t i = 0; i < qty; i++) {
 			uint8_t s = soldier_new(b);
-			if (s == NONE8) break;
+			if (s == NONE8) { done = i; break; }
 			soldier_t so;
 			soldier_get(s, &so);
 			so.transit = h;
@@ -591,7 +592,7 @@ void econ_buy(uint8_t b, uint8_t kind, uint8_t what, uint16_t qty) __banked
 	case BUY_CRAFT:
 		rtab_open(RES_RULE_CRAFTS, &t);
 		for (uint16_t i = 0; i < qty; i++)
-			craft_add(b, what, (uint8_t)rtab_word(&t, what, offsetof(r_crafts_t, transfer_time)));
+			if (craft_add(b, what, (uint8_t)rtab_word(&t, what, offsetof(r_crafts_t, transfer_time))) == NONE8) { done = i; break; }
 		break;
 	case BUY_ITEM: {
 		rtab_open(RES_RULE_ITEMS, &t);
@@ -600,6 +601,7 @@ void econ_buy(uint8_t b, uint8_t kind, uint8_t what, uint16_t qty) __banked
 		break;
 	}
 	}
+	funds_add(-price(kind, what, 0) * (int32_t)done);
 }
 
 // Craft::unload: оружие (пусковые + обоймы), трюм, техника — на склад базы.
