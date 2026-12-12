@@ -82,6 +82,12 @@ static fs_t *find(uint8_t x, uint8_t y, uint8_t z)
 	return 0;
 }
 
+uint8_t fs_fire_at(uint8_t x, uint8_t y, uint8_t z) __banked
+{
+	const fs_t *f = find(x, y, z);
+	return f && f->fire;
+}
+
 static fs_t *add(uint8_t x, uint8_t y, uint8_t z)
 {
 	fs_t *f = find(x, y, z);

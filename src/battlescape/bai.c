@@ -67,6 +67,7 @@ static uint8_t __at(0xBFF7) ai_nvis;     // видимых врагов при �
 static uint8_t __at(0xBFF8) ai_mt;       // цель удара (#FF — нет): повернулся — удар в следующем такте, и
                                          //   снова, пока есть время (MeleeAttackBState::think)
 static uint8_t __at(0xBFF9) ai_chg;      // разбег к цели (#FF — нет): в конце пути — удар (postPathProcedures)
+static uint8_t __at(0xBFFC) ai_dz[4];    // опасная зона хода (TileEngine::setDangerZone): x, y, z, радиус (0 — нет)
 static uint8_t __at(0xBFFB) ai_res;      // резерв времени на этом пути (патруль с огнестрельным, think :320-333)
 static uint8_t __at(0xBFFA) ai_mor;      // выбор оружия на решение (selectMeleeOrRanged): 0 — не выбирали,
                                          //   1 — огнестрельное, 2 — ближнего боя
@@ -202,6 +203,7 @@ void ai_start(const aictx_t *c) __banked
 	ai_a = 0;
 	ai_mcp = 0;
 	ai_pn = ai_pi = ai_moved = ai_atk = ai_walk = ai_aim = ai_door = ai_fl = ai_res = 0;
+	ai_dz[3] = 0;                                    // опасных клеток нет (prepareNewTurn :1447)
 	ai_mt = ai_chg = ai_face = 0xFF;
 }
 
@@ -230,8 +232,53 @@ static void fill_vu(const aictx_t *c, vu_t *v)
 // (turnAIUseGrenade), времени хватает (4 — достать, взвод 50 % и бросок 25 % времени), выгода:
 // отчаяние (мораль, раны) + сложность/2, по +1 за каждого известного врага в радиусе на том же этаже
 // (цель — тоже), по −2 за своего, −4, если сам в радиусе; врагов меньше двух — только в отчаянии.
-// Упрощено: без трассы от взрыва до каждого и без узла лучшей выгоды (getNodeOfBestEfficacy).
+// Выгоды у цели мало — узел маршрута лучшей выгоды (getNodeOfBestEfficacy, best_node). Упрощено: без трассы от
+// взрыва до каждого (canTargetTile) — тот же этаж.
 // Бросок — сразу взведённой (bact.c throw_it), взрыв — в конце хода. 1 — бросил
+// getNodeOfBestEfficacy (:2108-2160): узлы (не пустышки) в 20 клетках от бросающего и дальше радиуса взрыва;
+// очки — +1 за известного врага ближе радиуса к узлу, −2 за своего (и за себя); лучший — с очками больше 2.
+// Расстояние — ceil(sqrt(dx² + dy²)) по x, y (TileEngine::distance), видимость узла — тот же этаж. 1 — нашёл (xy)
+// Клетка в опасной зоне (Tile::getDangerous): круг радиуса гранаты, брошенной пришельцем в этот ход. У оригинала —
+// клетки, до которых от взрыва дотянется линия (calculateLine), у нас без стен
+static uint8_t danger(uint8_t x, uint8_t y, uint8_t z)
+{
+	uint8_t r = ai_dz[3];
+	if (!r || z != ai_dz[2]) return 0;
+	int16_t dx = (int16_t)x - ai_dz[0], dy = (int16_t)y - ai_dz[1];
+	return (uint16_t)(dx * dx + dy * dy) <= (uint16_t)r * r;
+}
+
+uint8_t ai_in_danger(uint8_t x, uint8_t y, uint8_t z) __banked
+{
+	return danger(x, y, z);
+}
+
+static uint8_t best_node(const aictx_t *c, const unit_t *u, const vu_t *v, uint8_t intel, int16_t rad, uint8_t *xy)
+{
+	far_t np;
+	uint16_t nn = mapgen_nodes(&np);
+	int8_t best = 2;
+	uint16_t r2 = (uint16_t)(rad * rad), in2 = rad > 0 ? (uint16_t)((rad - 1) * (rad - 1)) : 0;
+	for (uint16_t k = 0; k < nn; k++) {
+		bnode_t b;
+		far_read(np + (uint32_t)k * sizeof b, &b, sizeof b);
+		if (b.x == 0xFF || b.z != u->z) continue;
+		int16_t dx = (int16_t)b.x - u->x, dy = (int16_t)b.y - u->y;
+		uint16_t d2 = (uint16_t)(dx * dx + dy * dy);
+		if (d2 > 400 || d2 <= r2) continue;          // дальше 20 или в радиусе от себя
+		int8_t pts = 0;
+		for (uint8_t i = 0; i < c->n; i++) {
+			if (!(v[i].flags & VU_ALIVE) || v[i].z != b.z || danger(v[i].x, v[i].y, v[i].z)) continue;
+			dx = (int16_t)v[i].x - b.x; dy = (int16_t)v[i].y - b.y;
+			if (rad <= 0 || (uint16_t)(dx * dx + dy * dy) > in2) continue;   // distance < radius
+			if (i == ai_a || hostile(i)) pts -= 2;
+			else if (ai_tss[i] <= intel) pts++;
+		}
+		if (pts > best) { best = pts; xy[0] = b.x; xy[1] = b.y; }
+	}
+	return best > 2;
+}
+
 static uint8_t gren(const aictx_t *c, unit_t *u, const vu_t *v, uint8_t tg, uint8_t intel)
 {
 	if (c->turn < 3) return 0;
@@ -249,25 +296,32 @@ static uint8_t gren(const aictx_t *c, unit_t *u, const vu_t *v, uint8_t tg, uint
 	int8_t desp = (int8_t)((100 - u->mor) / 10);
 	if (u->hp_max - u->hp > u->hp_max / 3 * 2) desp += 3;
 	int8_t eff = (int8_t)(desp + ST->difficulty / 2), en = 1;
-	eff++;                                           // цель
+	if (!danger(p->x, p->y, p->z)) eff++;            // цель — если не под своей гранатой (:1565)
 	for (uint8_t i = 0; i < c->n; i++) {
-		if (i == tg || !(v[i].flags & VU_ALIVE) || v[i].z != p->z) continue;
+		if (i == tg || !(v[i].flags & VU_ALIVE) || v[i].z != p->z || danger(v[i].x, v[i].y, v[i].z)) continue;   // :1584
 		int16_t dx = (int16_t)v[i].x - p->x, dy = (int16_t)v[i].y - p->y;
 		if ((uint16_t)(dx * dx + dy * dy) > (uint16_t)(rad * rad)) continue;
 		if (i == ai_a) { eff -= 4; continue; }       // сам под взрывом
 		if (hostile(i)) eff -= 2;
 		else if (ai_tss[i] <= intel) { en++; eff++; }
 	}
-	if ((desp < 6 && en < 2) || (eff <= 0 && en < 10)) return 0;
+	uint8_t tx = p->x, ty = p->y, tz = p->z;
+	if ((desp < 6 && en < 2) || (eff <= 0 && en < 10)) {   // у цели невыгодно — узел лучшей выгоды
+		uint8_t xy[2];
+		if (!best_node(c, u, v, intel, rad, xy)) return 0;
+		tx = xy[0]; ty = xy[1]; tz = u->z;
+	}
 	uint8_t hand;
 	if (bi_grenade(c->page, ai_a, &hand) == 0xFFFF) return 0;
 	bi_hands(c->page, c->n);
 	bafire_t q;
 	q.s.page = c->page; q.s.cells = c->cells; q.s.sx = c->sx; q.s.sy = c->sy; q.s.sz = c->sz;
-	q.s.shooter = ai_a; q.s.n = c->n; q.s.tx = p->x; q.s.ty = p->y; q.s.tz = p->z;
+	q.s.shooter = ai_a; q.s.n = c->n; q.s.tx = tx; q.s.ty = ty; q.s.tz = tz;
 	q.s.action = BA_THROW; q.s.acc = u->throwing;
 	q.hand = hand; q.tu = cost;
 	if (ba_fire(&q)) return 0;                       // далеко или некуда (validateThrow)
+	// упала — опасная зона до конца хода (ProjectileFlyBState.cpp:527-532): точка — цель броска, не место падения
+	ai_dz[0] = tx; ai_dz[1] = ty; ai_dz[2] = tz; ai_dz[3] = (uint8_t)(rad > 0 ? rad : 1);
 	u_get(ai_a, u);
 	return 1;
 }

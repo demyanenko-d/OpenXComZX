@@ -16,6 +16,7 @@
 #include "doors.h"
 #include "bai.h"
 #include "bthink.h"
+#include "bsmoke.h"
 
 #define AMB_MAX   24                      // узлов-кандидатов засады
 #define NONE      (-32000)                // «оценки нет» (-100000 оригинала)
@@ -116,6 +117,8 @@ uint8_t cv_escape(th_t *t, uint8_t *xy) __banked
 		if (s + (int16_t)t->spot * 10 <= best) continue;   // лучше не станет — без линий взгляда
 		uint8_t sp = spotters(t, (uint8_t)x, (uint8_t)y, z), me = t->spot;
 		if (me || sp) s += me <= sp ? -(int16_t)(1 + sp - me) * 10 : (int16_t)(me - sp) * 10;   // EXPOSURE_PENALTY
+		if (s > best && fs_count() && fs_fire_at((uint8_t)x, (uint8_t)y, z)) s -= 40;   // FIRE_PENALTY (:918)
+		if (s > best && ai_in_danger((uint8_t)x, (uint8_t)y, z)) s -= 100;   // getDangerous: BASE_SYSTEMATIC_SUCCESS (:920)
 		if (s > best) { best = s; bx = (uint8_t)x; by = (uint8_t)y; }
 	}
 	if (best == NONE) return 0;

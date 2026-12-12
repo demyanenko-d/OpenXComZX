@@ -34,6 +34,8 @@ uint8_t ai_spotted(uint8_t s, const uint8_t *list, uint8_t n) __banked;
 // Начало хода X-COM (SavedBattleGame::endTurn:884-901): счёт +1, с хода cheatTurn (или его
 // половины при двух пришельцах и меньше) пришельцы знают всех бойцов; и обзор пришельцев заново
 void ai_round(const aictx_t *c, uint8_t turn) __banked;
+// Клетка в опасной зоне хода (Tile::getDangerous): круг гранаты, брошенной пришельцем в этот ход (без стен)
+uint8_t ai_in_danger(uint8_t x, uint8_t y, uint8_t z) __banked;
 // Юнит m (не пришелец) сдвинулся или повернулся: видит ли его кто-то из пришельцев (calculateFOV)
 void ai_spot(const aictx_t *c, uint8_t m) __banked;
 void ai_start(const aictx_t *c) __banked;   // начало хода пришельцев (их обзор заново)
