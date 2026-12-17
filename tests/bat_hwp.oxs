@@ -347,6 +347,26 @@ expect *scr_battle$pf_page:6E54 8
 expect *scr_battle$pf_page:6E58 11
 expect *scr_battle$pf_page:6E5A 12
 expect *scr_battle$pf_page:6E5C 50
+# путь 2x2 (pathfind.c big_at: клетка годна, если годны все четыре и между ними нет стен): в (15,20) одноклеточный
+# прошёл бы, а квадрат упирается в непроходимое — пути нет; в (19,20) — два шага на восток (первый поворот замечает
+# пришельца и обрывает путь — второй щелчок), машина доезжает, по 4 TU за шаг
+pokew _cursor_x 144
+pokew _cursor_y 80
+wait 10
+click L
+wait 300
+expect scr_battle$path_n 0
+expect 4E:3A00 17
+pokew _cursor_x 208
+pokew _cursor_y 112
+wait 10
+click L
+wait 300
+click L
+wait 900
+expect 4E:3A00 19
+expect 4E:3A01 20
+expect 4E:3A06 62
 # разбор (bhwp.c hwp_after): машине — 30 снарядов, пришелец (units[9] — #3A30: за машиной) убит, конец хода — победа;
 # после разбора в грузе корабля машина осталась (06:1E4D = 11) с остатком боезапаса 30 (06:1E4E)
 poke *scr_battle$pf_page:6E5C 30

@@ -29,6 +29,20 @@
 #include "pages.h"
 #include "far.h"
 #include "pathfind.h"
+#include "units.h"
+
+extern uint8_t nunits;                   // scr_battle.c (Win1)
+
+// В начале пути стоит крупный (2x2) юнит: искать путь для всех четырёх его клеток
+static uint8_t big_at(uint8_t x, uint8_t y, uint8_t z)
+{
+	unit_t u;
+	for (uint8_t i = 0; i < nunits; i++) {
+		far_read(UNITS_FAR + (uint16_t)i * sizeof u, &u, sizeof u);
+		if (u.alive && u.size > 1 && u.x == x && u.y == y && u.z == z) return 1;
+	}
+	return 0;
+}
 
 #define PF_W      64
 #define PF_MARGIN 6            // запас окна поиска вокруг начала и цели (в клетках)
@@ -180,6 +194,7 @@ uint8_t pf_cfar(void)
 uint8_t pf_find(const pf_req_t *q, uint8_t *path, uint8_t maxlen) __banked
 {
 	uint8_t near = pf_near == 0xA5, part = pf_part == 0xA5;   // просьбы — на один поиск
+	uint8_t big = big_at(q->fx, q->fy, q->z);
 	uint8_t pbd = 0xFF, pbx = 0, pby = 0, mg = pf_mg;
 	if (!mg || mg > 16) mg = PF_MARGIN;          // память банка при старте — не обнулена
 	pf_near = pf_part = pf_mg = 0;
@@ -236,6 +251,23 @@ uint8_t pf_find(const pf_req_t *q, uint8_t *path, uint8_t maxlen) __banked
 				far_read(ra, rowbuf, rb);
 				W.ry = y;
 				pf_crow();
+			}
+		}
+		if (big) {                               // крупный (Pathfinding::getTUCost, size 1: части x..x+1, y..y+1): клетка годна, если
+			// проходимы все четыре и между ними нет стен; цена — среднее по частям (:534). Стены по краям не нужны: при шаге
+			// на клетку каждая пересекаемая грань — внутри старого или нового квадрата. Флаги стен и ступеней — нули (по ступеням
+			// крупный не поднимается — у нас)
+			for (uint8_t y = by0; y <= by1; y++) {
+				uint8_t *p = &PF_CELL(bx0, y);
+				for (uint8_t x = bx0; x <= bx1; x++, p++) {
+					uint8_t v = 0;
+					if (x < bx1 && y < by1) {
+						uint8_t a = p[0], b = p[1], c = p[PF_W], d = p[PF_W + 1];   // цена 1, 2 — метки диагональных стен
+						if (a > 0x2F && b > 0x2F && c > 0x2F && d > 0x2F && !((b | d) & PC_WEST) && !((c | d) & PC_NORTH))
+							v = (uint8_t)((uint8_t)(((a >> 4) + (b >> 4) + (c >> 4) + (d >> 4)) >> 2) << 4);
+					}
+					*p = v;
+				}
 			}
 		}
 		memset(pf, 0xFF, 4096);

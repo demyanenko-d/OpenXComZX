@@ -557,8 +557,7 @@ static void fov_unit(uint8_t ux, uint8_t uy, uint8_t uz, uint8_t dir)
 	fu_run();
 }
 
-// Туман: сектора бойцов, сдвинувшихся или повернувшихся с прошлого раза (у крупного — с каждой
-// из четырёх клеток, «четыре пары глаз»)
+// Туман: сектора бойцов, сдвинувшихся или повернувшихся с прошлого раза (у крупного — из одной клетки, см. ниже)
 static void fog_update(const vu_t *u, uint8_t n)
 {
 	if (fog_pg == PG_NONE) return;
@@ -578,8 +577,10 @@ static void fog_update(const vu_t *u, uint8_t n)
 		if (all == 2) again = in_cone(d, (int8_t)(fd_x - x), (int8_t)(fd_y - y));
 		if (!again && l0 == x && l1 == y && l2 == z && l3 == d) continue;
 		l[0] = x; l[1] = y; l[2] = z; l[3] = d;
-		uint8_t nq = (v->flags & VU_BIG) ? 4 : 1;
-		for (uint8_t q = 0; q < nq; q++) fov_unit((uint8_t)(x + (q & 1)), (uint8_t)(y + (q >> 1)), z, d);
+		// крупный: оригинал ведёт линии из каждой из четырёх клеток (calculateFOV, xo/yo), но на Z80 это вчетверо дороже
+		// (машина на открытом дне — 380 кадров за шаг против 95 у бойца), а секторы соседних клеток почти совпадают —
+		// туман у нас из одной клетки (2026-12-17); видимость юнитов (vis_pair) — по-прежнему с четырёх
+		fov_unit(x, y, z, d);
 		nu++;
 	}
 	fog_all = 0;
