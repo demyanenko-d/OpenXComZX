@@ -1058,7 +1058,10 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 				UI_GO(A_PUSH, SCR_BRIEFING);
 				break;
 			}
-			if (bt_intro++ == 1) { inv_open(); break; }
+			if (bt_intro++ == 1) {           // InventoryState::init: юнитов с инвентарём нет (одна техника) — сразу дальше
+				for (xc = 0; xc < nsold; xc++) if (inv_has(xc)) { inv_open(); break; }
+				if (xc < nsold) break;
+			}
 			bt_intro = 0;
 			bv_pause();
 			marks_show(0, 0);

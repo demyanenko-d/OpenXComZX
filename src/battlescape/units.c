@@ -53,7 +53,7 @@ uint8_t crew_deploy(const crew_req_t *q, cunit_t *out, uint8_t max) __banked
 			n++;
 		}
 	}
-	if (!n && (q->craft & 0xFF00) != 0x8000) {   // отладочный бой: фигуры с одинаковыми показателями
+	if (q->craft == 0xFFFF) {   // отладочный бой (без корабля): фигуры с одинаковыми показателями
 		n = q->debug_n;
 		if (n > max) n = max;
 		for (uint8_t i = 0; i < n; i++) {

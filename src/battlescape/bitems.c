@@ -25,6 +25,8 @@
 #include "game.h"
 #include "bsprite.h"
 
+extern uint16_t mis_crew;                // отряд миссии (scr_battle.c): корабль, #8000 | база — оборона, #FFFF — отладочный бой
+
 static uint8_t bi_n;                     // занято записей
 
 static far_t bi_at(uint8_t page, uint8_t i)
@@ -62,11 +64,11 @@ uint8_t bi_crew(uint8_t page, const uint8_t *sol, uint8_t n) __banked
 	uint16_t ninv = ST->ninv;
 	pg_map3(old);
 	uint8_t rh = sec_named(STR_RIGHT_HAND);
-	uint8_t who[MAX_UNITS], craft = NONE8;
+	// корабль отряда — миссии (scr_battle.c mis_crew; у обороны базы — нет: её склад с грузами кораблей — bequip.c),
+	// не по первому солдату: у одной техники солдат нет
+	uint8_t who[MAX_UNITS], craft = mis_crew < MAX_CRAFTS ? (uint8_t)mis_crew : NONE8;
 	for (uint8_t u = 0; u < n; u++) {
 		uint8_t got = 0, s = sol[u];
-		if (s != 0xFF && craft == NONE8)     // корабль отряда — по первому солдату
-			far_read(FAR(SOLDIER_PAGE, 0) + (uint16_t)s * sizeof(soldier_t) + offsetof(soldier_t, craft), &craft, 1);
 		if (s != 0xFF)
 			for (uint16_t k = 0; k < ninv && bi_n < BI_MAX; k++) {
 				inv_t v;
