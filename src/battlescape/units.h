@@ -43,6 +43,9 @@ typedef struct {
 	uint8_t h_float;           // парение (floatHeight) — воксели; в росте учитывается всегда
 } unit_t;
 #define U_TONODE(u) (*(uint16_t *)&(u)->dset)   // #FFFF — цели нет
+// Техника с башней (X-COM, bhwp.c): h_kneel = U_TURRET | поворот башни от корпуса (0..7) — техника не встаёт на колено, рост на колене у всех < 128. Корпус поворачивается — башня с ним
+// (BattleUnit::turn), выстрел поворачивает только башню (lookAt(target, turret)); рисует bsprite.c
+#define U_TURRET 0x80
 #define U_MIA 0xAA                 // done бойца: пропал без вести (STR_XCOM_OPERATIVES_MISSING_IN_ACTION)
 // Рост юнита сейчас (BattleUnit::getHeight + getFloatHeight)
 #define UNIT_H(u) ((uint8_t)(((u)->kneel ? (u)->h_kneel : (u)->h_stand) + (u)->h_float))

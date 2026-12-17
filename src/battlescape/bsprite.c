@@ -148,6 +148,11 @@ static void part(uint8_t k, uint16_t f)
 	lf[k] = f; lx[k] = 0; ly[k] = 0;
 }
 
+// Сдвиги башни по направлению корпуса: drawRoutine11 offTurretX / offTurretYBelow (UnitSprite.cpp:1364-1366),
+// drawRoutine2 у ховертанка offX / offy (:764-765)
+static const int8_t tur_x[8] = { -2, -6, -5, 0, 5, 6, 2, 0 }, tur_y[8] = { -11, -13, -16, -16, -16, -13, -11, -12 };
+static const int8_t hov_x[8] = { -2, -7, -5, 0, 5, 7, 2, 0 }, hov_y[8] = { -1, -3, -4, -5, -4, -3, -1, -1 };
+
 // Собрать юнита i по записи вида r и позе k (ключ: руки — k[3..4], фаза ходьбы k[5] — #FF стоит,
 // активная рука k[6] — 1 правая, рост стоя k[7])
 static void compose(uint8_t i, const runit_t *r, const uint8_t *k)
@@ -159,7 +164,18 @@ static void compose(uint8_t i, const runit_t *r, const uint8_t *k)
 	if (!(fl & RU_ALIVE)) goto done;
 	if (s == ASH_VFALL) { put_te(FAR(us_pg + 1, TL_ADIE), 0, 0); goto done; }   // падает (bdie.c)
 	if (fl & RU_BIG) {                           // четверти 2x2: стоя d * 4 + q (ходьбы нет)
-		if (s) for (uint8_t q = 0; q < 4; q++) put_te(ash_at(s, (uint8_t)(d * 4 + q)), 0, 0);
+		if (!s) goto done;
+		for (uint8_t q = 0; q < 4; q++) put_te(ash_at(s, (uint8_t)(d * 4 + q)), 0, 0);
+		uint8_t tt = k[6];
+		if (tt & U_TURRET) {                     // башня техники: кадр 32 + её направление — записи 4 (с частью 3) и 5 (с частью 0)
+			far_t f = ash_at(s, (uint8_t)(32 + ((d + tt) & 7)));
+			if (far_byte(FAR(us_pg + 1, TL_SHI) + s * 4) == 11) {   // drawRoutine11 :1382-1393 (YAbove = YBelow + 16)
+				put_te(f, tur_x[d], tur_y[d]);
+				put_te(f, tur_x[d], (int8_t)(tur_y[d] + 16));
+			} else if (far_byte(UNITS_FAR + (uint16_t)i * sizeof(unit_t) + offsetof(unit_t, fly)))
+				put_te(f, hov_x[d], (int8_t)(hov_y[d] - 4));   // drawRoutine2 :786-800, ховертанк
+			else put_te(f, 0, -4);
+		}
 		goto done;
 	}
 	uint8_t si[4];
@@ -333,6 +349,7 @@ static void one(uint8_t i)
 	_Static_assert(offsetof(unit_t, h_stand) == offsetof(unit_t, hand) + 2, "unit_t: hand, done, h_stand");
 	far_read(UNITS_FAR + (uint16_t)i * sizeof(unit_t) + offsetof(unit_t, hand), k + 6, 3);
 	k[7] = k[8];
+	if (r.flags & RU_BIG) k[6] = far_byte(UNITS_FAR + (uint16_t)i * sizeof(unit_t) + offsetof(unit_t, h_kneel));   // башня (U_TURRET)
 	k[0] = r.dir; k[1] = r.flags; k[2] = r.sheet; k[5] = ph;
 	uint8_t s = r.sheet;
 	int8_t tl = us_sx ? tlevel(r.x, r.y, r.z, r.flags & RU_BIG) : 0;   // ступени, ящики — юнит выше
@@ -394,7 +411,7 @@ uint8_t us_sheet(uint8_t page, uint8_t s, uint16_t res, uint16_t armor, uint8_t 
 			sheet_more(*pg, die_frame(si[0]), ASH_DIE, dst + ASH_FALL * TE_SIZE);
 			si[1] = *pg;
 		}
-	} else ok = sheet_load(res, pg, np, sz > 1 ? 32 : ASH_N, 0, dst);
+	} else ok = sheet_load(res, pg, np, sz > 1 ? 40 : ASH_N, 0, dst);   // 2x2: 32 «стоя», у техники 32.. — башня
 	far_write(FAR(pp + 1, TL_SHI) + ss * 4, si, 4);
 	return ok;
 }

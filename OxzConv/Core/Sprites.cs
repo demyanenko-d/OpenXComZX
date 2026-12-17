@@ -63,7 +63,10 @@ namespace OxzConv
 				var d = Crop(frames[i], box);
 				int offs = (int)data.Length;
 				string key = share ? $"{box[2]}x{box[3]}:" + Convert.ToBase64String(d) : null;
-				bool dup = share && seen.TryGetValue(key, out offs);
+				// TryGetValue при промахе пишет в out 0 — смещение нового кадра терялось (все кадры с данными первого)
+				int prev = 0;
+				bool dup = share && seen.TryGetValue(key, out prev);
+				if (dup) offs = prev;
 				if (offs / 2 > 0xFFFF) throw new InvalidDataException("SPRSET too large");
 				hdr[e] = (byte)box[0]; hdr[e + 1] = (byte)box[1]; hdr[e + 2] = (byte)box[2]; hdr[e + 3] = (byte)box[3];
 				hdr[e + 4] = (byte)(offs / 2); hdr[e + 5] = (byte)(offs / 2 >> 8);

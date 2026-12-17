@@ -42,6 +42,13 @@ static void u_set(uint8_t i, const unit_t *u)
 
 // ProjectileFlyBState::createNewProjectile, BA_THROW: дуга (bfire.c), предмет из руки летит
 // (bfx.c) и ложится на пол клетки падения; пришелец бросает гранату сразу взведённой
+// BattleUnit::lookAt(target, turret): техника с башней поворачивает только башню (units.h U_TURRET), остальные — корпус
+static void look(unit_t *u, uint8_t d)
+{
+	if (u->h_kneel & U_TURRET) u->h_kneel = U_TURRET | ((d - u->dir) & 7);
+	else u->dir = d;
+}
+
 static uint16_t throw_it(bafire_t *q, unit_t *u, uint16_t bi, const bitem_t *b, const r_items_t *w)
 {
 	bashot_t *a = &q->s;
@@ -297,7 +304,7 @@ uint16_t ba_fire(bafire_t *q) __banked
 		uint16_t h = ba_melee(a, &u, &w, 0), dz = (uint16_t)a->tz - u.z;   // сравнения — словами (SDCC 4.5, checkasm)
 		uint16_t ux = (uint16_t)(dx + 1), uy = (uint16_t)(dy + 1), us = (uint16_t)u.size + 1;   // у 2x2 — от любой его клетки
 		if (dz || h == 0xFF || ux > us || uy > us) return STR_THERE_IS_NO_ONE_THERE;
-		u.dir = dir_to(dx, dy);
+		look(&u, dir_to(dx, dy));
 		u.tu -= q->tu;
 		u_set(i, &u);
 		ba_melee(a, &u, &w, 1);
@@ -308,7 +315,7 @@ uint16_t ba_fire(bafire_t *q) __banked
 		if (w.compatible_ammo.n && !b.rounds) return STR_NO_ROUNDS_LEFT;
 		if ((uint16_t)(dx * dx + dy * dy) > (uint16_t)w.max_range * w.max_range) return STR_OUT_OF_RANGE;
 	}
-	u.dir = dir_to(dx, dy);                  // lookAt
+	look(&u, dir_to(dx, dy));
 	u_set(i, &u);
 	// cameraPosition (BattlescapeGame::primaryAction :1515): камера пойдёт за снарядом, потом вернётся
 	// (ProjectileFlyBState::think :464-475; у ИИ и огня в ответ — нет, cameraPosition.z = -1)

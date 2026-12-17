@@ -4,7 +4,7 @@
 // клетка — свободные 2x2 в корабле (иначе рядом с серединой поля). Встроенное оружие — сам предмет техники в правой
 // руке, снаряд — первый из compatibleAmmo с боезапасом машины (Vehicle::getAmmo). Номер машины в грузе — в unit_t.dset
 // (у пришельцев там запись развёртывания) — разбор вернёт по нему боезапас и снимет погибшую.
-// Башня — в собранных кадрах листа машины (items turretSheet; смотрит туда же, куда корпус). Чего нет: поиск пути 2x2 (как у крупных пришельцев — по одной клетке).
+// Башня — кадры 32.. листа машины (items turretSheet), поворот — U_TURRET в unit_t.h_kneel (units.h). Путь — квадратом 2x2 (pathfind.c big_at).
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
@@ -63,6 +63,7 @@ uint8_t hwp_deploy(const bload_t *q, uint8_t n) __banked
 		uint16_t ts = rtab_word(&ti, vt[k], offsetof(r_items_t, turret_sheet));
 		if (ts) res = ts;                            // лист с башней этой машины (конвертер: ASHEET_..._K<turretType>)
 		u.faction = FACTION_PLAYER; u.seen = 1; u.sol = 0xFF; u.node = 0xFFFF; u.dset = k;
+		if (ts) u.h_kneel = U_TURRET;               // башня смотрит туда же, куда корпус (setDirection)
 		u.sheet = aliens_sheet(q->page, res, u.armor_rule, u.size);
 		// клетка: в корабле подряд по рядам, иначе — от середины поля
 		uint8_t ok = 0;

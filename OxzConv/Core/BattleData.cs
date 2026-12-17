@@ -409,7 +409,7 @@ namespace OxzConv
 				}
 				long lost0 = UnitFrames.Lost, clip0 = UnitFrames.Clipped, miss0 = UnitFrames.Missing;
 				UnitFrames.Missing = 0;
-				var frames = UnitFrames.Build(src, a, tftd);
+				var frames = UnitFrames.Build(src, a, tftd);   // с башней — 32 «стоя» и 8 кадров башни (ходьбы 2x2 движок не рисует)
 				byte[] sprset;
 				bool walk = true;
 				try { sprset = Sprites.EncodeSprset(frames, true); }

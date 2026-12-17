@@ -291,14 +291,21 @@ static void draw_pd(uint8_t i, uint8_t q, uint8_t walking, int16_t px, int16_t p
 {
 	uint8_t qq = q, wk = walking;            // параметры сравниваются после вызовов — копии (SDCC 4.5)
 	far_t a = FAR(pf_page + 2, TV_UPD) + (uint16_t)i * UPD_SIZE;
-	uint8_t n = far_byte(a), e[UPD_PART];
-	if (units[i].flags & RU_BIG) { if (qq >= n) return; a += qq * UPD_PART; n = 1; }
+	far_t a0 = a;
+	uint8_t n = far_byte(a), e[UPD_PART], m = 0xFF;
+	if (units[i].flags & RU_BIG) {           // четверть q, за ней башня техники: запись 4 — с частью 3, 5 — с частью 0
+		if (qq >= n) return;
+		m = qq == 3 ? 4 : qq ? 0xFF : 5;
+		if (m >= n) m = 0xFF;
+		a += qq * UPD_PART; n = 1;
+	}
 	for (a++; n; n--, a += UPD_PART) {
 		far_read(a, e, UPD_PART);
 		int16_t x = px + (int8_t)e[8], y = py + (int8_t)e[9];
 		if (!wk) dl_blit(e, x, y);
 		// часть целиком вне колонки — мимо (обрезка иначе перебирает её строки впустую)
 		else if (x + e[5] < cx1 && x + e[5] + e[7] > cx0) dl_blit_clip(e, x, y, cx0, cx1, cy0, cy0 + 72);
+		if (n == 1 && m != 0xFF) { a = a0 + 1 + (uint16_t)(m - 1) * UPD_PART; n = 2; m = 0xFF; }
 	}
 }
 

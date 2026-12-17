@@ -2,7 +2,8 @@
 # с корабля (soldier_t.craft — 07:0019 + 64·i = #FF), в грузе — только Coelacanth/G. Cannon (06:1E4D = 11, боезапас 50).
 # Высадка — одна машина (_nsold 1, _nunits 2: units[0] — техника, units[1] — пришелец), отладочных фигур нет
 # (units.c: они — только в бою без корабля); инвентарь перед боем пропускается (юнитов с инвентарём нет) — сразу окно хода
-# (SCR_NEXT_TURN 249). Пришелец убит, конец хода — разбор, машина с боезапасом осталась в грузе.
+# (SCR_NEXT_TURN 249). Выстрел поворачивает только башню (06 — на запад). Пришелец убит, конец хода — разбор, машина с
+# остатком боезапаса осталась в грузе.
 # Снимки — tmp/shots/bat_hwp_solo/. Запуск: powershell -File tools\run.ps1 -Script tests\bat_hwp_solo.oxs -Headless
 
 
@@ -345,7 +346,33 @@ expect _nunits 2
 expectw 4E:38A0 13
 expect 4E:388E 2
 expect _sel 0
-# разбор: пришелец (units[1] — #38B0) убит, конец хода — победа; машина в грузе с боезапасом 50
+# башня (bsprite.c, bact2.c look): h_kneel машины (4E:38AA) — U_TURRET #80 и поворот от корпуса; выстрел (правая рука ->
+# Snap Shot -> клетка вверху слева) поворачивает только башню — направление корпуса (4E:3883) прежнее
+expect 4E:38AA 0x80
+expect 4E:3883 0
+pokew _cursor_x 296
+pokew _cursor_y 172
+click L
+waitmark 250 200
+wait 30
+shot tmp/shots/bat_hwp_solo/02_menu.png
+pokew _cursor_x 160
+pokew _cursor_y 135
+click L
+waitmark 248 200
+wait 40
+pokew _cursor_x 40
+pokew _cursor_y 40
+wait 20
+click L
+wait 200
+pokew _cursor_x 160
+pokew _cursor_y 100
+wait 30
+shot tmp/shots/bat_hwp_solo/03_turret.png
+expect 4E:3883 0
+expect 4E:38AA 0x86
+# разбор: пришелец (units[1] — #38B0) убит, конец хода — победа; машина в грузе с остатком боезапаса 49
 poke 4E:38B4 0
 poke 4E:38B8 0
 pokew _cursor_x 250
@@ -353,11 +380,11 @@ pokew _cursor_y 150
 click L
 waitmark 254 600
 wait 100
-shot tmp/shots/bat_hwp_solo/02_debriefing.png
+shot tmp/shots/bat_hwp_solo/04_debriefing.png
 key ENTER
 wait 60
 key ENTER
 waitmark 32 900
 expect 06:1E4D 11
-expectw 06:1E4E 50
+expectw 06:1E4E 49
 exit 0

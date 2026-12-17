@@ -229,7 +229,9 @@ uint8_t ai_react(const aictx_t *c, uint8_t m) __banked
 			q.hand = bright; q.tu = bcost;
 			if (ba_fire(&q)) break;
 		} else {
-			r.dir = dir_to((int16_t)mv.x - r.x, (int16_t)mv.y - r.y);
+			uint8_t d = dir_to((int16_t)mv.x - r.x, (int16_t)mv.y - r.y);
+			if (r.h_kneel & U_TURRET) r.h_kneel = U_TURRET | ((d - r.dir) & 7);   // у техники — только башня (units.h)
+			else r.dir = d;
 			u_set(br, &r);
 			ai_show(c, br, &r);
 			if (r.seen || r.faction == FACTION_PLAYER) bv_cell(r.x, r.y, r.z);
