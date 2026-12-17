@@ -1039,7 +1039,9 @@ AlienBase, TargetInfo на настоящих данных, метки на гл
         UnitFrames уже собирает drawRoutine 2 и 11). [x] Разбор (2026-12-17): погибшая — строка STR_TANKS_DESTROYED
         (−value) и снята с груза, уцелевшая — остаток боезапаса в грузе (bhwp.c hwp_after; тесты `bat_hwp`,
         `bat_hwp_lost`); склад и перевооружение со склада (reequipCraft) — нет. [x] Запреты уже действуют: колено — только солдат (do_kneel), инвентарь — флаг брони allowInv, звание — по
-        записи солдата. [ ] Башня, путь 2x2.
+        записи солдата. [x] Башня (2026-12-17): конвертер печёт её в кадры (UnitFrames Routine2 / Routine11, лист
+        ASHEET_..._K<turretType> на каждый тип — items turretSheet), смотрит туда же, куда корпус (поворот башни к
+        цели — нет). [ ] Путь 2x2.
         План HWP (разбор 2026-12-12): (1) конвертер — у предмета ссылка на юнит с тем же id (`Fn("unit",
         "ref:units")`, addXCOMVehicle: getUnit(тип предмета)); (2) высадка — после экипажа (bload.c, TL_UNITS):
         юнит по правилу units без поправки сложности (deploy.c alien_make с diff #FF), FACTION_PLAYER, type =

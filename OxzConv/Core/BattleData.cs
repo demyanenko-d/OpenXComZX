@@ -357,6 +357,7 @@ namespace OxzConv
 		// как UnitSprite::draw (раскладка и ключ — UnitFrames.cs). Броня ссылается на свой
 		// ресурс полем sheet таблицы armors (RulesSchema.cs): ArmorSheets — тип брони -> имя.
 		public readonly Dictionary<string, string> ArmorSheets = new Dictionary<string, string>(StringComparer.Ordinal);
+		public readonly Dictionary<string, string> TurretSheets = new Dictionary<string, string>(StringComparer.Ordinal);   // предмет техники -> лист с башней
 
 		// Лист частей UNIT_<лист> (поле parts таблицы armors): юниты, держащие предмет в руках, движок
 		// собирает по частям, как UnitSprite (src/battlescape/bsprite.c) — руки с оружием, кадр HANDOB,
@@ -394,26 +395,15 @@ namespace OxzConv
 			long lostMax = 0;
 			string lostMaxName = null;
 			int n = 0;
-			// armors.rul: spriteSheet, drawingRoutine (0), size (1), movementType (0), forcedTorso (0) — Armor::load
-			foreach (var o in Y.List(Y.Get(Y.Load(ox.ReadText($"standard/{ruleFolder}/armors.rul")), "armors")) ?? new List<object>())
+			var byType = new Dictionary<string, UnitFrames.Armor>(StringComparer.Ordinal);
+			// лист одной брони (и башни): готовые кадры в UNITS.PAK; вернёт имя ресурса, null — листа нет
+			string Build(UnitFrames.Armor a)
 			{
-				var a = new UnitFrames.Armor
-				{
-					Type = Y.Str(Y.Get(o, "type")),
-					Sheet = Y.Str(Y.Get(o, "spriteSheet")),
-					Routine = Y.Int(Y.Get(o, "drawingRoutine"), 0),
-					Size = Y.Int(Y.Get(o, "size"), 1),
-					Movement = Y.Int(Y.Get(o, "movementType"), 0),
-					ForcedTorso = Y.Int(Y.Get(o, "forcedTorso"), 0),
-					DeathFrames = Y.Int(Y.Get(o, "deathFrames"), 3),
-				};
-				if (a.Type == null || a.Sheet == null) continue;
-				if (a.Sheet.EndsWith(".PCK", StringComparison.OrdinalIgnoreCase)) a.Sheet = a.Sheet.Substring(0, a.Sheet.Length - 4);
 				string name = UnitFrames.ResName(a, tftd);
-				if (done.Contains(name)) { ArmorSheets[a.Type] = name; continue; }
+				if (done.Contains(name)) return name;
 				if (!sheetCache.TryGetValue(a.Sheet, out var src))
 				{
-					if (!gfs.Has($"UNITS/{a.Sheet}.PCK") || !gfs.Has($"UNITS/{a.Sheet}.TAB")) { report.Add($"  battle: armor {a.Type}: no UNITS/{a.Sheet}.PCK"); continue; }
+					if (!gfs.Has($"UNITS/{a.Sheet}.PCK") || !gfs.Has($"UNITS/{a.Sheet}.TAB")) { report.Add($"  battle: armor {a.Type}: no UNITS/{a.Sheet}.PCK"); return null; }
 					src = Formats.DecodePck(gfs.Read($"UNITS/{a.Sheet}.PCK"), gfs.Read($"UNITS/{a.Sheet}.TAB"), TileW, TileH);
 					sheetCache[a.Sheet] = src;
 				}
@@ -438,10 +428,47 @@ namespace OxzConv
 				if (lost > lostMax) { lostMax = lost; lostMaxName = name; }
 				unitPak.Add(ids.Id(name), ResType.Sprset, sprset, frames.Count, TileW, TileH);
 				done.Add(name);
-				ArmorSheets[a.Type] = name;
 				n++;
 				info.Add($"{name.Substring(7)} {frames.Count}{(walk ? "" : " (no walk)")} {(sprset.Length + 512) / 1024}K");
 				if (prevDir != null) PreviewArmorSheet(prevDir, name, frames, a.Size, pal);
+				return name;
+			}
+			// armors.rul: spriteSheet, drawingRoutine (0), size (1), movementType (0), forcedTorso (0) — Armor::load
+			foreach (var o in Y.List(Y.Get(Y.Load(ox.ReadText($"standard/{ruleFolder}/armors.rul")), "armors")) ?? new List<object>())
+			{
+				var a = new UnitFrames.Armor
+				{
+					Type = Y.Str(Y.Get(o, "type")),
+					Sheet = Y.Str(Y.Get(o, "spriteSheet")),
+					Routine = Y.Int(Y.Get(o, "drawingRoutine"), 0),
+					Size = Y.Int(Y.Get(o, "size"), 1),
+					Movement = Y.Int(Y.Get(o, "movementType"), 0),
+					ForcedTorso = Y.Int(Y.Get(o, "forcedTorso"), 0),
+					DeathFrames = Y.Int(Y.Get(o, "deathFrames"), 3),
+				};
+				if (a.Type == null || a.Sheet == null) continue;
+				if (a.Sheet.EndsWith(".PCK", StringComparison.OrdinalIgnoreCase)) a.Sheet = a.Sheet.Substring(0, a.Sheet.Length - 4);
+				var nm = Build(a);
+				if (nm != null) { ArmorSheets[a.Type] = nm; byType[a.Type] = a; }
+			}
+			// Техника с башней (turretType предмета: UnitSprite drawRoutine2 / 11): лист брони её юнита (units — тот же id, что у
+			// предмета) с башней в кадрах — на каждый тип башни свой, имя — в TurretSheets (items.turretSheet)
+			var units = new Dictionary<string, string>(StringComparer.Ordinal);
+			foreach (var o in Y.List(Y.Get(Y.Load(ox.ReadText($"standard/{ruleFolder}/units.rul")), "units")) ?? new List<object>())
+			{
+				string ut = Y.Str(Y.Get(o, "type")), ua = Y.Str(Y.Get(o, "armor"));
+				if (ut != null && ua != null) units[ut] = ua;
+			}
+			foreach (var o in Y.List(Y.Get(Y.Load(ox.ReadText($"standard/{ruleFolder}/items.rul")), "items")) ?? new List<object>())
+			{
+				string it = Y.Str(Y.Get(o, "type"));
+				int tt = Y.Int(Y.Get(o, "turretType"), -1);
+				if (it == null || tt < 0 || !units.TryGetValue(it, out var ua) || !byType.TryGetValue(ua, out var ba)) continue;
+				if (ba.Routine != 2 && ba.Routine != 11) continue;
+				var ta = new UnitFrames.Armor { Type = ba.Type, Sheet = ba.Sheet, Routine = ba.Routine, Size = ba.Size, Movement = ba.Movement,
+					ForcedTorso = ba.ForcedTorso, DeathFrames = ba.DeathFrames, Turret = tt };
+				var nm = Build(ta);
+				if (nm != null) TurretSheets[it] = nm;
 			}
 			report.Add($"armor sheets: {string.Join(", ", info)}");
 			report.Add($"armor sheets: {UnitFrames.Lost} px outside 32x40 (max {lostMax} in {lostMaxName}), {UnitFrames.Clipped} px off canvas (as in OpenXcom)");

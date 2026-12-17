@@ -690,7 +690,8 @@ namespace OxzConv
 			var schema = RulesSchema.Tables();
 			var rs = new RuleSet(sections, schema, strIndex, n => ids.Id(n));
 			rs.ResFind = n => ids.Find(n);
-			if (battle != null) rs.Cache["armorSheets"] = battle.ArmorSheets;   // armors.sheet (RulesSchema.ArmorSheet)
+			if (battle != null) rs.Cache["armorSheets"] = battle.ArmorSheets;
+			if (battle != null) rs.Cache["turretSheets"] = battle.TurretSheets;   // items.turretSheet (RulesSchema.TurretSheet)   // armors.sheet (RulesSchema.ArmorSheet)
 			if (battle != null) rs.Cache["armorParts"] = battle.ArmorParts;     // armors.parts (RulesSchema.ArmorParts)
 			var parts = new List<string>();
 			for (int i = 0; i < schema.Count; i++)

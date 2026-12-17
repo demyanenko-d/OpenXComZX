@@ -57,6 +57,8 @@ namespace OxzConv
 					F("zombieUnit", "ref:units"),
 					Fn("sortRank", "u16", (e, k, rs) => rs.SortRank("items", k).ToString(),
 						"место id в std::map: груз корабля ложится на землю инвентаря в этом порядке (ItemContainer)"),
+					Fn("turretSheet", "res", (e, k, rs) => TurretSheet(rs, k),
+						"техника: готовые кадры с башней ASHEET_..._K<turretType> (BattleData.cs); 0 — без башни, лист брони"),
 					Fn("unit", "ref:units", (e, k, rs) => rs.Index["units"].ContainsKey(k) ? k : null,
 						"юнит с тем же id — техника (BattlescapeGenerator::addXCOMVehicle: getUnit(тип предмета)); #FFFF — нет"),
 				},
@@ -719,6 +721,13 @@ namespace OxzConv
 		static object ArmorSheet(RuleSet rs, string id)
 		{
 			if (!rs.Cache.TryGetValue("armorSheets", out var m) || !(m is Dictionary<string, string> map)) return null;
+			return map.TryGetValue(id, out var n) && rs.ResFind(n) >= 0 ? n : null;
+		}
+
+		// Лист техники с башней (BattleData.TurretSheets: предмет -> имя ресурса ASHEET_..._K<башня>)
+		static object TurretSheet(RuleSet rs, string id)
+		{
+			if (!rs.Cache.TryGetValue("turretSheets", out var m) || !(m is Dictionary<string, string> map)) return null;
 			return map.TryGetValue(id, out var n) && rs.ResFind(n) >= 0 ? n : null;
 		}
 

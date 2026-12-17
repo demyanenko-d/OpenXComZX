@@ -45,6 +45,7 @@ namespace OxzConv
 		{
 			public string Type, Sheet;          // Sheet — имя листа без .PCK
 			public int Routine, Size = 1, Movement, ForcedTorso, DeathFrames = 3;
+			public int Turret = -1;             // тип башни (turretType предмета техники), -1 — без башни
 		}
 
 		// Процедуры семейства drawRoutine0 (солдаты, сектоиды, мутоны, акванавты, наземные TFTD)
@@ -62,6 +63,7 @@ namespace OxzConv
 			if (HumanoidRoutine(a.Routine) && (a.Routine == 0 || tftd) && a.ForcedTorso == 2) n += "_T2";
 			if ((a.Routine == 2 || a.Routine == 11) && Flying(a, tftd)) n += "_F";
 			if (a.Size <= 1 && a.DeathFrames != 3) n += $"_D{a.DeathFrames}";
+			if (a.Turret >= 0) n += $"_K{a.Turret}";   // башня техники (лист на каждый turretType)
 			return n;
 		}
 
@@ -279,6 +281,11 @@ namespace OxzConv
 			int hover = Flying(a, tftd) ? 32 : 0;
 			if (s.Part > 0 && hover != 0) c.Put(104 + (s.Part - 1) * 8 + s.Anim, OffX, 0);   // пропеллер под корпусом
 			c.Put(hover + s.Part * 8 + s.Dir, OffX, 0);
+			if (s.Part == 3 && a.Turret >= 0)               // башня — вместе с последней частью (:786-800), смотрит туда же
+			{
+				int[] hx = { -2, -7, -5, 0, 5, 7, 2, 0 }, hy = { -1, -3, -4, -5, -4, -3, -1, -1 };
+				c.Put(64 + a.Turret * 8 + s.Dir, OffX + (hover != 0 ? hx[s.Dir] : 0), -4 + (hover != 0 ? hy[s.Dir] : 0));
+			}
 		}
 
 		// drawRoutine3 — кибердиск (3) и вертолёт (22), UnitSprite.cpp:808
@@ -370,6 +377,11 @@ namespace OxzConv
 			int body = 0, anim = s.Phase % 4;
 			if (Flying(a, tftd)) { body = 128; anim = s.Anim % 4; }
 			c.Put(body + s.Part * 4 + 16 * s.Dir + anim, OffX, 4);
+			if ((s.Part == 3 || s.Part == 0) && a.Turret >= 0)   // башня поверх частей 3 и 0 (:1382-1393), смотрит туда же
+			{
+				int[] tx = { -2, -6, -5, 0, 5, 6, 2, 0 }, above = { 5, 3, 0, 0, 0, 3, 5, 4 }, below = { -11, -13, -16, -16, -16, -13, -11, -12 };
+				c.Put(256 + a.Turret * 8 + s.Dir, OffX + tx[s.Dir], s.Part == 3 ? below[s.Dir] : above[s.Dir]);
+			}
 		}
 
 		// Предпросмотр size 2: четыре части в ромб 2x2 клеток (Map::drawUnit: клетка (x, y) на

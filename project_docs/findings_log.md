@@ -2784,3 +2784,6 @@
   юнит отряда с правилом units — техника: погибла — строка STR_TANKS_DESTROYED с −value (DebriefingState :1194-1197) и снята с
   груза корабля, уцелела — остаток боезапаса в грузе (`bhwp.c hwp_after`). Чтобы влезло в банк 37, повышения званий
   (`handlePromotions`) переехали в `bloot.c st_promotions`.
+- **Башня техники** (2026-12-17): тип башни задаёт предмет (turretType), а не броня, поэтому конвертер собирает на каждый
+  тип свой лист кадров `ASHEET_TANK01_11_K0`… (у TFTD — Coelacanth K0–K2, Displacer F_K3–F_K4): башня рисуется в кадрах
+  частей 3 и 0 (drawRoutine11) или части 3 (drawRoutine2) со сдвигами оригинала. Ссылка на лист — `items.turretSheet`.
