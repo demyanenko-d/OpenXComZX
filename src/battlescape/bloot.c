@@ -175,3 +175,60 @@ uint16_t st_live_item(uint8_t i, uint16_t type) __banked
 	if (k >= MAX_BUNITS || !(lv_mask[k >> 3] & (uint8_t)(1 << (k & 7))) || !rtab_open(RES_RULE_UNITS, &t) || type >= t.n) return 0xFFFF;
 	return rtab_word(&t, type, offsetof(r_units_t, live_item));
 }
+
+// SavedGame::getSoldierScore (:1667-1675)
+static uint16_t s_score(const soldier_t *s)
+{
+	const rstats_t *c = &s->cur;
+	uint16_t v = 2 * c->health + 2 * c->stamina + 4 * c->reactions + 4 * c->bravery
+		+ 3 * (c->tu + 2 * c->firing) + c->melee + c->throwing + c->strength;
+	if (c->psi_skill) v += c->psi_strength + 2 * c->psi_skill;
+	return v + 10 * (s->missions + s->kills);
+}
+
+// Лучший по очкам солдат звания rank (inspectSoldiers); #FF — нет
+static uint8_t s_best(uint8_t rank)
+{
+	uint16_t hi = 0;
+	uint8_t k = 0xFF;
+	for (uint8_t i = 0; i < ST->nsoldiers; i++) {
+		soldier_t s;
+		far_read(FAR(SOLDIER_PAGE, 0) + (uint16_t)i * sizeof s, &s, sizeof s);
+		if (s.base == NONE8 || s.rank != rank) continue;
+		uint16_t sc = s_score(&s);
+		if (sc > hi) { hi = sc; k = i; }
+	}
+	return k;
+}
+
+static void s_promote(uint8_t i)
+{
+	soldier_t s;
+	far_t a = FAR(SOLDIER_PAGE, 0) + (uint16_t)i * sizeof s;
+	far_read(a, &s, sizeof s);
+	s.rank++;                                    // promoteRank: _recentlyPromoted
+	s.flags |= SF_PROMOTED;
+	far_write(a, &s, sizeof s);
+}
+
+// Повышения званий по всему составу (SavedGame::handlePromotions :1510-1608): коммандер — один,
+// если солдат не меньше 30; полковников — 1 на 23, капитанов — 1 на 11, сержантов — 1 на 5;
+// каждое — лучшему по очкам званием ниже (fieldPromotions выключен — любой, не только с миссии)
+void st_promotions(void) __banked
+{
+	uint8_t n = 0, cnt[6];
+	memset(cnt, 0, sizeof cnt);
+	for (uint8_t i = 0; i < ST->nsoldiers; i++) {
+		soldier_t s;
+		far_read(FAR(SOLDIER_PAGE, 0) + (uint16_t)i * sizeof s, &s, sizeof s);
+		if (s.base == NONE8) continue;
+		n++;
+		if (s.rank < 6) cnt[s.rank]++;
+	}
+	uint8_t k;
+	if (!cnt[5] && n >= 30 && (k = s_best(4)) != 0xFF) { s_promote(k); cnt[5]++; cnt[4]--; }
+	while (n / 23 > cnt[4] && (k = s_best(3)) != 0xFF) { s_promote(k); cnt[4]++; cnt[3]--; }
+	while (n / 11 > cnt[3] && (k = s_best(2)) != 0xFF) { s_promote(k); cnt[3]++; cnt[2]--; }
+	while (n / 5 > cnt[2] && (k = s_best(1)) != 0xFF) { s_promote(k); cnt[2]++; }
+}
+

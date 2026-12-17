@@ -31,9 +31,10 @@
 #include "bdeb.h"
 #include "bact.h"
 #include "bstage.h"
+#include "bhwp.h"
 #include "bexpl.h"
 
-#define DS_MAX 12                        // постоянные строки; за ними — части НЛО (specialType)
+#define DS_MAX 13                        // постоянные строки; за ними — части НЛО (specialType)
 #define DS_ALL 24
 typedef struct { uint16_t str; uint8_t qty; int16_t score; } dstat_t;
 // Память банка (tools/build.ps1 ram = #B800; до #B800 — код)
@@ -56,7 +57,7 @@ static const uint16_t ds_str[DS_MAX] = {
 	STR_ALIENS_KILLED, STR_ALIEN_CORPSES_RECOVERED, STR_LIVE_ALIENS_RECOVERED,
 	STR_ALIEN_ARTIFACTS_RECOVERED, 0, 0, STR_CIVILIANS_KILLED_BY_ALIENS, STR_CIVILIANS_KILLED_BY_XCOM_OPERATIVES,
 	STR_CIVILIANS_SAVED, STR_XCOM_OPERATIVES_KILLED, STR_XCOM_OPERATIVES_MISSING_IN_ACTION,
-	STR_XCOM_CRAFT_LOST,
+	STR_TANKS_DESTROYED, STR_XCOM_CRAFT_LOST,
 };
 #define D_KILLED 0
 #define D_CORPSE 1
@@ -69,7 +70,8 @@ static const uint16_t ds_str[DS_MAX] = {
 #define D_CIV_OK 8
 #define D_XKIA   9
 #define D_MIA    10
-#define D_CRAFT  11
+#define D_TANK   11                      // техника погибла (bhwp.c)
+#define D_CRAFT  12
 
 // Запись i — упавший в бою предмет (BI_DROP) и не труп: 1 — да, сама запись — в *b
 static uint8_t dropped(const debreq_t *q, uint16_t i, bitem_t *b, const rtab_t *ti)
@@ -146,61 +148,7 @@ static void post_soldier(const unit_t *u, uint8_t i)
 	far_write(a, &s, sizeof s);
 }
 
-// SavedGame::getSoldierScore (:1667-1675)
-static uint16_t s_score(const soldier_t *s)
-{
-	const rstats_t *c = &s->cur;
-	uint16_t v = 2 * c->health + 2 * c->stamina + 4 * c->reactions + 4 * c->bravery
-		+ 3 * (c->tu + 2 * c->firing) + c->melee + c->throwing + c->strength;
-	if (c->psi_skill) v += c->psi_strength + 2 * c->psi_skill;
-	return v + 10 * (s->missions + s->kills);
-}
-
-// Лучший по очкам солдат звания rank (inspectSoldiers); #FF — нет
-static uint8_t s_best(uint8_t rank)
-{
-	uint16_t hi = 0;
-	uint8_t k = 0xFF;
-	for (uint8_t i = 0; i < ST->nsoldiers; i++) {
-		soldier_t s;
-		far_read(FAR(SOLDIER_PAGE, 0) + (uint16_t)i * sizeof s, &s, sizeof s);
-		if (s.base == NONE8 || s.rank != rank) continue;
-		uint16_t sc = s_score(&s);
-		if (sc > hi) { hi = sc; k = i; }
-	}
-	return k;
-}
-
-static void s_promote(uint8_t i)
-{
-	soldier_t s;
-	far_t a = FAR(SOLDIER_PAGE, 0) + (uint16_t)i * sizeof s;
-	far_read(a, &s, sizeof s);
-	s.rank++;                                    // promoteRank: _recentlyPromoted
-	s.flags |= SF_PROMOTED;
-	far_write(a, &s, sizeof s);
-}
-
-// Повышения званий по всему составу (SavedGame::handlePromotions :1510-1608): коммандер — один,
-// если солдат не меньше 30; полковников — 1 на 23, капитанов — 1 на 11, сержантов — 1 на 5;
-// каждое — лучшему по очкам званием ниже (fieldPromotions выключен — любой, не только с миссии)
-static void promotions(void)
-{
-	uint8_t n = 0, cnt[6];
-	memset(cnt, 0, sizeof cnt);
-	for (uint8_t i = 0; i < ST->nsoldiers; i++) {
-		soldier_t s;
-		far_read(FAR(SOLDIER_PAGE, 0) + (uint16_t)i * sizeof s, &s, sizeof s);
-		if (s.base == NONE8) continue;
-		n++;
-		if (s.rank < 6) cnt[s.rank]++;
-	}
-	uint8_t k;
-	if (!cnt[5] && n >= 30 && (k = s_best(4)) != 0xFF) { s_promote(k); cnt[5]++; cnt[4]--; }
-	while (n / 23 > cnt[4] && (k = s_best(3)) != 0xFF) { s_promote(k); cnt[4]++; cnt[3]--; }
-	while (n / 11 > cnt[3] && (k = s_best(2)) != 0xFF) { s_promote(k); cnt[3]++; cnt[2]--; }
-	while (n / 5 > cnt[2] && (k = s_best(1)) != 0xFF) { s_promote(k); cnt[2]++; }
-}
+// Повышения званий по составу — bloot.c st_promotions (банк 40: этот полон)
 
 // Поле за отрядом: трупы и упавшее в бою — на склад базы b (корабля или обороняемой)
 static void loot(const debreq_t *q, uint8_t b)
@@ -254,7 +202,7 @@ static void crew_after(const debreq_t *q)
 // Повышения по составу и сколько их показать
 static void prom_after(void)
 {
-	promotions();
+	st_promotions();
 	for (uint8_t i = 0; i < ST->nsoldiers; i++) {   // кого показать в окне повышений
 		soldier_t s;
 		far_read(FAR(SOLDIER_PAGE, 0) + (uint16_t)i * sizeof s, &s, sizeof s);
@@ -289,7 +237,7 @@ static void campaign(const debreq_t *q, uint8_t alive_x, uint8_t field, uint8_t 
 	uint8_t dk = cr->dest_kind, di = cr->dest;
 	geo_t pos = cr->pos;
 	if (field) loot(q, cr->base);
-	if (alive_x) craft_return(c);                             // returnToBase: цель кораблю меняет — взята раньше
+	if (alive_x) { hwp_after(q->page, q->nsold, c); craft_return(c); }   // техника: потери и боезапас (bhwp.c)                             // returnToBase: цель кораблю меняет — взята раньше
 	if (dk == DK_SITE && di < MAX_SITES && ST->site[di].id) { ST->site[di].id = 0; ST->nsites--; }
 	if (dk == DK_UFO && di < MAX_UFOS && ST->ufo[di].type != NONE8) {
 		if (ST->ufo[di].status == US_LANDED && (q->aborted || !alive_x)) ST->ufo[di].secs = 5;
@@ -350,6 +298,10 @@ static void score(const debreq_t *q, uint8_t success, uint8_t i0)
 		}
 		// захваченный разумом пришелец (FACTION_PLAYER) в конце боя — пленный, как оглушённый
 		// (оригинал; OpenXcom — allowPsionicCapture: DebriefingState recoverAlien)
+		if (i < q->nsold && u.type != 0xFFFF) {     // техника X-COM (bhwp.c): погибла — STR_TANKS_DESTROYED, −value (:1194-1197)
+			if (!u.alive && !u.hp) add_stat(D_TANK, u.type < tu.n ? -(int16_t)rtab_word(&tu, u.type, offsetof(r_units_t, value)) : 0);
+			continue;
+		}
 		if (u.alive && (f != FACTION_PLAYER || u.type == 0xFFFF)) continue;
 		if (u.type != 0xFFFF) {                  // пришелец; боец под контролем пришельцев — всё равно боец
 			int16_t value = u.type < tu.n ? (int16_t)rtab_word(&tu, u.type, offsetof(r_units_t, value)) : 0;

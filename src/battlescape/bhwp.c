@@ -108,3 +108,24 @@ void hwp_items(uint8_t page, uint8_t i) __banked
 	}
 	bi_used(n);
 }
+
+// Разбор (DebriefingState :1194-1197, :1225-1260; reequipCraft): погибшая машина — с груза корабля (строка STR_TANKS_DESTROYED
+// считает bdeb.c), у уцелевшей — остаток боезапаса снаряда в правой руке. Оригинал возвращает машину и снаряды на склад и
+// заново грузит корабль со склада (боезапас доливается) — у нас машина остаётся в грузе с тем, что осталось
+void hwp_after(uint8_t page, uint8_t nsold, uint8_t craft) __banked
+{
+	for (uint8_t i = 0; i < nsold; i++) {
+		unit_t u;
+		bitem_t b;
+		far_read(UNITS_FAR + (uint16_t)i * sizeof u, &u, sizeof u);
+		if (u.type == 0xFFFF || u.dset >= CARGO_VEH) continue;
+		uint8_t dead = !u.alive && !u.hp, has = bi_hand(page, i, 1, &b) && b.ammo != 0xFFFF;
+		uint8_t old = pg_map3(STATE_PAGE);
+		uint8_t cg = craft < MAX_CRAFTS ? ST->craft[craft].cargo : NONE8;
+		if (cg < MAX_CARGO) {
+			if (dead) ST->cargo[cg].veh[u.dset].type = NONE8;
+			else if (has) ST->cargo[cg].veh[u.dset].ammo = b.rounds;
+		}
+		pg_map3(old);
+	}
+}
