@@ -293,8 +293,10 @@ static uint8_t los_c(int8_t x0, int8_t y0, int8_t z0, int8_t x1, int8_t y1, int8
 // Линия взгляда на юнита — та же линия тумана на ассемблере (vision_s.s fl_line с позиции 0: тот же
 // разбор шагов, что у los_c, — дошла ли до цели); клетки линии в ml_* не нужны. На C линия на каждую
 // пару «смотрящий — юнит» в 20 клетках стоила ~3 % хода ИИ
+static uint8_t __at(0xBE69) fs_on;     // vision_s.s FS_ON: пропуск отмеченных линий — только в fu_run (память банка не обнулена)
 static uint8_t los(int8_t x0, int8_t y0, int8_t z0, int8_t x1, int8_t y1, int8_t z1)
 {
+	fs_on = 0;
 	F.ux = (uint8_t)x0; F.uy = (uint8_t)y0; F.uz = (uint8_t)z0;
 	F.x1 = (int8_t)(x1 - x0); F.y1 = (int8_t)(y1 - y0); F.z1 = (int8_t)(z1 - z0);
 	F.i = 0;
