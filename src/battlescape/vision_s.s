@@ -96,6 +96,14 @@ FX_YS	= FX + 13		; fl_adv: был шаг ведомой y
 FX_ZS	= FX + 14		;   ведомой z
 FX_NY	= FX + 15		; слово: fl_line, шагов ведомой y в прогоне
 FX_NZ	= FX + 17		; слово: ведомой z
+FS	= 0xBE60		; fl_scan (копии для прогона без проверок):
+FS_DM	= FS + 0		;   слово: смещение номера клетки шага по главной оси
+FS_DY	= FS + 2		;   по ведомой y
+FS_DZ	= FS + 4		;   по ведомой z
+FS_N	= FS + 6		;   позиций до конца
+FS_Y	= FS + 7		;   наклон y
+FS_Z	= FS + 8		;   наклон z
+FS_ON	= FS + 9		;   пропуск отмеченных линий включён (только fu_run: los нужен настоящий упор)
 MLX	= 0xBE00		; vision.c ml_x / ml_y / ml_z
 MLY	= 0xBE18
 MLZ	= 0xBE30
@@ -107,6 +115,8 @@ VMCUR	= 0xBCD5		; vision.c vm_cur: что сейчас в Win3
 ;; x | (dz + 3) << 5, y, L (общее начало с прошлой записью), J (слово: следующая с меньшим L).
 ;; Общее начало с последней посчитанной линией — минимум L с неё; упёрлась она внутри него — прыжок J
 _fu_run::
+	ld	a, #1
+	ld	(FS_ON), a
 	ld	hl, #0
 	ld	(FU_K), hl
 	ld	hl, #0xFF00
@@ -120,7 +130,11 @@ fu_loop:
 	ld	de, (FU_N)
 	or	a, a
 	sbc	hl, de
-	ret	nc			; k >= n
+	jr	c, fu_more
+	xor	a, a			; k >= n
+	ld	(FS_ON), a
+	ret
+fu_more:
 	;; r = k - tbk; вне куска — следующий кусок: min(64, n - k) записей
 	ld	hl, (FU_K)
 	ld	de, (FU_TBK)
@@ -260,6 +274,9 @@ fu_ent:	;; HL = TB + r * 5 (r < 64)
 	ld	a, (FU_LEFF)
 8$:	ld	(FL_I), a
 	call	_fl_line
+	ld	a, (FL_B)
+	cp	a, #0xFE
+	jp	z, fu_loop		; всё уже отмечено — линия не посчитана (общее начало — с прошлой посчитанной)
 	call	_fm_run
 	ld	a, (FL_B)
 	ld	(FU_PB), a
@@ -449,7 +466,7 @@ _fl_line::
 	ld	(FL_DXZ), a
 	ld	a, (FL_I)
 	or	a, a
-	jp	z, _fl_run
+	jp	z, fl_scan
 	;; Брезенхем вперёд на i позиций без проверок — путь общий с прошлой линией. До позиции i - 1 —
 	;; в регистрах: наклоны и число шагов ведомых осей (IX — по y, IY — по z); позиция i - 1 по ним
 	;; (главная — (i - 1) * stx, ведомые — число шагов * st), последний шаг — fl_adv (прошлая
@@ -513,7 +530,117 @@ _fl_line::
 	ld	a, (FL_CZ)
 	ld	(FL_LZ), a
 	call	fl_adv
-	jp	_fl_run
+	jp	fl_scan
+
+;; Линия ничего не откроет, если все её клетки с позиции i до конца уже отмечены линией (FOG_L: клетка и стены
+;; соседей открыты, fm_run): проверки блокировки (hb_core, fl_zstep — почти всё время сектора) ей не нужны. Прогон
+;; Брезенхема без проверок на копиях (номер клетки — приращениями по осям: ±1, ±sx, ±sx·sy), состояние F не
+;; трогается: клетка без FOG_L — сразу fl_run. Все отмечены — F.b = #FE: fu_run считает линию непосчитанной (общее
+;; начало и прыжок — от прошлой посчитанной), туман тот же
+fl_scan:
+	ld	a, (FS_ON)
+	or	a, a
+	jp	z, _fl_run
+	ld	hl, (FX_PM)
+	ld	a, (FL_STX)
+	call	adelta
+	ld	(FS_DM), de
+	ld	hl, (FX_PY)
+	ld	a, (FL_STY)
+	call	adelta
+	ld	(FS_DY), de
+	ld	hl, (FX_PZ)
+	ld	a, (FL_STZ)
+	call	adelta
+	ld	(FS_DZ), de
+	ld	a, (FL_I)
+	ld	b, a
+	ld	a, (FL_DDX)
+	sub	a, b
+	ld	(FS_N), a
+	ld	a, (FL_DXY)
+	ld	(FS_Y), a
+	ld	a, (FL_DXZ)
+	ld	(FS_Z), a
+	ld	hl, #FL_CX
+	ld	a, (FL_UX)
+	add	a, (hl)
+	ld	b, a
+	inc	hl
+	ld	a, (FL_UY)
+	add	a, (hl)
+	ld	c, a
+	inc	hl
+	ld	a, (FL_UZ)
+	add	a, (hl)
+	ld	d, a
+	call	aidx
+1$:	push	hl
+	call	afog
+	pop	hl
+	bit	3, a			; FOG_L
+	jp	z, _fl_run
+	ld	a, (FS_N)
+	or	a, a
+	jr	z, 2$
+	dec	a
+	ld	(FS_N), a
+	ld	a, (FL_DDX)
+	ld	c, a
+	ld	a, (FL_DDY)
+	ld	b, a
+	ld	a, (FS_Y)
+	sub	a, b
+	jp	p, 3$
+	add	a, c
+	ld	de, (FS_DY)
+	add	hl, de
+3$:	ld	(FS_Y), a
+	ld	a, (FL_DDZ)
+	ld	b, a
+	ld	a, (FS_Z)
+	sub	a, b
+	jp	p, 4$
+	add	a, c
+	ld	de, (FS_DZ)
+	add	hl, de
+4$:	ld	(FS_Z), a
+	ld	de, (FS_DM)
+	add	hl, de
+	jr	1$
+2$:	ld	a, #0xFE
+	ld	(FL_B), a
+	ret
+
+;; DE = смещение номера клетки шага по оси HL (указатель на FL_CX / CY / CZ) со знаком A (±1)
+adelta:
+	ld	b, a
+	ld	a, l
+	cp	a, #<FL_CX
+	jr	nz, 1$
+	ld	e, b
+	ld	a, b
+	rla
+	sbc	a, a
+	ld	d, a
+	ret
+1$:	cp	a, #<FL_CY
+	jr	nz, 2$
+	ld	de, (HB_WSX)
+	bit	7, b
+	ret	z
+	ld	de, (HB_NSX)
+	ret
+2$:	ld	de, (ZTAB + 2)
+	bit	7, b
+	ret	z
+	xor	a, a
+	sub	a, e
+	ld	e, a
+	ld	a, #0
+	sbc	a, d
+	ld	d, a
+	ret
 
 ;; A = A со знаком шага (HL): -A при (HL) < 0
 sgnmul:
