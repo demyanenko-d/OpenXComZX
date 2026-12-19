@@ -232,3 +232,4 @@ void st_promotions(void) __banked
 	while (n / 5 > cnt[2] && (k = s_best(1)) != 0xFF) { s_promote(k); cnt[2]++; }
 }
 
+

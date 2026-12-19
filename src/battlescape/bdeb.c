@@ -91,7 +91,7 @@ static void add_stat(uint8_t k, int16_t score)
 // исчезает (и при прерывании), НЛО — тоже, а севшее, если отряд не удержал зону, через 5 с
 // взлетает; погибшие солдаты — с базы; очки миссии — региону и стране, где стоял корабль; поле
 // за отрядом — трупы и предметы пришельцев (с recover) на склад базы корабля (recoverItems:
-// оружие и вставленная обойма отдельно). Гибель снаряжения и груза корабля — дальше (14_todo).
+// оружие и вставленная обойма отдельно). Груз корабля и техника после боя — bloot.c st_reequip.
 static void store(uint8_t b, const rtab_t *ti, uint16_t item)
 {
 	if (b >= MAX_BASES || item >= ti->n || item >= MAX_ITEMS) return;
@@ -237,7 +237,7 @@ static void campaign(const debreq_t *q, uint8_t alive_x, uint8_t field, uint8_t 
 	uint8_t dk = cr->dest_kind, di = cr->dest;
 	geo_t pos = cr->pos;
 	if (field) loot(q, cr->base);
-	if (alive_x) { hwp_after(q->page, q->nsold, c); craft_return(c); }   // техника: потери и боезапас (bhwp.c)                             // returnToBase: цель кораблю меняет — взята раньше
+	if (alive_x) { st_reequip(q->page, q->nsold, c, field); craft_return(c); }   // груз и техника — со склада заново (bloot.c)                             // returnToBase: цель кораблю меняет — взята раньше
 	if (dk == DK_SITE && di < MAX_SITES && ST->site[di].id) { ST->site[di].id = 0; ST->nsites--; }
 	if (dk == DK_UFO && di < MAX_UFOS && ST->ufo[di].type != NONE8) {
 		if (ST->ufo[di].status == US_LANDED && (q->aborted || !alive_x)) ST->ufo[di].secs = 5;

@@ -65,7 +65,7 @@ $banks = @(
     @{ n = 20; page = 0x43; files = @('geoscape\earth\craft', 'battlescape\bsprite'); ram = 0xB800 }   # полёты кораблей X-COM; бой: спрайт юнита по частям — оружие в руках, прицел (bsprite.c: в банках боя места нет; с #B800 — его память)
     @{ n = 21; page = 0x44; files = @('geoscape\earth\scr_fly', 'battlescape\bmmap'); ram = 0xB400 }   # окна полёта: перехват, корабль, цель; мини-карта боя (bmmap.c, с #B400 — ряд клеток, ScanG частей, юниты и предметы в окне)
     @{ n = 22; page = 0x45; files = @('geoscape\earth\dogfight') }   # воздушный бой: логика
-    @{ n = 23; page = 0x46; files = @('geoscape\earth\scr_dogf') }     # воздушный бой: окна
+    @{ n = 23; page = 0x46; files = @('geoscape\earth\scr_dogf', 'battlescape\breeq'); ram = 0xBF00 }     # воздушный бой: окна; перевооружение корабля после боя (breeq.c, с #BF00 — недостача)
     @{ n = 24; page = 0x47; files = @('geoscape\earth\globe', 'geoscape\earth\globe_s', 'geoscape\earth\globe_tab', 'geoscape\earth\globe_sq'); tab = 0xBC00 }   # глобус (globe.md): globe_s.s — асм, globe_sq.s — таблица _GTAB с #BC00
     @{ n = 25; page = 0x48; files = @('geoscape\earth\globe_sh', 'geoscape\earth\globe_sh_s', 'geoscape\earth\globe_view', 'geoscape\earth\globe_sh_tab'); ram = 0xB800 }   # глобус, банк 25 — ассемблер: тень (globe_sh.s — кадр, globe_sh_s.s — блоки и строки, globe_sh_tab.s — таблицы), предрасчитанные виды (globe_view.s); с #B800 — рабочие таблицы тени
     @{ n = 26; page = 0x49; files = @('geoscape\earth\globe_det', 'geoscape\earth\globe_det_s'); ram = 0xA800 }   # детали глобуса: линии, подписи, города (globe_det.c; точки и отрезки — globe_det_s.s); с #A800 — рабочая память

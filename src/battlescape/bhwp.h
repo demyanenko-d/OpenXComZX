@@ -9,7 +9,5 @@
 uint8_t hwp_deploy(const bload_t *q, uint8_t n) __banked;
 // Встроенное оружие и боезапас машине i (после bi_crew)
 void hwp_items(uint8_t page, uint8_t i) __banked;
-// Разбор: погибшая машина — с груза корабля craft, у уцелевшей — остаток боезапаса
-void hwp_after(uint8_t page, uint8_t nsold, uint8_t craft) __banked;
 
 #endif
