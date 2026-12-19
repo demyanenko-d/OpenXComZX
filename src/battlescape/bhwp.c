@@ -119,7 +119,9 @@ uint8_t hwp_turn(uint8_t i, uint8_t tx, uint8_t ty) __banked
 	unit_t u;
 	uint8_t x = tx, y = ty;                      // параметры — после вызовов: копии (SDCC 4.5)
 	far_read(UNITS_FAR + (uint16_t)i * sizeof u, &u, sizeof u);
-	if ((u.h_kneel & U_TURRET) || (x == u.x && y == u.y)) return 0xFF;
+	if (x == u.x && y == u.y) return 0xFF;
 	uint8_t d = dir_to((int16_t)x - u.x, (int16_t)y - u.y);
+	if (u.h_kneel & U_TURRET)                    // техника: поворачивается башня (тоже по шагу, 1 TU) — направление | 8
+		return d == ((u.dir + u.h_kneel) & 7) ? 0xFF : d | 8;
 	return d == u.dir ? 0xFF : d;
 }

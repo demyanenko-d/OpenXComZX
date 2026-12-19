@@ -1040,11 +1040,16 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 		if (turn_dir != 0xFF && nunits) {    // правая кнопка: разворот по одной восьмой,
 			uint8_t i = sel;   // в конце — попытка открыть дверь
 			if (move_wait) move_wait--;
-			else if (units[i].dir != turn_dir) {    // шаг поворота — 1 TU (UnitTurnBState::think)
+			else if ((turn_dir & 8) ? ((units[i].dir + units[i].h_kneel) & 7) != (turn_dir & 7) : units[i].dir != turn_dir) {   // шаг поворота — 1 TU (UnitTurnBState::think)
 				if (!units[i].tu) { hud_warn(STR_NOT_ENOUGH_TIME_UNITS); turn_dir = 0xFF; sh_pend = 0; aim_off(); }
 				else if (!sh_pend && !reserve_ok(i, 1)) turn_dir = 0xFF;   // checkReservedTU — не при прицеливании
 				else {
-					units[i].tu--; wl_spot = 0; turn_to(i, turn_dir); move_wait = 0;
+					units[i].tu--; wl_spot = 0; move_wait = 0;
+					if (turn_dir & 8) {              // башня техники (BattleUnit::turn(true)): смещение от корпуса — на шаг, обзор не меняется
+						uint8_t o = units[i].h_kneel, df = (uint8_t)((turn_dir - units[i].dir - o) & 7);
+						units[i].h_kneel = U_TURRET | ((o + (df <= 4 ? 1 : 7)) & 7);
+						unit_changed(i);
+					} else turn_to(i, turn_dir);
 					if (wl_spot && !sh_pend) { wl_spot = 0; turn_dir = 0xFF; }   // abortTurn: заметил нового
 				}
 			}
