@@ -150,7 +150,7 @@ static void apply_palette(void)
 	}
 	if (!pal) pal = RES_PAL_GEOSCAPE;
 	int8_t bp = -1;
-	const uint8_t *e = elem(UI_EL_PALETTE);
+	const uint8_t *e = elem((S.flags & SF_ERRPAL) ? UI_EL_ERRORPALETTE : UI_EL_PALETTE);
 	if (e) {
 		if ((S.flags & SF_ALTPAL) && (e[1] & 2)) bp = (int8_t)e[3];
 		else if (e[1] & 1) bp = (int8_t)e[2];

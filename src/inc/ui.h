@@ -72,6 +72,7 @@ typedef struct {
 #define SF_POPUP  0x01  // рисуется поверх предыдущего (иначе стек под ним не виден)
 #define SF_ALTPAL 0x02  // блок BACKPALS из color2 элемента palette (alterPal)
 #define SF_RAWPAL 0x04  // палитра — ресурс palui без BACKPALS (статьи Уфопедии)
+#define SF_ERRPAL 0x10  // блок BACKPALS из элемента errorPalette (ErrorMessageState над разбором)
 #define SF_CONTRAST 0x08 // высокая контрастность (setHighContrast; окна боя, applyBattlescapeTheme): фаска и рамка
                          //   с шагом 2, текст — TX_CONTRAST
 
@@ -123,6 +124,7 @@ extern uint8_t ui_request;
 // Координаты последнего клика (для W_CUSTOM/W_HOTSPOT).
 extern int16_t ui_click_x, ui_click_y;
 // Текст для экрана ошибки и подобных (Win1).
+extern uint8_t ui_err_deb;   // SCR_ERROR над разбором боя: интерфейс debriefing, элементы errorMessage / errorPalette
 extern char ui_msg[256];      // по контракту str_fmt (до 256 байт): «Not enough {0} to arm {1}»
 // Буфер поля ввода W_EDIT (экран заполняет в EVT_OPEN и читает по OK).
 #define UI_EDIT_MAX 32

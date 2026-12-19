@@ -140,6 +140,7 @@ uint16_t st_objcount(uint8_t page, uint8_t type, uint8_t *at) __banked
 // NoContainmentState («пришелец умер — нет камер») пока нет
 static uint8_t __at(0xBBE0) lv_room;         // мест в камерах осталось
 static uint8_t __at(0xBBE1) lv_mask[5];      // взятые в камеру юниты — бит на юнита (MAX_BUNITS)
+static uint8_t __at(0xBBE6) lv_none;         // пленный, а камер нет (_noContainment) — окно над разбором
 
 void st_live_reset(uint16_t craft) __banked
 {
@@ -148,6 +149,7 @@ void st_live_reset(uint16_t craft) __banked
 	else if ((craft & 0xFF00) == 0x8000) b = (uint8_t)craft;
 	memset(lv_mask, 0, sizeof lv_mask);
 	lv_room = 0;
+	lv_none = 0;
 	if (ST->months < 0) { lv_room = 255; return; }
 	if (b >= MAX_BASES) return;
 	caps_t a, u;
@@ -159,13 +161,22 @@ uint8_t st_live(uint8_t i, uint16_t type, int16_t *v) __banked
 {
 	rtab_t t;
 	uint8_t k = i;                          // копия (SDCC 4.5: параметр-байт после вызовов)
-	if (!lv_room || k >= MAX_BUNITS || !rtab_open(RES_RULE_UNITS, &t) || type >= t.n) return 0;
+	if (!lv_room) { lv_none = 1; return 0; }   // getAvailableContainment() == 0: труп, окно (DebriefingState.cpp:1746-1748)
+	if (k >= MAX_BUNITS || !rtab_open(RES_RULE_UNITS, &t) || type >= t.n) return 0;
 	if (rtab_word(&t, type, offsetof(r_units_t, live_item)) == 0xFFFF) return 0;
 	uint16_t r = rtab_word(&t, type, offsetof(r_units_t, live_research));
 	*v = r != 0xFFFF && !res_done(r) ? (int16_t)rtab_word(&t, type, offsetof(r_units_t, value)) * 2 : 10;
 	lv_room--;
 	lv_mask[k >> 3] |= (uint8_t)(1 << (k & 7));
 	return 1;
+}
+
+// Был пленный без места в камерах — 1 (и забыть: окно — раз)
+uint8_t st_live_none(void) __banked
+{
+	uint8_t r = lv_none;
+	lv_none = 0;
+	return r;
 }
 
 uint16_t st_live_item(uint8_t i, uint16_t type) __banked

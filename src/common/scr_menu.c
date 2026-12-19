@@ -67,6 +67,7 @@ static const wdef_t w_delete[] = {
 	BTN(200, 122, 60, 18, UI_EL_CONFIRMDELETE, STR_NO, A_POP, 0, ESC),
 	TXT(37, 70, 246, 32, UI_EL_CONFIRMDELETE, STR_IS_IT_OK_TO_DELETE_THE_SAVED_GAME, BIG | TC | TW),
 };
+uint8_t ui_err_deb;                      // SCR_ERROR над разбором (ui.h)
 static uint8_t slots_dirty;              // слот удалён — перечитать заголовки
 
 // Слоты сохранений: заголовки читаются при открытии списка (st_peek).
@@ -147,6 +148,7 @@ static const wdef_t w_error[] = {
 	WINP(32, 20, 256, 160, UI_EL_GENERICWINDOW, POPB),
 	BTN(100, 154, 120, 18, UI_EL_GENERICBUTTON2, STR_OK, A_POP, 0, ESC),
 	TXT(37, 50, 246, 80, UI_EL_GENERICTEXT, DYN(0), BIG | TC | TM | TW),
+	HOT(0, 0, 0, 0, A_POP, 0, ENT),             // keyOk — тоже OK (ErrorMessageState.cpp:89-90)
 };
 
 // ---------------------------------------------------------------- опции (своё окно)
@@ -325,6 +327,11 @@ uint8_t menu_get(uint8_t id, sdef_t *s, wdef_t *w) __banked
 {
 	if (!scr_find(tab, sizeof tab / sizeof tab[0], id, s, w)) return 0;
 	if (slots_dirty && (id == SCR_LOAD || id == SCR_SAVE)) { slots_dirty = 0; slots_scan(); }
+	if (id == SCR_ERROR && ui_err_deb) {         // над разбором: ErrorMessageState(…, debriefing errorMessage, errorPalette)
+		s->ui = UI_SCR_DEBRIEFING;
+		s->flags |= SF_ERRPAL;
+		w[0].el = w[1].el = w[2].el = UI_EL_ERRORMESSAGE;
+	}
 	if (ctx.in_game && ST->ironman) {             // Ironman: без загрузки и ручного сохранения
 		if (id == SCR_PAUSE) {
 			w[1].type = w[2].type = 0;
@@ -440,6 +447,7 @@ uint8_t menu_rows(uint8_t id, uint8_t slot) __banked
 
 uint8_t menu_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 {
+	if (id == SCR_ERROR && ev == EVT_CLOSE) ui_err_deb = 0;
 	switch (id) {
 	case SCR_MAIN_MENU:
 		// Раз за запуск: пакеты с карты не открылись или пачка (DMA) расходится с посекторным

@@ -593,6 +593,12 @@ uint8_t deb_rows(uint8_t id, uint8_t slot) __banked
 uint8_t deb_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 {
 	(void)id;
+	// пленный, а камер нет — ErrorMessageState над разбором (DebriefingState::init :641-645, цвета debriefing)
+	if (ev == EVT_OPEN && !d_page && st_live_none()) {
+		str_copy(STR_ALIEN_DIES_NO_ALIEN_CONTAINMENT_FACILITY, ui_msg, sizeof ui_msg);
+		ui_err_deb = 1;
+		ui_request = SCR_ERROR;
+	}
 	if (ev == EVT_BUTTON && arg == 1) {
 		// btnOkClick: были повышения — окно PromotionsState, потом — назад на геоскейп (бой закрывается)
 		uint8_t e = ST->ending;

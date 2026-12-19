@@ -52,6 +52,7 @@ static void bat_theme(uint8_t id, sdef_t *s, wdef_t *w)
 {
 	if (id != SCR_LOAD && id != SCR_SAVE && id != SCR_SAVE_NAME && id != SCR_DELETE_SAVE
 	    && id != SCR_ABANDON && id != SCR_ERROR) return;
+	if (ui_err_deb) return;                      // ошибка над разбором — цвета debriefing (scr_menu.c)
 	s->ui = UI_SCR_MAINMENU;
 	s->palui = RES_PAL_BATTLESCAPE;
 	s->bg = RES_TAC00_SCR;

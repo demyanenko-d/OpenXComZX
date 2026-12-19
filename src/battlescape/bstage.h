@@ -44,6 +44,7 @@ uint8_t st_recovery(uint8_t page, uint8_t ufo, uint16_t craft, strow_t *out, uin
 // st_live — оглушённый юнит i вида type: 1 — в камеру (очки — в *v), 0 — мест нет или живого предмета нет (труп);
 // st_live_item — его живой предмет, если взят в камеру (#FFFF — нет)
 void st_live_reset(uint16_t craft) __banked;
+uint8_t st_live_none(void) __banked;     // был пленный, а камер нет (окно над разбором); сбрасывает
 // Перевооружение корабля после боя кампании (recoverItems / reequipCraft, bloot.c): вещи отряда с земли (field — поле за
 // отрядом, иначе только в корабле) и уцелевшая техника — на склад базы, груз и техника — со склада заново; вернёт
 // записей недостачи (ReequipStat)
