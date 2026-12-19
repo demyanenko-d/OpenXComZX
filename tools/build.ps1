@@ -91,7 +91,11 @@ $banks = @(
 # MCD — наборы частей карт, террейны и mapScripts для генератора миссий (16 §3)
 $packs = @('PAL', 'LANG', 'RULES', 'MCD', 'SFX', 'GEO')   # SFX — звуковые эффекты, 2-3 страницы (sfx.c, голоса потоками); GEO — последним: в бою его страницы отданы бою, поиск ресурсов его пропускает (res.h GEO_PACK)
 
+# Компиляция модулей — параллельно (Run-Queue): пока $defer, Invoke-Tool только ставит вызов в очередь
+$defer = $false
+$queue = New-Object System.Collections.ArrayList
 function Invoke-Tool([string]$exe, [string[]]$argv) {
+    if ($script:defer) { [void]$script:queue.Add(@($exe, $argv)); return }
     # Вывод перехватывается ради предупреждения SDCC 112 (неявное объявление функции): в банке
     # оно даёт прямой call по младшему слову адреса — внутрь своей же страницы вместо
     # трамплина ___sdcc_bcall_ehl, и игра молча уходит в перезапуск (нашлось на scr_dogf.c
@@ -104,6 +108,37 @@ function Invoke-Tool([string]$exe, [string[]]$argv) {
     if ($LASTEXITCODE -ne 0) { throw "$exe failed with code $LASTEXITCODE" }
     # сообщение — латиницей: файл в UTF-8 без BOM, PS 5.1 читает строки как ANSI
     if ($log -match 'warning 112') { throw "implicit function declaration (sdcc warning 112) - include the header" }
+}
+
+# Очередь Invoke-Tool — до $jobs процессов сразу (SDCC однопоточный, полная сборка по одному файлу — ~20 мин);
+# те же проверки: код выхода и предупреждение 112
+function Run-Queue {
+    $jobs = [Math]::Max(1, [Math]::Min(4, [Environment]::ProcessorCount))
+    $run = New-Object System.Collections.ArrayList
+    $i = 0
+    while ($i -lt $script:queue.Count -or $run.Count) {
+        while ($run.Count -lt $jobs -and $i -lt $script:queue.Count) {
+            $q = $script:queue[$i]; $i++
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $psi.FileName = (Get-Command $q[0]).Source
+            $psi.Arguments = ($q[1] | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' '
+            $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+            $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+            $p = [System.Diagnostics.Process]::Start($psi)
+            [void]$run.Add(@($p, $p.StandardOutput.ReadToEndAsync(), $p.StandardError.ReadToEndAsync(), $q[0]))
+        }
+        Start-Sleep -Milliseconds 30
+        foreach ($r in @($run)) {
+            if (-not $r[0].HasExited) { continue }
+            $r[0].WaitForExit()
+            $log = $r[1].Result + $r[2].Result
+            if ($log.Length) { Write-Host $log -NoNewline }
+            if ($r[0].ExitCode -ne 0) { throw "$($r[3]) failed with code $($r[0].ExitCode)" }
+            if ($log -match 'warning 112') { throw "implicit function declaration (sdcc warning 112) - include the header" }
+            $run.Remove($r)
+        }
+    }
+    $script:queue.Clear()
 }
 
 # Конвертер OxzConv (C#, OxzConv) пересобирается, если его исходники новее exe.
@@ -209,6 +244,7 @@ $dataArgs += @('--data', ('0x0B:{0}' -f $fogtab))
 $packsAsm = Join-Path $out 'packs.s'
 [System.IO.File]::WriteAllText($packsAsm, ($ptbl -join "`r`n") + "`r`n", $utf8)
 
+$defer = $true
 foreach ($a in $asm_common) {
     $rel = Join-Path $out ((Split-Path $a -Leaf) + '.rel')
     $s = Join-Path $src "$a.s"
@@ -257,6 +293,9 @@ foreach ($b in $banks) {
     }
     $bankMap   += @('--bank', ('{0}:0x{1:X2}' -f $n, $b.page))
 }
+
+$defer = $false
+Run-Queue
 
 # Ошибка кодогенерации SDCC 4.5 (сравнение с памятью через sub) — tools/checkasm.js
 $asmFiles = $rels | ForEach-Object { [System.IO.Path]::ChangeExtension($_, '.asm') } | Where-Object { Test-Path $_ }
