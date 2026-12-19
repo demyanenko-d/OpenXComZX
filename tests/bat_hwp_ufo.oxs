@@ -1,0 +1,90 @@
+# Техника на сборке UFO (build.ps1 -Game UFO): новая игра, база, экипаж снят с корабля (soldier_t.craft — 07:0019 + 64·i), в
+# грузе (06:1E4D, по 3 байта) — Tank/Cannon (предмет 10, боезапас 30) и Hovertank/Plasma (предмет 15, без снаряда); окно
+# высадки (SCR_CONFIRM_LANDING 72) — «Да», брифинг, бой. Танки UFO — drawRoutine2: корпус — собранные кадры листа
+# ASHEET_..._K<turretType>, башня — кадр 32 + её направление поверх части 3 (у ховертанка — со сдвигом offX/offy).
+# Выстрел танка поворачивает только башню (h_kneel — 4E:38AA = #80 | поворот), корпус (4E:3883) прежний.
+# Снимки — tmp/shots/bat_hwp_ufo/. Запуск: powershell -File tools\run.ps1 -Script tests\bat_hwp_ufo.oxs -Headless
+
+waitmark 1 600
+poke _alien_off 1
+pokew _cursor_x 110
+pokew _cursor_y 100
+click L
+waitmark 2 300
+pokew _cursor_x 119
+pokew _cursor_y 172
+click L
+waitmark 43 600
+pokew _cursor_x 120
+pokew _cursor_y 110
+click L
+waitmark 42 300
+type atlantis
+wait 10
+key ENTER
+waitmark 32 300
+poke 06:1E4D 10
+pokew 06:1E4E 30
+poke 06:1E50 15
+pokew 06:1E51 0
+poke 07:0019 255
+poke 07:0059 255
+poke 07:0099 255
+poke 07:00D9 255
+poke 07:0119 255
+poke 07:0159 255
+poke 07:0199 255
+poke 07:01D9 255
+poke 07:0219 255
+poke 07:0259 255
+poke 07:0299 255
+poke 07:02D9 255
+poke _ui_request 72
+waitmark 72 300
+pokew _cursor_x 72
+pokew _cursor_y 158
+click L
+waitmark 246 900
+wait 30
+key ENTER
+waitmark 249 900
+key ENTER
+waitmark 248 900
+wait 200
+pokew _cursor_x 10
+pokew _cursor_y 130
+wait 30
+shot tmp/shots/bat_hwp_ufo/00_battle.png
+expect _nsold 2
+expect 4E:388E 2
+expect 4E:38BE 2
+expect 4E:38AA 0x80
+expect 4E:38DA 0x80
+expect 4E:3883 0
+poke 4E:3886 90
+pokew _cursor_x 296
+pokew _cursor_y 172
+click L
+waitmark 250 200
+wait 30
+pokew _cursor_x 160
+pokew _cursor_y 135
+click L
+waitmark 248 200
+wait 40
+pokew _cursor_x 40
+pokew _cursor_y 40
+wait 20
+click L
+wait 200
+pokew _cursor_x 10
+pokew _cursor_y 130
+wait 30
+shot tmp/shots/bat_hwp_ufo/01_turret.png
+expect 4E:3883 0
+peek 4E:38AA
+poke _sel 1
+key c
+wait 60
+shot tmp/shots/bat_hwp_ufo/02_hover.png
+exit 0
