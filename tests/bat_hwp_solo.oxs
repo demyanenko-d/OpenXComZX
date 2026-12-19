@@ -389,8 +389,11 @@ click L
 waitmark 254 600
 wait 100
 shot tmp/shots/bat_hwp_solo/04_debriefing.png
+# недостача — окно CannotReequipState (третий вид экрана разбора 254: предмет, сколько, корабль)
 key ENTER
 wait 60
+waitmark 254 300
+shot tmp/shots/bat_hwp_solo/05_cannot_reequip.png
 key ENTER
 waitmark 32 900
 expect 06:1E4D 11

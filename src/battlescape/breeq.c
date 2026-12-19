@@ -14,6 +14,8 @@
 #include "mapgen.h"
 #include "units.h"
 #include "bstage.h"
+#include "text.h"
+#include "screens.h"
 // ---------------------------------------------------------------- перевооружение корабля
 // Разбор кампании (recoverItems, DebriefingState.cpp:1642-1700; reequipCraft, :1552-1639). Вещи выживших — их раскладка
 // (bdeb.c crew_after), упавшие в бою — bdeb.c loot; здесь — остальное лежащее на земле (куча груза корабля, брошенное
@@ -32,6 +34,13 @@ static void rq_add(uint8_t it, uint16_t n)
 	if (k >= 8 || !n) return;
 	rq[k].it = it; rq[k].n = n;
 	rq_n = k + 1;
+}
+
+// Счёт по слотам груза: предмет it — в dl слота, где он в грузе (ct — типы слотов), иначе мимо
+static void rq_cnt(const uint8_t *ct, int8_t *dl, uint16_t it, int8_t v)
+{
+	for (uint8_t k = 0; k < CARGO_ITEMS; k++)
+		if (ct[k] == it) { dl[k] += v; return; }
 }
 
 // На склад базы b предмет item (с флагом recover, как bdeb.c store)
@@ -79,6 +88,39 @@ static uint8_t reequip(uint8_t page, uint8_t nsold, uint8_t craft, uint8_t field
 		rq_store(b, &ti, it.item, 1);
 		if (it.ammo != 0xFFFF && it.rounds && bt != BT_AMMO) rq_store(b, &ti, it.ammo, 1);
 	}
+	// Бойцы (bi_save): у кого своя раскладка — вещи остаются за ними (раскладка — то, что в руках в конце боя), и что они
+	// унесли из кучи сверх неё, грузу больше не нужно (dl — по слотам груза); снаряжённые из груза (autoEquip, раскладки
+	// нет) — их вещи обратно на склад, как куча
+	int8_t dl[CARGO_ITEMS];
+	uint8_t ct[CARGO_ITEMS];
+	for (uint8_t k = 0; k < CARGO_ITEMS; k++) { dl[k] = 0; ct[k] = ST->cargo[cg].it[k].item; }
+	for (uint8_t i = 0; i < ns; i++) {
+		unit_t u;
+		far_read(UNITS_FAR + (uint16_t)i * sizeof u, &u, sizeof u);
+		if (u.type != 0xFFFF || u.sol == 0xFF || (!u.alive && !u.hp)) continue;
+		uint8_t lay = 0, us = u.sol;
+		uint16_t ni = ST->ninv;
+		for (uint16_t j = 0; j < ni; j++) {      // раскладка до боя (bi_save её ещё не переписал)
+			inv_t v;
+			inv_get(j, &v);
+			if (v.soldier != us) continue;
+			lay = 1;
+			rq_cnt(ct, dl, v.item, -1);
+			if (v.ammo != INV_NONE) rq_cnt(ct, dl, v.ammo, -1);
+		}
+		for (uint16_t j = 0; j < BI_MAX; j++) {
+			bitem_t it;
+			far_read(FAR(pg + 1, TL_BITEMS) + j * sizeof it, &it, sizeof it);
+			if (it.owner != i || it.item >= ti.n) continue;
+			if (lay) {
+				rq_cnt(ct, dl, it.item, 1);
+				if (it.ammo != 0xFFFF) rq_cnt(ct, dl, it.ammo, 1);
+			} else {
+				rq_store(b, &ti, it.item, 1);
+				if (it.ammo != 0xFFFF && it.rounds) rq_store(b, &ti, it.ammo, 1);
+			}
+		}
+	}
 	uint8_t done = 0;                            // машины, побывавшие в бою (биты слотов груза)
 	for (uint8_t i = 0; i < ns; i++) {
 		unit_t u;
@@ -102,14 +144,14 @@ static uint8_t reequip(uint8_t page, uint8_t nsold, uint8_t craft, uint8_t field
 	for (uint8_t k = 0; k < CARGO_ITEMS; k++) {  // груз — со склада
 		uint8_t it = ST->cargo[cg].it[k].item, q = ST->cargo[cg].it[k].qty;
 		if (it == NONE8 || !q || it >= MAX_ITEMS) continue;
+		int8_t d = dl[k];
+		uint8_t nd = d <= 0 ? q : (uint8_t)d >= q ? 0 : q - (uint8_t)d;   // унесённое бойцами грузу не нужно
 		uint16_t s = ST->base[b].items[it];
-		uint8_t t = s < q ? (uint8_t)s : q;
+		uint8_t t = s < nd ? (uint8_t)s : nd;
 		ST->base[b].items[it] = s - t;
-		if (t < q) {
-			rq_add(it, (uint16_t)(q - t));
-			ST->cargo[cg].it[k].qty = t;
-			if (!t) ST->cargo[cg].it[k].item = NONE8;
-		}
+		if (t < nd) rq_add(it, (uint16_t)(nd - t));
+		ST->cargo[cg].it[k].qty = t;
+		if (!t) ST->cargo[cg].it[k].item = NONE8;
 	}
 	for (uint8_t k = 0; k < CARGO_VEH; k++) {    // техника — со склада, снаряды — полный боезапас
 		uint8_t vt = ST->cargo[cg].veh[k].type;
@@ -135,4 +177,17 @@ uint8_t st_reequip(uint8_t page, uint8_t nsold, uint8_t craft, uint8_t field) __
 	uint8_t n = reequip(page, nsold, craft, field);
 	pg_map3(old);
 	return n;
+}
+
+void st_rq_row(uint8_t row, uint8_t craft, char *buf) __banked
+{
+	rtab_t ti;
+	uint8_t r = row, c = craft;                 // параметры — после вызовов: копии (SDCC 4.5)
+	buf[0] = 0;
+	if (r >= rq_n) return;
+	if (rtab_open(RES_RULE_ITEMS, &ti) && rq[r].it < ti.n) str_copy(rtab_word(&ti, rq[r].it, 0), buf, 40);
+	strcat(buf, "	");
+	fmt_num(buf + strlen(buf), rq[r].n, 0);
+	strcat(buf, "	");
+	craft_name(c, buf + strlen(buf));
 }

@@ -48,6 +48,8 @@ void st_live_reset(uint16_t craft) __banked;
 // отрядом, иначе только в корабле) и уцелевшая техника — на склад базы, груз и техника — со склада заново; вернёт
 // записей недостачи (ReequipStat)
 uint8_t st_reequip(uint8_t page, uint8_t nsold, uint8_t craft, uint8_t field) __banked;
+// Строка row списка недостачи для окна CannotReequipState: предмет, сколько, корабль (buf — Win1 или стек)
+void st_rq_row(uint8_t row, uint8_t craft, char *buf) __banked;
 // Повышения званий по всему составу (SavedGame::handlePromotions, bloot.c)
 void st_promotions(void) __banked;
 uint8_t st_live(uint8_t i, uint16_t type, int16_t *v) __banked;

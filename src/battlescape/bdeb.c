@@ -51,6 +51,9 @@ static int16_t __at(0xB889) cv_v;
 // Ролик конца миссии по исходу (BattlescapeState::finishBattle :2058-2090): прервали — abortCutscene, отряд погиб —
 // loseCutscene, иначе winCutscene; winGame / loseGame кончают игру, разбор не показывается
 static uint8_t __at(0xB88B) d_cut;       // 0 — нет, 1 — победа, 2 — поражение
+// Недостача при перевооружении корабля (breeq.c: список — в памяти банка 23, 46:3F00) — окно CannotReequipState (d_page 2)
+static uint8_t __at(0xB88C) d_rq;        // записей
+static uint8_t __at(0xB88D) d_rqc;       // корабль
 static const uint16_t rank_str[6] = { STR_ROOKIE, STR_SQUADDIE, STR_SERGEANT, STR_CAPTAIN, STR_COLONEL, STR_COMMANDER };
 
 static const uint16_t ds_str[DS_MAX] = {
@@ -237,7 +240,7 @@ static void campaign(const debreq_t *q, uint8_t alive_x, uint8_t field, uint8_t 
 	uint8_t dk = cr->dest_kind, di = cr->dest;
 	geo_t pos = cr->pos;
 	if (field) loot(q, cr->base);
-	if (alive_x) { st_reequip(q->page, q->nsold, c, field); craft_return(c); }   // груз и техника — со склада заново (bloot.c)                             // returnToBase: цель кораблю меняет — взята раньше
+	if (alive_x) { d_rq = st_reequip(q->page, q->nsold, c, field); d_rqc = c; craft_return(c); }   // груз и техника — со склада заново (bloot.c)                             // returnToBase: цель кораблю меняет — взята раньше
 	if (dk == DK_SITE && di < MAX_SITES && ST->site[di].id) { ST->site[di].id = 0; ST->nsites--; }
 	if (dk == DK_UFO && di < MAX_UFOS && ST->ufo[di].type != NONE8) {
 		if (ST->ufo[di].status == US_LANDED && (q->aborted || !alive_x)) ST->ufo[di].secs = 5;
@@ -427,7 +430,7 @@ void deb_start(const debreq_t *q) __banked
 		d_total += ds[k].score;
 		ds[ds_n++] = ds[k];
 	}
-	d_page = d_prom = 0;
+	d_page = d_prom = d_rq = 0;
 	if (q->craft < MAX_CRAFTS) campaign(q, alive_x, field, kb);
 	else if (bd) base_campaign(q, success);
 	uint8_t c = d_cut;
@@ -458,6 +461,25 @@ static uint8_t prom_nth(uint8_t k, soldier_t *s)
 uint8_t deb_get(uint8_t id, sdef_t *s, wdef_t *w) __banked
 {
 	(void)id;
+	if (d_page == 2) {                              // CannotReequipState (CannotReequipState.cpp:38-92)
+		static const wdef_t rq[] = {
+			WIN(0, 0, 320, 200, UI_EL_WINDOW),
+			BTN(100, 174, 120, 18, UI_EL_BUTTON, STR_OK, A_CUSTOM, 1, ENT),
+			TXT(50, 8, 220, 32, UI_EL_HEADING, STR_NOT_ENOUGH_EQUIPMENT_TO_FULLY_RE_EQUIP_SQUAD, TC | TW | BIG),
+			TXT(10, 50, 142, 9, UI_EL_TEXT, STR_ITEM, 0),
+			TXT(152, 50, 88, 9, UI_EL_TEXT, STR_QUANTITY_UC, 0),
+			TXT(218, 50, 74, 9, UI_EL_TEXT, STR_CRAFT, 0),
+			LST(8, 58, 288, 112, UI_EL_LIST, 5, 0),
+			HOT(0, 0, 0, 0, A_CUSTOM, 1, ESC),          // keyCancel — тоже OK
+		};
+		memcpy(w, rq, sizeof rq);
+		s->ui = UI_SCR_CANNOTREEQUIP;
+		s->palui = 0xFF;
+		s->bg = RES_BACK01_SCR;
+		s->flags = 0;
+		s->n = sizeof rq / sizeof rq[0];
+		return 1;
+	}
 	if (d_page) {                                   // PromotionsState (PromotionsState.cpp:39-96)
 		static const wdef_t prom[] = {
 			WIN(0, 0, 320, 200, UI_EL_WINDOW),
@@ -524,6 +546,15 @@ void deb_text(uint8_t id, uint8_t slot, uint8_t row, char *buf) __banked
 		}
 		return;
 	}
+	if (slot == 5) {                                // недостача: предмет, сколько, корабль (setColumns(3, 162, 46, 80), margin 2)
+		if (row == LIST_COLS) {
+			static const uint8_t cs[] = { 162, 46, 80 }, ca[] = { 0, 0, 0 };
+			list_cols(buf, 3, cs, ca);
+			return;
+		}
+		st_rq_row(row, d_rqc, buf);             // breeq.c (список — там же)
+		return;
+	}
 	if (slot == 0) { str_copy(d_title, buf, 64); return; }
 	if (slot == 3) {                                // STR_RATING {0}
 		uint16_t r = d_total <= -200 ? STR_RATING_TERRIBLE : d_total <= 0 ? STR_RATING_POOR
@@ -556,7 +587,7 @@ void deb_text(uint8_t id, uint8_t slot, uint8_t row, char *buf) __banked
 uint8_t deb_rows(uint8_t id, uint8_t slot) __banked
 {
 	(void)id;
-	return slot == 1 ? ds_n : slot == 2 ? 1 : slot == 4 ? d_prom : 0;
+	return slot == 1 ? ds_n : slot == 2 ? 1 : slot == 4 ? d_prom : slot == 5 ? d_rq : 0;
 }
 
 uint8_t deb_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
@@ -565,7 +596,9 @@ uint8_t deb_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 	if (ev == EVT_BUTTON && arg == 1) {
 		// btnOkClick: были повышения — окно PromotionsState, потом — назад на геоскейп (бой закрывается)
 		uint8_t e = ST->ending;
-		if (!d_page && d_prom) { d_page = 1; UI_GO(A_REDRAW, 0); }
+		// недостача груза — CannotReequipState (лёг на стек позже повышений — показывается раньше)
+		if (!d_page && d_rq) { d_page = 2; UI_GO(A_REDRAW, 0); }
+		else if (d_page != 1 && d_prom) { d_page = 1; UI_GO(A_REDRAW, 0); }
 		else if (e == END_LOSE) { st_ironsave(); UI_GO(A_POP_PUSH, SCR_REPORT_FAILED); }   // последняя база потеряна
 		else UI_GO(A_POP2, 0);
 	}
