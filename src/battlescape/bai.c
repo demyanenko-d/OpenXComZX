@@ -420,7 +420,13 @@ static uint8_t attack(const aictx_t *c, unit_t *u, think_t *q)
 	}
 	if (!act || q) return act != 0;
 	if (!ai_aim) {                                    // сперва поворот: экран покажет карту
-		u->dir = dir_to((int16_t)v[tg].x - u->x, (int16_t)v[tg].y - u->y);   // lookAt
+		// UnitTurnBState перед атакой (BattlescapeGame.cpp:282): 1 TU за шаг в 45° по кратчайшему пути; не хватило — повернулся,
+		// насколько хватило, и выстрела нет (ProjectileFlyBState::init: spendTimeUnits)
+		uint8_t nd = dir_to((int16_t)v[tg].x - u->x, (int16_t)v[tg].y - u->y), st = (uint8_t)((nd - u->dir) & 7);
+		if (st > 4) st = 8 - st;
+		if (u->tu < st) { u->tu = 0; u_set(ai_a, u); return 1; }
+		u->tu -= st;
+		u->dir = nd;                                  // lookAt
 		u_set(ai_a, u);
 		ai_show(c, ai_a, u);
 		if (u->seen) bv_cell(u->x, u->y, u->z);
@@ -428,6 +434,7 @@ static uint8_t attack(const aictx_t *c, unit_t *u, think_t *q)
 		return 1;
 	}
 	ai_aim = 0;
+	if (u->tu < cost) return 1;                       // поворот съел время выстрела
 	ai_fire(c, ai_a, u, &v[tg], act, cost, right, &b, &w);
 	ai_atk++;
 	return 1;

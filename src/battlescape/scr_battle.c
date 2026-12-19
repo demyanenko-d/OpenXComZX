@@ -21,6 +21,7 @@
 #include "globe.h"
 #include "music.h"
 #include "units.h"
+#include "bhwp.h"
 #include "doors.h"
 #include "loader.h"
 #include "bview.h"
@@ -100,6 +101,10 @@ static uint8_t __at(0xB80E) bz_k;        //   выстрелов сделано 
 static uint8_t __at(0xB80F) fl_u;        // паникующий бежит по пути (#FF — никто): дошёл — время 0
 static uint16_t __at(0xB810) bt_dep;     // развёртывание карты (его nextStage — bstage.c)
 static uint8_t __at(0xB813) bt_cutq;     // брифинг с геоскейпа ещё не открывался — его заставка (st_brief_cut)
+// Выстрел ждёт поворота (UnitTurnBState перед ProjectileFlyBState, BattlescapeGame.cpp:1517): клетка цели
+static uint8_t __at(0xB814) sh_pend;
+static uint8_t __at(0xB815) sh_x;
+static uint8_t __at(0xB816) sh_y;
 static uint8_t __at(0xB812) bt_stage;    // load_gen собирает следующую фазу (отряд — прежний)
 
 static const wdef_t w_battle[] = {
@@ -455,7 +460,9 @@ static void turn_to(uint8_t i, uint8_t d)
 	uint8_t diff = (uint8_t)((d - u->dir) & 7);
 	u->dir = (uint8_t)((u->dir + (diff && diff <= 4 ? 1 : 7)) & 7);
 	unit_changed(i);
-	see_update();                        // повернулся — другой сектор обзора (UnitTurnBState)
+	// повернулся — другой сектор обзора (UnitTurnBState); перед выстрелом — только на последнем шаге: сектор в новом
+	// направлении стоит до ~90 кадров, разворот на 180° шёл бы секунды (промежуточные сектора не открываются — 14_todo)
+	if (!sh_pend || u->dir == d) see_update();
 }
 
 // Один шаг по пути: поворот, открывание двери, перенос в клетку и расход времени
@@ -569,7 +576,7 @@ static uint8_t load_gen(uint16_t terrain)
 	an_on = 0;
 	bt_turn = 1;
 	pn_n = pn_i = 0;                     // память банка не обнуляется
-	hit_pend = wl_spot = 0;
+	hit_pend = wl_spot = sh_pend = 0;
 	bz_u = fl_u = 0xFF;
 	bt_side = FACTION_PLAYER;
 	gen_mode = 1;
@@ -806,6 +813,14 @@ static void shoot(uint8_t tx, uint8_t ty)
 		bv_snapshot();
 		marks_show(0, 0);
 		UI_GO(A_PUSH, SCR_INFOBOX);
+		return;
+	}
+	// сперва — поворот к цели по шагу, 1 TU за шаг (UnitTurnBState::think: spendTimeUnits(1), обзор на каждом шаге);
+	// у техники с башней поворачивается только башня (look в bact2.c), удар — по клетке, куда смотрит
+	uint8_t d = bt_action != BA_HIT ? hwp_turn(i, tx, ty) : 0xFF;   // bhwp.c
+	if (d != 0xFF) {
+		sh_pend = 1; sh_x = tx; sh_y = ty;
+		turn_dir = d; move_wait = 0;
 		return;
 	}
 	bafire_t q;                             // проверки, поворот, время, пули и бросок — bact.c (банк 36)
@@ -1095,7 +1110,11 @@ uint8_t bat_event(uint8_t id, uint8_t ev, uint8_t arg) __banked
 		if (turn_dir != 0xFF && nunits) {    // правая кнопка: разворот по одной восьмой,
 			uint8_t i = sel;   // в конце — попытка открыть дверь
 			if (move_wait) move_wait--;
-			else if (units[i].dir != turn_dir) { turn_to(i, turn_dir); move_wait = 0; }
+			else if (units[i].dir != turn_dir) {    // шаг поворота — 1 TU (UnitTurnBState::think)
+				if (!units[i].tu) { hud_warn(STR_NOT_ENOUGH_TIME_UNITS); turn_dir = 0xFF; sh_pend = 0; aim_off(); }
+				else { units[i].tu--; turn_to(i, turn_dir); move_wait = 0; }
+			}
+			else if (sh_pend) { sh_pend = 0; turn_dir = 0xFF; shoot(sh_x, sh_y); }   // повернулся — выстрел
 			else { door_try(&units[i], turn_dir, 1); turn_dir = 0xFF; ui_dirty(0); }
 		} else if (bv_walking() != 0xFF) {   // идёт: фазы считает вид
 			uint8_t i = bv_walking();

@@ -36,6 +36,8 @@ wait 10
 expectw _cam_x 128
 expectw _cam_y 65400
 click L
+# сперва поворот к цели (на юг: 4 шага по 1 TU) и обзор нового сектора (~150 кадров), потом выстрел
+wait 150
 wait 30
 expectw _cam_y 8
 shot tmp/shots/bat_expl/0_follow.png

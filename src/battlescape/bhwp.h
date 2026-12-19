@@ -9,5 +9,8 @@
 uint8_t hwp_deploy(const bload_t *q, uint8_t n) __banked;
 // Встроенное оружие и боезапас машине i (после bi_crew)
 void hwp_items(uint8_t page, uint8_t i) __banked;
+// Выстрел юнита i в клетку (tx, ty): куда сперва повернуться (UnitTurnBState), #FF — не нужно (смотрит туда, своя клетка,
+// техника с башней — у неё поворачивается только башня)
+uint8_t hwp_turn(uint8_t i, uint8_t tx, uint8_t ty) __banked;
 
 #endif
