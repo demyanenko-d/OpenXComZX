@@ -58,13 +58,15 @@ pokew _cursor_y 128
 wait 10
 shot tmp/shots/bat_gren_ufo/4_target.png
 click L
+# сперва поворот к цели по шагу (UnitTurnBState: 4 шага по 1 TU) и обзор нового сектора — потом бросок
+wait 140
 wait 30
 shot tmp/shots/bat_gren_ufo/4b_flight.png
 wait 50
 shot tmp/shots/bat_gren_ufo/5_thrown.png
 expect *scr_battle$pf_page:6D00 254
 expect *scr_battle$pf_page:6D01 254
-expect 4E:3886 15
+expect 4E:3886 11
 poke 4E:38B0 9
 poke 4E:38B1 11
 pokew _cursor_x 256

@@ -271,7 +271,7 @@ static uint8_t aim_hit(const aictx_t *c, unit_t *u, uint8_t i)
 	if (!ai_reach(u, d, &t, h)) return 0;
 	uint8_t st = (uint8_t)((d - u->dir) & 7);         // UnitTurnBState перед MeleeAttackBState: 1 TU за шаг
 	if (st > 4) st = 8 - st;
-	if (u->tu < st) { u->tu = 0; u_set(ai_a, u); return 1; }   // не хватило — удара нет
+	if (u->tu < st) return 0;                         // не хватит на поворот — удара нет (иначе ИИ выбирал бы его снова и снова)
 	u->tu -= st;
 	u->dir = d;
 	u_set(ai_a, u);
@@ -424,11 +424,11 @@ static uint8_t attack(const aictx_t *c, unit_t *u, think_t *q)
 	}
 	if (!act || q) return act != 0;
 	if (!ai_aim) {                                    // сперва поворот: экран покажет карту
-		// UnitTurnBState перед атакой (BattlescapeGame.cpp:282): 1 TU за шаг в 45° по кратчайшему пути; не хватило — повернулся,
-		// насколько хватило, и выстрела нет (ProjectileFlyBState::init: spendTimeUnits)
+		// UnitTurnBState перед атакой (BattlescapeGame.cpp:282): 1 TU за шаг в 45° по кратчайшему пути; не хватает — выстрела
+		// нет (у оригинала — повернулся, насколько хватило, и ProjectileFlyBState::init отказал)
 		uint8_t nd = dir_to((int16_t)v[tg].x - u->x, (int16_t)v[tg].y - u->y), st = (uint8_t)((nd - u->dir) & 7);
 		if (st > 4) st = 8 - st;
-		if (u->tu < st) { u->tu = 0; u_set(ai_a, u); return 1; }
+		if (u->tu < st) return 0;                     // не хватит на поворот — выстрела нет (иначе ИИ выбирал бы его снова)
 		u->tu -= st;
 		u->dir = nd;                                  // lookAt
 		u_set(ai_a, u);
@@ -698,6 +698,7 @@ static uint8_t ai_step(const aictx_t *c)
 					if (hide_check(c, &u)) cells(&u);   // мог убить того, кто его видел
 					return AI_SEE | AI_HIT | rf;
 				}                                    // ближний бой: путь к цели (melee_ai)
+				ai_aim = 0;                          // после поворота выстрел не вышел (поворот съел время) — думать заново
 			}
 			if (n && ai_pi >= ai_pn) {               // патруль, засада, бегство, точка выстрела
 				memcpy(ai_path, p, n);

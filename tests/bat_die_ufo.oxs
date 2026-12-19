@@ -18,6 +18,9 @@ key CS+J
 poke 4E:3898 120
 # у пришельца нет времени — не отвечает огнём (раненый ответил бы и вне сектора: gotHit, bat_hit)
 poke 4E:39A6 0
+# с 2026-12-19 пуля в местность тратит свой бросок ГСЧ (TileEngine::hit): в (23,10) пришельца закрывает стена — ставим
+# его вплотную к бойцу, в (25,10), прицел — (144,80)
+poke 4E:39A0 25
 poke 4E:39A8 1
 wait 60
 shot tmp/shots/bat_die_ufo/00_seen.png
@@ -32,26 +35,10 @@ pokew _cursor_y 135
 click L
 waitmark 248 200
 wait 40
-pokew _cursor_x 128
-pokew _cursor_y 72
+pokew _cursor_x 144
+pokew _cursor_y 80
 wait 20
 shot tmp/shots/bat_die_ufo/01_aim.png
-click L
-wait 60
-shot tmp/shots/bat_die_ufo/02_after.png
-pokew _cursor_x 296
-pokew _cursor_y 172
-click L
-waitmark 250 200
-wait 30
-pokew _cursor_x 160
-pokew _cursor_y 135
-click L
-waitmark 248 200
-wait 40
-pokew _cursor_x 128
-pokew _cursor_y 72
-wait 20
 poke 4E:39A3 1
 click L
 pokew _cursor_x 100
