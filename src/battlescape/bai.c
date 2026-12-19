@@ -269,6 +269,10 @@ static uint8_t aim_hit(const aictx_t *c, unit_t *u, uint8_t i)
 	u_get(i, &t);
 	uint8_t d = dir_to((int16_t)t.x - u->x, (int16_t)t.y - u->y);
 	if (!ai_reach(u, d, &t, h)) return 0;
+	uint8_t st = (uint8_t)((d - u->dir) & 7);         // UnitTurnBState перед MeleeAttackBState: 1 TU за шаг
+	if (st > 4) st = 8 - st;
+	if (u->tu < st) { u->tu = 0; u_set(ai_a, u); return 1; }   // не хватило — удара нет
+	u->tu -= st;
 	u->dir = d;
 	u_set(ai_a, u);
 	ai_show(c, ai_a, u);
