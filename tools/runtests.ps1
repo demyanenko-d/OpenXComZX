@@ -11,7 +11,7 @@
 # проверки ловушки писали в лог, а набор оставался зелёным (ревизия 2026-09-26).
 # Сообщения — латиницей: PS 5.1 читает этот файл как ANSI и портит кириллицу в конвейере.
 [CmdletBinding(PositionalBinding = $false)]
-param([int]$Jobs = 3, [Parameter(ValueFromRemainingArguments = $true)][string[]]$Names)
+param([int]$Jobs = 3, [switch]$NoCkpt, [Parameter(ValueFromRemainingArguments = $true)][string[]]$Names)
 $root = Split-Path -Parent $PSScriptRoot
 # Сборка под UFO (tmp\build\game.txt пишет build.ps1): свой набор — сценарии, не привязанные к картам, предметам и
 # спискам TFTD (прогон 2026-12-12: 46 из 120 обычного набора; остальные — 14_todo «Тесты на сборке UFO»), и UFO-варианты
@@ -40,11 +40,14 @@ function Start-Test([string]$n, [int]$k) {
     # «имя+nodma» — тот же сценарий на машине без канала DMA SPI (ZC.FaultDmaSpi=1): игра
     # сама переходит на посекторное чтение карты (fat.c dma_check, 23 §5)
     if ($n -match '^(.+)\+nodma$') { $script = $Matches[1]; $extra = ' -Set ZC.FaultDmaSpi=1' }
+    $path = 'tests\' + $script + '.oxs'
+    if ($script:ck.ContainsKey($n)) { $path = $script:ck[$n]; $extra = '' }   # с контрольной точки (настройки — в нём)
+    if ($n -like 'ckpt:*') { $path = $n.Substring(5); $extra = '' }
     $log = Join-Path $root "tmp\oxz_crash_L$k.log"
     Remove-Item $log -ErrorAction SilentlyContinue
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = 'powershell'
-    $psi.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $root 'tools\run.ps1') + '" -Script tests\' + $script + '.oxs -Headless -Tag L' + $k + $extra
+    $psi.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $root 'tools\run.ps1') + '" -Script ' + $path + ' -Headless -Tag L' + $k + $extra
     $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
     $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
     $psi.WorkingDirectory = $root
@@ -75,6 +78,37 @@ function Finish-Test($t) {
         $warns | Select-Object -First 3 | ForEach-Object { Write-Output "  $_" }
     }
     $script:res[$n] = "$n=$code($fr)"
+}
+# Контрольные точки (2026-12-19, tools/ckpt_plan.js): общее начало сценариев (загрузка отладочного боя, пролог геоскейпа)
+# прогоняется раз и сохраняется снимком эмулятора, сценарии начинаются с load. Снимок привязан к сборке (oxz.spg, образ
+# карты, эмулятор) и живёт в tmp\ckpt до следующей сборки. Сперва — недостающие точки (по уровням вложенности), потом сценарии
+$ck = @{}
+if (-not $NoCkpt) {
+    $spg = Join-Path $root 'tmp\build\oxz.spg'
+    $key = (Get-FileHash $spg -Algorithm SHA1).Hash + '|' + (Get-Item (Join-Path $root 'oxz_card.img')).LastWriteTimeUtc.Ticks + '|' + (Get-Item (Join-Path $root 'unreal\build\oxz\Unreal.exe')).LastWriteTimeUtc.Ticks
+    & node (Join-Path $root 'tools\ckpt_plan.js') $key @Names | Write-Output
+    $plan = Get-Content (Join-Path $root 'tmp\ckpt\plan.json') -Raw | ConvertFrom-Json
+    foreach ($p in $plan.tests.PSObject.Properties) { $ck[$p.Name] = $p.Value }
+    $maxd = 0; foreach ($c in $plan.ckpt) { if ($c.depth -gt $maxd) { $maxd = $c.depth } }
+    for ($d = 0; $d -le $maxd; $d++) {
+        $cq = New-Object System.Collections.ArrayList
+        foreach ($c in $plan.ckpt) { if ($c.depth -eq $d) { [void]$cq.Add($c) } }
+        $cl = @($null) * $Jobs
+        while ($cq.Count -or @($cl | Where-Object { $_ }).Count) {
+            for ($k = 0; $k -lt $Jobs; $k++) {
+                if ($cl[$k] -and $cl[$k].p.HasExited) {
+                    $t = $cl[$k]; $t.p.WaitForExit(); $cl[$k] = $null
+                    if ($t.p.ExitCode -ne 0) {   # точка не снялась — её сценарии идут как обычно
+                        $id = [IO.Path]::GetFileNameWithoutExtension($t.n.Substring(5))
+                        Write-Output "--- checkpoint $id failed (exit $($t.p.ExitCode))"
+                        foreach ($nm in @($ck.Keys)) { if ((Get-Content (Join-Path $root $ck[$nm]) -Raw) -match $id) { $ck.Remove($nm) } }
+                    }
+                }
+                if (-not $cl[$k] -and $cq.Count) { $c = $cq[0]; $cq.RemoveAt(0); $cl[$k] = Start-Test ('ckpt:' + $c.script) $k }
+            }
+            Start-Sleep -Milliseconds 200
+        }
+    }
 }
 while ($qs.Count -or $qp.Count -or @($lanes | Where-Object { $_ }).Count) {
     for ($k = 0; $k -lt $Jobs; $k++) {
