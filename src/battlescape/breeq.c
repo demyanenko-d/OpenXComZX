@@ -22,11 +22,24 @@
 // бойцами): на поле за отрядом — всё, иначе — только в корабле. Уцелевшая техника — на склад с остатком снарядов обоймами
 // (:1228-1243), погибшая — с груза. Затем груз корабля и техника набираются со склада базы заново (сначала предметы,
 // потом машины: снаряды — ammoPerVehicle обойм на машину, полный боезапас); чего не хватило — груз меньше, а запись — в
-// список недостачи (ReequipStat, окно CannotReequipState — 14_todo). Обоймы с поля — целиком, если в них что-то есть
-// (у оригинала — патроны копятся по типу и делятся на ёмкость). Техника, которую не высадили, остаётся в грузе как была.
+// список недостачи (ReequipStat, окно CannotReequipState — bdeb.c). Обоймы с поля — патронами: по типу, на склад — целыми
+// обоймами (всего / ёмкость, остаток пропадает, как у оригинала).
+// Техника, которую не высадили, остаётся в грузе как была.
 typedef struct { uint8_t it; uint16_t n; } rq_t;
 static uint8_t __at(0xBF00) rq_n;            // недостача: записей (память банка 23)
 static rq_t __at(0xBF01) rq[8];              //   предмет и сколько не хватило (до #BF18)
+// Патроны обойм с поля по типу (recoverItems: _rounds) — на склад целыми обоймами: всего / ёмкость (:1470-1476)
+typedef struct { uint8_t it; uint16_t r; } rr_t;
+static uint8_t __at(0xBF19) rr_n;
+static rr_t __at(0xBF1A) rr[12];            //   до #BF3E
+
+static void rq_round(uint8_t it, uint8_t r)
+{
+	uint8_t k = 0, n = rr_n;
+	for (; k < n; k++) if (rr[k].it == it) break;
+	if (k == n) { if (n >= 12) return; rr[k].it = it; rr[k].r = 0; rr_n = n + 1; }
+	rr[k].r += r;
+}
 
 static void rq_add(uint8_t it, uint16_t n)
 {
@@ -73,6 +86,7 @@ static uint8_t reequip(uint8_t page, uint8_t nsold, uint8_t craft, uint8_t field
 	rtab_t ti;
 	uint8_t pg = page, ns = nsold, cr = craft, fl = field;   // параметры — после вызовов: копии (SDCC 4.5)
 	rq_n = 0;
+	rr_n = 0;
 	if (cr >= MAX_CRAFTS || !rtab_open(RES_RULE_ITEMS, &ti)) return 0;
 	uint8_t b = ST->craft[cr].base, cg = ST->craft[cr].cargo;
 	if (b >= MAX_BASES || cg >= MAX_CARGO) return 0;
@@ -84,9 +98,10 @@ static uint8_t reequip(uint8_t page, uint8_t nsold, uint8_t craft, uint8_t field
 		if (it.owner != BI_GROUND || it.slot == BI_DROP || it.item >= ti.n) continue;
 		if (!fl && ((uint8_t)(it.x - cx) >= cw || (uint8_t)(it.y - cy) >= cl)) continue;
 		uint8_t bt = (uint8_t)rtab_word(&ti, it.item, offsetof(r_items_t, battle_type));
-		if (bt == 11 || it.item == gv.alien_fuel || (bt == BT_AMMO && !it.rounds)) continue;   // труп, топливо, пустая обойма
+		if (bt == 11 || it.item == gv.alien_fuel) continue;   // труп, топливо
+		if (bt == BT_AMMO) { rq_round((uint8_t)it.item, it.rounds); continue; }   // обойма — патронами
 		rq_store(b, &ti, it.item, 1);
-		if (it.ammo != 0xFFFF && it.rounds && bt != BT_AMMO) rq_store(b, &ti, it.ammo, 1);
+		if (it.ammo != 0xFFFF && it.rounds) rq_round((uint8_t)it.ammo, it.rounds);
 	}
 	// Бойцы (bi_save): у кого своя раскладка — вещи остаются за ними (раскладка — то, что в руках в конце боя), и что они
 	// унесли из кучи сверх неё, грузу больше не нужно (dl — по слотам груза); снаряжённые из груза (autoEquip, раскладки
@@ -116,10 +131,18 @@ static uint8_t reequip(uint8_t page, uint8_t nsold, uint8_t craft, uint8_t field
 				rq_cnt(ct, dl, it.item, 1);
 				if (it.ammo != 0xFFFF) rq_cnt(ct, dl, it.ammo, 1);
 			} else {
-				rq_store(b, &ti, it.item, 1);
-				if (it.ammo != 0xFFFF && it.rounds) rq_store(b, &ti, it.ammo, 1);
+				uint8_t bt = (uint8_t)rtab_word(&ti, it.item, offsetof(r_items_t, battle_type));
+				if (bt == BT_AMMO) rq_round((uint8_t)it.item, it.rounds);
+				else {
+					rq_store(b, &ti, it.item, 1);
+					if (it.ammo != 0xFFFF && it.rounds) rq_round((uint8_t)it.ammo, it.rounds);
+				}
 			}
 		}
+	}
+	for (uint8_t k = 0; k < rr_n; k++) {       // патроны — целыми обоймами
+		int16_t cs = (int16_t)rtab_word(&ti, rr[k].it, offsetof(r_items_t, clip_size));
+		if (cs > 0) rq_store(b, &ti, rr[k].it, rr[k].r / (uint16_t)cs);
 	}
 	uint8_t done = 0;                            // машины, побывавшие в бою (биты слотов груза)
 	for (uint8_t i = 0; i < ns; i++) {
