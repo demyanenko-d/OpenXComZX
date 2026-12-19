@@ -116,7 +116,7 @@
   46 сценариев, не привязанных к данным TFTD, и UFO-варианты `bat_exact_ufo`, `bat_walk_ufo`, `bat_fire_ufo`,
   `bat_gren_ufo`, `bat_hwp_ufo` (техника UFO: танк и ховертанк, башня drawRoutine2), `bat_kill_ufo`, `bat_die_ufo`, `bat_xdie_ufo`, `bat_hands_ufo`, `bat_ai_ufo`, `bat_react_ufo` — по `tmp/build/game.txt`;
   все разом — `powershell -File tools\runtests.ps1`), `month.oxs`, `aliens.oxs`;
-  все разом — `powershell -File tools\runtests.ps1` (итог «имя=код(кадров)»;
+  все разом — `powershell -File tools\runtests.ps1` (3 эмулятора сразу, `-Jobs N`; итог «имя=код(кадров)»;
   сценарии, кроме `aliens`, выключают пришельцев `poke _alien_off 1`)
   (код выхода 0 — тест прошёл; снимки окон — `tmp/shots/<тема>/`,
   листы — `powershell -File tools\shotsheet.ps1 -Dir … -Out …`, новые окна —

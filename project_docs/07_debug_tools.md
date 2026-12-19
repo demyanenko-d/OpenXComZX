@@ -276,6 +276,11 @@ selftest 22, ui_geoscape 2816, campaign 2676 (добавлены графики,
 Все сценарии разом: `powershell -File tools\runtests.ps1` (или список имён); итог —
 строка `имя=код(кадров)`, у не прошедших — хвост вывода эмулятора, код выхода —
 число не прошедших.
+С 2026-12-19 сценарии идут в 3 эмулятора сразу (`-Jobs N`, `-Jobs 1` — по одному): у каждого свой ini
+(`run.ps1 -Tag L<полоса>` -> `tmp/build/oxz_L<полоса>.ini`) и журнал аварий (переменная `OXZ_CRASH_LOG` эмулятора ->
+`tmp/oxz_crash_L<полоса>.log`). Сценарии, которые проходят окна сохранения и загрузки и пишут общие слоты
+`tmp/saves` (бои с геоскейпа, `campaign`, `ui_geoscape`, `ironman`, `bat_save*`, `bat_iron`, `intercept_live`), —
+в полосе 0 по очереди (список `$serial` в начале `runtests.ps1`): иначе список слотов меняется у них на ходу.
 
 Листы снимков: `powershell -File tools\shotsheet.ps1 -Dir tmp\shots\campaign
 -Out tmp\shots\sheets\campaign` (по умолчанию — `tmp\shots\ui`).

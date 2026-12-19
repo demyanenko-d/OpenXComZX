@@ -11,9 +11,9 @@
 # Эмулятор запускается из корня проекта: относительные пути в сценариях — от него.
 # Код выхода в тестовом режиме: код программы (#FAAF) / сценария (exit),
 # #FD — не прошёл expect, #FE — таймаут waitmark, #EE — авария (RST 0).
-# -Set 'ZC.SDHC=1','ZC.SDCARD=' — свои ключи ini эмулятора поверх стандартных; сценарий
+# -Tag L0 — свои ini и журнал аварий (параллельный прогон). -Set 'ZC.SDHC=1','ZC.SDCARD=' — свои ключи ini эмулятора поверх стандартных; сценарий
 # может объявить их сам строками «#@set ZC.SDHC=1» (так их видит и runtests.ps1).
-param([int]$Frames = 0, [string]$Shot = '', [string]$Script = '', [string]$Wav = '', [string]$Cmd = '', [switch]$Headless, [switch]$Boot, [string[]]$Set = @())
+param([int]$Frames = 0, [string]$Shot = '', [string]$Script = '', [string]$Wav = '', [string]$Cmd = '', [switch]$Headless, [switch]$Boot, [string[]]$Set = @(), [string]$Tag = '')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $out  = Join-Path $root 'tmp\build'
@@ -24,7 +24,9 @@ if ($root -match '^(.*)\\tmp\\lanes\\[^\\]+$') { $shared = $Matches[1] }
 $card = Join-Path $root 'oxz_card.img'
 if (-not (Test-Path $card)) { $card = Join-Path $shared 'oxz_card.img' }
 $emu  = Join-Path $shared 'unreal\build\oxz'
-$ini  = Join-Path $out 'oxz.ini'
+# -Tag — несколько эмуляторов сразу (runtests.ps1 -Jobs): у каждого свой ini и журнал аварий (tmp\oxz_crash_<Tag>.log)
+$ini  = Join-Path $out $(if ($Tag) { "oxz_$Tag.ini" } else { 'oxz.ini' })
+if ($Tag) { $env:OXZ_CRASH_LOG = "tmp/oxz_crash_$Tag.log" }
 New-Item -ItemType Directory -Force (Join-Path $root 'tmp\shots') | Out-Null
 
 # Просто окно (без сценария/кадров/снимка): консоль эмулятора закрывается
