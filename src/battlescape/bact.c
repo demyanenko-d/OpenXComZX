@@ -129,6 +129,12 @@ uint8_t ba_shot(const bashot_t *q) __banked
 		fx_shot(&x);
 	}
 	if (bp_shot(q, &s)) return 0xFF;            // со взрывчаткой — площадной взрыв (bproj.c, банк 42)
+	if (s.res >= V_FLOOR && s.res <= V_OBJECT) {   // в местность: TileEngine::hit — часть может разрушиться (bexpl.c)
+		exreq_t e;
+		e.page = q->page; e.cells = q->cells; e.sx = q->sx; e.sy = q->sy; e.sz = q->sz; e.n = nunits;
+		ex_hit_tile(&e, s.vx, s.vy, s.vz, (uint8_t)s.res, power);
+		return 0xFF;
+	}
 	if (s.res != V_UNIT || s.hit == 0xFF) return 0xFF;
 	hurt(q->page, n, q->shooter, s.hit, s.vx, s.vy, s.vz, power, type, f[s.hit].height, EXP_FIRE);
 	// TileEngine.cpp:1173-1180: выбыл от пули (не STUN / HE / IN / MELEE) юнит со specab 1 или 3 — взрыв

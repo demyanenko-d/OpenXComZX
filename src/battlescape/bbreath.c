@@ -55,6 +55,7 @@ void br_reset(void) __banked
 {
 	br_tiles = 0;
 	br_n = 0;
+	br_rng = 0x5A17;                         // своё начало (память банка не обнулена — иначе ряд зависит от мусора)
 	memset(br_f, 0, sizeof br_f);
 	memset(br_ok, 0, sizeof br_ok);
 }

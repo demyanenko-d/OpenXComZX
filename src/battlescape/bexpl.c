@@ -72,6 +72,7 @@ static uint8_t __at(0xBD68) ob_pop;                  // missionComplete: окн�
 static uint8_t __at(0xBD69) ob_at[3];                // первая клетка с целью (x, y, z; сценарии)
 static uint8_t __at(0xBD6C) ex_by;                   // кто стрелял (#FF — никто: гранаты, местность)
 static uint8_t __at(0xBD6D) ex_byf;                  // его сторона
+static uint8_t __at(0xBD6E) ex_nhit;                 // частей местности снесено пулями (сценарии: 8D:3D6E; с начала программы)
 
 // sin(3° · k), Q8
 static const int16_t sin8[120] = {
@@ -605,4 +606,41 @@ uint8_t ex_obj_pop(void) __banked
 	uint8_t p = ob_pop;
 	ob_pop = 0;
 	return p;
+}
+
+// Пуля по части местности (TileEngine::hit :1118-1131; Tile::damage, Tile::destroy): мощность — случайно 25–75 %, часть
+// part (V_FLOOR..V_OBJECT — слот клетки) сносится, если мощность не меньше её брони (броня 255 и гравилифт — никогда), на её
+// место — Die_MCD (в слот своего типа), взрывчатая (HE_Strength) — цепным взрывом; снесена часть цели миссии — счёт
+// (addDestroyedObjective). Пол земли без Die_MCD остаётся, как у detonate (выжженной земли нет)
+void ex_hit_tile(const exreq_t *q, int16_t vx, int16_t vy, int16_t vz, uint8_t part, uint16_t power) __banked
+{
+	Q = q;
+	uint8_t s = part, ot = ob_type;              // копии (SDCC 4.5)
+	if (vx < 0 || vy < 0 || vz < 0 || s > 3) return;
+	uint8_t x = (uint8_t)(vx >> 4), y = (uint8_t)(vy >> 4), z = (uint8_t)(vz / 24);
+	if (x >= Q->sx || y >= Q->sy || z >= Q->sz) return;
+	uint16_t r = rng_range(power / 4, power * 3 / 4);
+	far_t a = cell_at(x, y, z);
+	uint8_t c[4];
+	far_read(a, c, 4);
+	uint8_t p = c[s];
+	if (!p) return;
+	uint8_t ar = prop(p, 0);
+	if (ar == 255 || r < ar || (far_byte(FAR(Q->page, PF_FLAGS) + p) & 16)) return;
+	uint8_t die = prop(p, 2), he = prop(p, 6);
+	if (!die && s == 0 && z == 0) return;
+	uint8_t obj = prop(p, 10) == ot;
+	c[s] = 0;
+	if (die) { s = far_byte(FAR(Q->page + 2, TV_TYPE) + die) & 3; c[s] = die; }
+	far_write(a, c, 4);
+	ex_nhit++;
+	vis_cell(Q->cells, x, y, z, Q->page);
+	if (obj) ob_hit();
+	if (!part) gravity();                        // пол выбит — стоявшее над ним падает
+	bv_redraw();
+	if (he) {                                    // Tile::destroy -> setExplosive: взрыв следом (checkForTerrainExplosions)
+		ex_quiet = 0; ex_by = 0xFF;                 // взрыв местности — ничей
+		eq_n = 1; eq[0][0] = x; eq[0][1] = y; eq[0][2] = z; eq[0][3] = he;
+		chain();
+	}
 }

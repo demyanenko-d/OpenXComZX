@@ -24,6 +24,8 @@ void ex_crash(const exreq_t *q) __banked;
 void ex_item(const exreq_t *q, const int16_t *v, uint16_t item, uint8_t by) __banked;
 // Выбывший юнит u со способностью «взрыв при гибели» (specab 1, 3) взрывается; by — его убийца
 void ex_unit(const exreq_t *q, uint8_t u, uint8_t by) __banked;
+// Пуля в часть местности (пол, стену, объект) в точке v (воксели) мощностью power — Tile::damage
+void ex_hit_tile(const exreq_t *q, int16_t vx, int16_t vy, int16_t vz, uint8_t part, uint16_t power) __banked;
 
 // Цели миссии (SavedBattleGame: objectiveType, objectivesNeeded/Destroyed; bexpl.c — их сносит
 // detonate). После сборки карты: dep — развёртывание, fresh — новый бой (не следующая фаза)

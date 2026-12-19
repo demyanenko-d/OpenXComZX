@@ -1,5 +1,5 @@
 # Гибель пришельца: тот же бой и выстрелы, что в bat_fire.oxs, но здоровье пришельца — 1: первое же
-# попадание (третий выстрел; меткость бойца — 120, как в bat_fire) убивает, на пол его клетки ложится
+# попадание (второй выстрел — с 2026-12-19 пули в кораллы тратят свой бросок ГСЧ, TileEngine::hit; меткость бойца — 120, как в bat_fire) убивает, на пол его клетки ложится
 # труп (armors corpseBattle -> кадр FLOOROB, bfx.c
 # fl_corpse; Tile::getTopItemSprite). Проверка — units[6].alive (#39A4 страницы банка 31 #4E) == 0.
 # Последний пришелец выбыл — бой кончается, последний снимок — разбор (DebriefingState). Снимки —
@@ -40,21 +40,6 @@ shot tmp/shots/bat_kill/01_aim.png
 click L
 wait 60
 shot tmp/shots/bat_kill/02_after.png
-pokew _cursor_x 296
-pokew _cursor_y 172
-click L
-waitmark 250 200
-wait 30
-pokew _cursor_x 160
-pokew _cursor_y 135
-click L
-waitmark 248 200
-wait 40
-pokew _cursor_x 176
-pokew _cursor_y 96
-wait 20
-click L
-wait 60
 pokew _cursor_x 296
 pokew _cursor_y 172
 click L
