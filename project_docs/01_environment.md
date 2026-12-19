@@ -124,8 +124,9 @@ cmake --build unreal/build/oxz -j 2
   вызывает `__builtin_verbose_trap`, которого нет в clang 18.
 - **Не больше 2 потоков** — при `-j` по умолчанию clang падает с
   «LLVM ERROR: out of memory» (упирается в лимит памяти).
-- Release не собирается: clang 18 падает внутри оптимизатора на
-  `devices/video/draw.cpp`. Пока используем Debug.
+- Release (2026-12-19): clang 18 падает в оптимизаторе на `devices/video/draw.cpp` — в Release он собирается с `-O1`
+  (CMakeLists.txt). Сборка — `unreal/build/oxzrel` (тот же cmake, `-DCMAKE_BUILD_TYPE=Release`), `run.ps1` берёт её, если
+  она есть (`OXZ_EMU=debug` — Debug `unreal/build/oxz`): эмуляция почти вдвое быстрее. Отладчику по-прежнему удобнее Debug.
 - После сборки CMake копирует `cfg/` и DLL и создаёт `wc.img` рядом с exe.
 
 #### Тестовый режим OpenXComZX (добавлен в `unreal/Unreal/app/oxz_test.*`)

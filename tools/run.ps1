@@ -24,6 +24,8 @@ if ($root -match '^(.*)\\tmp\\lanes\\[^\\]+$') { $shared = $Matches[1] }
 $card = Join-Path $root 'oxz_card.img'
 if (-not (Test-Path $card)) { $card = Join-Path $shared 'oxz_card.img' }
 $emu  = Join-Path $shared 'unreal\build\oxz'
+# Release-сборка эмулятора (unreal\build\oxzrel, draw.cpp без оптимизации — clang 18) в разы быстрее Debug; OXZ_EMU=debug — Debug
+if ($env:OXZ_EMU -ne 'debug' -and (Test-Path (Join-Path $shared 'unreal\build\oxzrel\Unreal.exe'))) { $emu = Join-Path $shared 'unreal\build\oxzrel' }
 # -Tag — несколько эмуляторов сразу (runtests.ps1 -Jobs): у каждого свой ini и журнал аварий (tmp\oxz_crash_<Tag>.log)
 $ini  = Join-Path $out $(if ($Tag) { "oxz_$Tag.ini" } else { 'oxz.ini' })
 if ($Tag) { $env:OXZ_CRASH_LOG = "tmp/oxz_crash_$Tag.log" }
@@ -50,6 +52,7 @@ $Set = @($Set | ForEach-Object {
     "ZC.SDCARD=$card" `
     'INPUT.Wheel=KEMPSTON' `
     "MISC.HideConsole=$(if ($interactive) { 1 } else { 0 })" `
+    "SOUND.SoundDrv=$(if ($Headless -and -not $Wav) { 'none' } else { 'sdl' })" `
     @Set
 if ($LASTEXITCODE -ne 0) { throw 'mkini failed' }
 

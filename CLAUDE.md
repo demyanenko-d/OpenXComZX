@@ -123,7 +123,7 @@
   листы — `powershell -File tools\shotsheet.ps1 -Dir … -Out …`, новые окна —
   всегда со снимками; сохранения эмулятора — `tmp/saves/`; снимки для README —
   `tools\readme_shots.ps1`, в документах группы не больше 4 снимков). Эмулятор пересобирать
-  `cmake --build unreal/build/oxz -j 2`. Профилировщик — команды сценария
+  `cmake --build unreal/build/oxzrel -j 2` (Release — им гоняются тесты; Debug для отладчика — `unreal/build/oxz`). Профилировщик — команды сценария
   `profile on/off` (07 §6).
 - SDCC 4.5.0 портит сравнение байта в A с глобальной переменной, если
   значение нужно дальше (`if (k == g) …; g = k;`): сравнивать с локальной

@@ -85,7 +85,9 @@ function Finish-Test($t) {
 $ck = @{}
 if (-not $NoCkpt) {
     $spg = Join-Path $root 'tmp\build\oxz.spg'
-    $key = (Get-FileHash $spg -Algorithm SHA1).Hash + '|' + (Get-Item (Join-Path $root 'oxz_card.img')).LastWriteTimeUtc.Ticks + '|' + (Get-Item (Join-Path $root 'unreal\build\oxz\Unreal.exe')).LastWriteTimeUtc.Ticks
+    $emuExe = Join-Path $root 'unreal\build\oxzrel\Unreal.exe'   # тот же выбор, что в run.ps1
+    if ($env:OXZ_EMU -eq 'debug' -or -not (Test-Path $emuExe)) { $emuExe = Join-Path $root 'unreal\build\oxz\Unreal.exe' }
+    $key = (Get-FileHash $spg -Algorithm SHA1).Hash + '|' + (Get-Item (Join-Path $root 'oxz_card.img')).LastWriteTimeUtc.Ticks + '|' + (Get-Item $emuExe).LastWriteTimeUtc.Ticks
     & node (Join-Path $root 'tools\ckpt_plan.js') $key @Names | Write-Output
     $plan = Get-Content (Join-Path $root 'tmp\ckpt\plan.json') -Raw | ConvertFrom-Json
     foreach ($p in $plan.tests.PSObject.Properties) { $ck[$p.Name] = $p.Value }
